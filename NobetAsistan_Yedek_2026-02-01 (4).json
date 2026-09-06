@@ -1,0 +1,327 @@
+{
+  "config": {
+    "il": "İstanbul",
+    "ilce": "Üsküdar Kaymakamlğı",
+    "okulAdi": "Zeynep Kamil İlkokulu",
+    "vpName": "Funda FİDAN",
+    "vpTitle": "Müdür Yardımcısı",
+    "mudurAdi": "Recep KIZILIRMAK",
+    "mudurTitle": "Okul Müdürü",
+    "prepSig": null,
+    "apprSig": null,
+    "nobetArasi": 1,
+    "mudurUnvan": "Okul Müdürü",
+    "rules": {
+      "yerRotasyonu": true,
+      "katiDinlenme": true,
+      "haftaIciDegisim": true
+    }
+  },
+  "personel": [
+    {
+      "id": 1769939609376.117,
+      "ad": "Filiz YOKUŞ ",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 5,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 4,
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 4
+    },
+    {
+      "id": 1769939609376.4624,
+      "ad": "Özlem ÖZOĞLU BOYRAZ",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 5,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 4,
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 4
+    },
+    {
+      "id": 1769939609376.3435,
+      "ad": "Çiğdem AYDIN",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 5,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 4,
+      "kapaliGunler": [],
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 4
+    },
+    {
+      "id": 1769939609376.4077,
+      "ad": "Mehri ATASOY",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 5,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 4,
+      "kapaliGunler": [],
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 4
+    },
+    {
+      "id": 1769939609376.2275,
+      "ad": "Tülay AKYOL",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 4,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 5,
+      "kapaliGunler": [
+        "2",
+        "3",
+        "5"
+      ],
+      "sim_tempCount": 8,
+      "sim_monthlyPreCount": 4
+    },
+    {
+      "id": 1769939609376.467,
+      "ad": "Nurseven BALKANCI",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 4,
+      "sabitBlok": "İlkokul",
+      "tempCount": 8,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 4,
+      "kapaliGunler": [],
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 5
+    },
+    {
+      "id": 1769939609376.3042,
+      "ad": "Pınar Ece ALPASLAN",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 4,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 5,
+      "kapaliGunler": [
+        "3",
+        "4"
+      ],
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 5
+    },
+    {
+      "id": 1769939609376.898,
+      "ad": "Gül AY",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "count": 4,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 1,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 5,
+      "kapaliGunler": [
+        "3",
+        "4"
+      ],
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 5
+    },
+    {
+      "id": 1769939609376.923,
+      "ad": "Belma ALOĞLU",
+      "brans": "İngilizce",
+      "rol": "Öğretmen",
+      "count": 4,
+      "sabitBlok": "İlkokul",
+      "tempCount": 9,
+      "weeklyCount": 2,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 5,
+      "kapaliGunler": [
+        "1",
+        "2",
+        "5"
+      ],
+      "sim_tempCount": 9,
+      "sim_monthlyPreCount": 5
+    },
+    {
+      "id": 1769939609376.268,
+      "ad": "Büşra KARACA",
+      "brans": "Özel Eğitim ",
+      "rol": "Öğretmen",
+      "count": 10,
+      "sabitBlok": "Özel Eğitim",
+      "tempCount": 20,
+      "weeklyCount": 2,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 10,
+      "sim_tempCount": 20,
+      "sim_monthlyPreCount": 10
+    },
+    {
+      "id": 1769939609376.018,
+      "ad": "Esengül PİŞİREN",
+      "brans": "Özel Eğitim ",
+      "rol": "Öğretmen",
+      "count": 10,
+      "sabitBlok": "Özel Eğitim",
+      "tempCount": 20,
+      "weeklyCount": 3,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 10,
+      "sim_tempCount": 20,
+      "sim_monthlyPreCount": 10
+    },
+    {
+      "id": 1769939609376.161,
+      "ad": "Gamze YUMAK",
+      "brans": "Anasınıfı",
+      "rol": "Öğretmen",
+      "count": 10,
+      "sabitBlok": "Okul Öncesi",
+      "tempCount": 20,
+      "weeklyCount": 2,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 10,
+      "sim_tempCount": 20,
+      "sim_monthlyPreCount": 10
+    },
+    {
+      "id": 1769939609376.759,
+      "ad": "Sevda HALİL ",
+      "brans": "Anasınıfı",
+      "rol": "Öğretmen",
+      "count": 10,
+      "sabitBlok": "Okul Öncesi",
+      "tempCount": 20,
+      "weeklyCount": 3,
+      "sabitGun": null,
+      "sabitAlanId": null,
+      "monthlyPreCount": 10,
+      "sim_tempCount": 20,
+      "sim_monthlyPreCount": 10
+    },
+    {
+      "id": 1769939609376.6719,
+      "ad": "Funda FİDAN",
+      "brans": "Müdür Yardımcısı",
+      "rol": "Müdür Yardımcısı",
+      "count": 20,
+      "sabitBlok": "",
+      "tempCount": 40,
+      "weeklyCount": 5,
+      "monthlyPreCount": 20,
+      "sim_tempCount": 40,
+      "sim_monthlyPreCount": 20
+    }
+  ],
+  "alanlar": [
+    {
+      "id": 1769939639055,
+      "blok": "İlkokul",
+      "ad": "Bahçe ve Bina Girişi",
+      "desc": ""
+    },
+    {
+      "id": 1769939649675,
+      "blok": "İlkokul",
+      "ad": "1. ve 2. Kat",
+      "desc": "Katlar Dönüşümlü"
+    },
+    {
+      "id": 1769939662704,
+      "blok": "Okul Öncesi",
+      "ad": "Anasınıfı Bölümü",
+      "desc": "Anasınıfı Bölümü"
+    },
+    {
+      "id": 1769939672407,
+      "blok": "Özel Eğitim",
+      "ad": "Özel Eğitim Sınıfı",
+      "desc": ""
+    }
+  ],
+  "tatiller": [
+    {
+      "bas": "2026-04-23",
+      "bit": "2026-04-23",
+      "ad": "23 Nisan"
+    },
+    {
+      "bas": "2026-05-19",
+      "bit": "2026-05-19",
+      "ad": "19 Mayıs"
+    },
+    {
+      "bas": "2026-10-29",
+      "bit": "2026-10-29",
+      "ad": "29 Ekim"
+    },
+    {
+      "bas": "2026-04-23",
+      "bit": "2026-04-23",
+      "ad": "23 Nisan"
+    },
+    {
+      "bas": "2026-05-19",
+      "bit": "2026-05-19",
+      "ad": "19 Mayıs"
+    },
+    {
+      "bas": "2026-10-29",
+      "bit": "2026-10-29",
+      "ad": "29 Ekim"
+    },
+    {
+      "bas": "2026-04-23",
+      "bit": "2026-04-23",
+      "ad": "23 Nisan"
+    },
+    {
+      "bas": "2026-05-19",
+      "bit": "2026-05-19",
+      "ad": "19 Mayıs"
+    },
+    {
+      "bas": "2026-10-29",
+      "bit": "2026-10-29",
+      "ad": "29 Ekim"
+    }
+  ],
+  "arsiv": [],
+  "izinler": [],
+  "tempCizelge": null
+}

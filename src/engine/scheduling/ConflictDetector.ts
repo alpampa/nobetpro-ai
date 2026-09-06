@@ -1,0 +1,104 @@
+﻿import { DutyAssignment, Teacher, DutyArea, HardConstraints } from '../../types';
+
+export interface ConflictCheckResult {
+  level: 'none' | 'warning' | 'critical';
+  message: string;
+  details?: string;
+}
+
+export class ConflictDetector {
+  static checkAssignment(
+    targetDate: string,
+    targetArea: DutyArea,
+    teacher: Teacher,
+    allAssignments: DutyAssignment[],
+    hardRules: HardConstraints,
+    currentAssignmentId?: string
+  ): ConflictCheckResult {
+    // 1. Öğretmen pasif mi?
+    if (!teacher.active) {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Öğretmen pasif durumda.',
+      };
+    }
+
+    // 2. Rol uyuşumu
+    const isMdArea = targetArea.block === 'İdare' || targetArea.name.toLowerCase().includes('müdür yardımcısı');
+    if (isMdArea && teacher.role !== 'Müdür Yardımcısı') {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Bu alan yalnızca Müdür Yardımcıları içindir.',
+      };
+    }
+    if (!isMdArea && teacher.role === 'Müdür Yardımcısı') {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Müdür Yardımcısı öğretmen nöbet alanına atanamaz.',
+      };
+    }
+
+    // 3. İzin veya Rapor Kontrolü
+    const leave = teacher.leaves?.find(
+      (l) => targetDate >= l.startDate && targetDate <= l.endDate
+    );
+    if (leave) {
+      return {
+        level: 'critical',
+        message: `Kritik Çakışma: Öğretmen bu tarihte ${leave.type}li (${leave.reason}).`,
+      };
+    }
+
+    // 4. Muafiyet Kontrolü
+    const exemption = teacher.exemptions?.find((e) => e.active);
+    if (exemption) {
+      return {
+        level: 'critical',
+        message: `Kritik Çakışma: Öğretmenin muafiyeti var (${exemption.type}).`,
+      };
+    }
+
+    // 5. Gün Uygunluğu (Kapalı gün)
+    const dateObj = new Date(targetDate + 'T00:00:00');
+    const dayOfWeek = dateObj.getDay();
+    const dayAvail = teacher.availability?.[dayOfWeek];
+    if (dayAvail === 'unavailable') {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Öğretmen bu gün için müsait değil olarak işaretlenmiş.',
+      };
+    }
+
+    // 6. Aynı gün içinde başka bir nöbeti var mı?
+    const existingSameDay = allAssignments.find(
+      (a) => a.date === targetDate && a.teacherId === teacher.id && a.id !== currentAssignmentId
+    );
+    if (existingSameDay) {
+      return {
+        level: 'critical',
+        message: `Kritik Çakışma: Öğretmen aynı gün '${existingSameDay.areaName}' alanında zaten görevli!`,
+      };
+    }
+
+    // 7. Sabit Blok Uyuşmazlığı
+    if (hardRules.enforceFixedBlockOnly && teacher.fixedBlock && teacher.fixedBlock !== targetArea.block) {
+      return {
+        level: 'warning',
+        message: `Uyarı: Öğretmen sabit bloğu (${teacher.fixedBlock}) ile alan bloğu (${targetArea.block}) uyuşmuyor.`,
+      };
+    }
+
+    // 8. Kısıtlı gün (Restricted)
+    if (dayAvail === 'restricted') {
+      return {
+        level: 'warning',
+        message: 'Uyarı: Öğretmen bu gün için kısıtlı müsaitlik belirtti.',
+      };
+    }
+
+    return {
+      level: 'none',
+      message: 'Bu atamada herhangi bir kural veya çakışma ihlali bulunmuyor.',
+    };
+  }
+}

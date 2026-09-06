@@ -1,0 +1,286 @@
+﻿import React, { useState, useEffect } from 'react';
+import { Sidebar, NavTabId } from './components/layout/Sidebar';
+import { Header } from './components/layout/Header';
+import { DashboardView } from './features/dashboard/DashboardView';
+import { TeachersView } from './features/teachers/TeachersView';
+import { DutyAreasView } from './features/dutyAreas/DutyAreasView';
+import { CalendarView } from './features/calendar/CalendarView';
+import { RulesView } from './features/rules/RulesView';
+import { DutyPlansView } from './features/dutyPlans/DutyPlansView';
+import { SubstitutionsView } from './features/substitutions/SubstitutionsView';
+import { TeacherPortalView } from './features/teacherPortal/TeacherPortalView';
+import { ReportsView } from './features/reports/ReportsView';
+import { ExportHubView } from './features/exportHub/ExportHubView';
+import { SettingsView } from './features/settings/SettingsView';
+import { SchedulingWizardModal } from './features/dutyPlans/SchedulingWizardModal';
+import {
+  getInitialState,
+  saveState,
+  resetToDemo,
+  exportBackup,
+  importBackup,
+  AppState,
+} from './services/storageService';
+import { generateId } from './lib/utils';
+import { DutyPlan, Teacher } from './types';
+
+export const App: React.FC = () => {
+  const [state, setState] = useState<AppState>(() => getInitialState());
+  const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
+
+  // Otomatik State Kaydetme
+  useEffect(() => {
+    saveState(state);
+  }, [state]);
+
+  // Rol kontrolü: Öğretmen modunda mıyız?
+  const isTeacherMode = state.currentUserRole === 'teacher';
+
+  // Bekleyen değişiklik / boş görev sayısı
+  const pendingSubstitutions =
+    state.currentPlan?.assignments.filter(
+      (a) => !a.teacherId || a.conflictLevel === 'critical'
+    ).length || 0;
+
+  // Plan oluşturulduğunda
+  const handlePlanGenerated = (newPlan: DutyPlan) => {
+    const updatedLogs = [
+      {
+        id: generateId(),
+        timestamp: new Date().toISOString(),
+        user: state.school.mudurAdi,
+        action: 'Yeni Nöbet Planı Oluşturuldu',
+        category: 'plan' as const,
+        details: `${newPlan.title} — ${newPlan.assignments.length} görev başarıyla atandı. Adalet skoru: %${newPlan.fairnessScore?.overallScore || 94}.`,
+      },
+      ...state.auditLogs,
+    ];
+
+    const updatedNotifs = [
+      {
+        id: generateId(),
+        title: 'Yeni Nöbet Planı Hazır',
+        message: `${newPlan.title} başarıyla oluşturuldu. İnceleyip yayına alabilirsiniz.`,
+        timestamp: new Date().toISOString(),
+        type: 'success' as const,
+        read: false,
+      },
+      ...state.notifications,
+    ];
+
+    setState((prev) => ({
+      ...prev,
+      currentPlan: newPlan,
+      savedPlans: [newPlan, ...prev.savedPlans],
+      auditLogs: updatedLogs,
+      notifications: updatedNotifs,
+    }));
+
+    setActiveTab('dutyPlans');
+  };
+
+  // Öğretmen Görüldü Onayı
+  const handleAcknowledgePlan = (planId: string, teacherId: string) => {
+    const teacher = state.teachers.find((t) => t.id === teacherId);
+    setState((prev) => ({
+      ...prev,
+      acknowledgments: [
+        ...prev.acknowledgments,
+        {
+          planId,
+          teacherId,
+          teacherName: teacher?.name || 'Öğretmen',
+          viewedAt: new Date().toISOString(),
+          acknowledged: true,
+        },
+      ],
+      auditLogs: [
+        {
+          id: generateId(),
+          timestamp: new Date().toISOString(),
+          user: teacher?.name || 'Öğretmen',
+          action: 'Nöbet Çizelgesi Görüldü Olarak Onaylandı',
+          category: 'teacher',
+          details: `${teacher?.name} nöbet görevini inceledi ve onayladı.`,
+        },
+        ...prev.auditLogs,
+      ],
+    }));
+  };
+
+  const handleMarkNotificationRead = (notifId: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) =>
+        n.id === notifId ? { ...n, read: true } : n
+      ),
+    }));
+  };
+
+  const currentTeacher =
+    state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
+      {/* Sol Collapsible Sidebar (Baskıda gizlenir) */}
+      <div className="no-print h-full shrink-0">
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          isCollapsed={isSidebarCollapsed}
+          setIsCollapsed={setIsSidebarCollapsed}
+          isTeacherMode={isTeacherMode}
+          pendingSubstitutionCount={pendingSubstitutions}
+        />
+      </div>
+
+      {/* Ana İçerik Alanı */}
+      <div className="flex-1 flex flex-col h-full overflow-hidden">
+        {/* Üst Global Header (Baskıda gizlenir) */}
+        <div className="no-print">
+          <Header
+            school={state.school}
+            currentUserRole={state.currentUserRole}
+            setCurrentUserRole={(role) => {
+              setState((prev) => ({ ...prev, currentUserRole: role }));
+              if (role === 'teacher') {
+                setActiveTab('teacherPortal');
+              } else if (activeTab === 'teacherPortal') {
+                setActiveTab('dashboard');
+              }
+            }}
+            currentTeacherId={state.currentTeacherId}
+            setCurrentTeacherId={(id) => setState((prev) => ({ ...prev, currentTeacherId: id }))}
+            teachers={state.teachers}
+            notifications={state.notifications}
+            onOpenScheduler={() => setIsSchedulerOpen(true)}
+            onResetDemo={() => setState(resetToDemo())}
+            onMarkNotificationRead={handleMarkNotificationRead}
+          />
+        </div>
+
+        {/* Scrollable View Area */}
+        <main className="flex-1 overflow-y-auto p-6 md:p-8">
+          <div className="max-w-7xl mx-auto">
+            {activeTab === 'dashboard' && (
+              <DashboardView
+                school={state.school}
+                plan={state.currentPlan}
+                teachers={state.teachers}
+                areas={state.areas}
+                onOpenScheduler={() => setIsSchedulerOpen(true)}
+                onNavigateToPlan={() => setActiveTab('dutyPlans')}
+                onNavigateToTeachers={() => setActiveTab('teachers')}
+                onNavigateToSubstitutions={() => setActiveTab('substitutions')}
+              />
+            )}
+
+            {activeTab === 'dutyPlans' && (
+              <DutyPlansView
+                plan={state.currentPlan}
+                teachers={state.teachers}
+                areas={state.areas}
+                hardRules={state.rules.hard}
+                onOpenScheduler={() => setIsSchedulerOpen(true)}
+                onUpdatePlan={(updated) => setState((prev) => ({ ...prev, currentPlan: updated }))}
+                onNavigateToExport={() => setActiveTab('exportHub')}
+              />
+            )}
+
+            {activeTab === 'teachers' && (
+              <TeachersView
+                teachers={state.teachers}
+                areas={state.areas}
+                onUpdateTeachers={(updated) =>
+                  setState((prev) => ({ ...prev, teachers: updated }))
+                }
+              />
+            )}
+
+            {activeTab === 'dutyAreas' && (
+              <DutyAreasView
+                areas={state.areas}
+                onUpdateAreas={(updated) => setState((prev) => ({ ...prev, areas: updated }))}
+              />
+            )}
+
+            {activeTab === 'calendar' && (
+              <CalendarView
+                events={state.calendar}
+                onUpdateEvents={(updated) => setState((prev) => ({ ...prev, calendar: updated }))}
+              />
+            )}
+
+            {activeTab === 'rules' && (
+              <RulesView
+                rules={state.rules}
+                onUpdateRules={(updated) => setState((prev) => ({ ...prev, rules: updated }))}
+              />
+            )}
+
+            {activeTab === 'substitutions' && (
+              <SubstitutionsView
+                plan={state.currentPlan}
+                teachers={state.teachers}
+                areas={state.areas}
+                hardRules={state.rules.hard}
+                onUpdatePlan={(updated) => setState((prev) => ({ ...prev, currentPlan: updated }))}
+              />
+            )}
+
+            {activeTab === 'teacherPortal' && (
+              <TeacherPortalView
+                teacher={currentTeacher}
+                plan={state.currentPlan}
+                acknowledgments={state.acknowledgments}
+                onAcknowledgePlan={handleAcknowledgePlan}
+              />
+            )}
+
+            {activeTab === 'reports' && (
+              <ReportsView
+                plan={state.currentPlan}
+                teachers={state.teachers}
+                areas={state.areas}
+              />
+            )}
+
+            {activeTab === 'exportHub' && (
+              <ExportHubView
+                school={state.school}
+                plan={state.currentPlan}
+                teachers={state.teachers}
+                areas={state.areas}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView
+                school={state.school}
+                auditLogs={state.auditLogs}
+                onUpdateSchool={(updated) => setState((prev) => ({ ...prev, school: updated }))}
+                onExportBackup={() => exportBackup(state)}
+                onImportBackup={(content) => setState((prev) => importBackup(content, prev))}
+                onResetToDemo={() => setState(resetToDemo())}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Global Scheduling Wizard Modal */}
+      <SchedulingWizardModal
+        isOpen={isSchedulerOpen}
+        onClose={() => setIsSchedulerOpen(false)}
+        teachers={state.teachers}
+        areas={state.areas}
+        calendar={state.calendar}
+        rules={state.rules}
+        existingAssignments={state.currentPlan?.assignments}
+        onPlanGenerated={handlePlanGenerated}
+      />
+    </div>
+  );
+};

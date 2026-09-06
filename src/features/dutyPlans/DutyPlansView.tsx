@@ -1,0 +1,579 @@
+﻿import React, { useState } from 'react';
+import {
+  CalendarDays,
+  Sparkles,
+  Lock,
+  Unlock,
+  CheckCircle2,
+  AlertTriangle,
+  HelpCircle,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  Eye,
+  Edit2,
+  Send,
+  Printer,
+  Calendar,
+  Layers,
+  User,
+  Users,
+} from 'lucide-react';
+import {
+  DutyPlan,
+  DutyAssignment,
+  Teacher,
+  DutyArea,
+  HardConstraints,
+} from '../../types';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { formatDateTR, getDayNameTR } from '../../lib/utils';
+import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
+
+interface DutyPlansViewProps {
+  plan: DutyPlan | null;
+  teachers: Teacher[];
+  areas: DutyArea[];
+  hardRules: HardConstraints;
+  onOpenScheduler: () => void;
+  onUpdatePlan: (plan: DutyPlan) => void;
+  onNavigateToExport: () => void;
+}
+
+export type ViewTab = 'week' | 'day' | 'month' | 'area' | 'teacher';
+
+export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
+  plan,
+  teachers,
+  areas,
+  hardRules,
+  onOpenScheduler,
+  onUpdatePlan,
+  onNavigateToExport,
+}) => {
+  const [activeViewTab, setActiveViewTab] = useState<ViewTab>('week');
+  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [explanationAssignment, setExplanationAssignment] = useState<DutyAssignment | null>(null);
+
+  // Düzenleme Modalı State'i
+  const [editingAssignment, setEditingAssignment] = useState<DutyAssignment | null>(null);
+  const [selectedTeacherForEdit, setSelectedTeacherForEdit] = useState<string>('');
+
+  if (!plan) {
+    return (
+      <EmptyState
+        icon={<CalendarDays className="w-8 h-8" />}
+        title="Henüz Bir Nöbet Planı Bulunmuyor"
+        description="Okulunuz için otomatik kısıt tabanlı adalet motorunu çalıştırarak dakikalar içinde dengeli bir nöbet çizelgesi oluşturun."
+        actionText="Akıllı Nöbet Planı Oluştur"
+        onAction={onOpenScheduler}
+      />
+    );
+  }
+
+  // Benzersiz tarihler
+  const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
+  const currentDate = selectedDate || uniqueDates[0] || '';
+
+  // Hafta Grupları (Her 5 okul gününü bir hafta kabul et)
+  const weekDates = uniqueDates.slice(0, 5);
+
+  // Kilit Aç / Kapat
+  const handleToggleLock = (assignmentId: string) => {
+    const updatedAssignments = plan.assignments.map((a) =>
+      a.id === assignmentId ? { ...a, isLocked: !a.isLocked } : a
+    );
+    onUpdatePlan({ ...plan, assignments: updatedAssignments });
+  };
+
+  // Manuel Öğretmen Değiştirme
+  const handleSaveManualAssignment = () => {
+    if (!editingAssignment || !selectedTeacherForEdit) return;
+
+    const teacherObj = teachers.find((t) => t.id === selectedTeacherForEdit);
+    if (!teacherObj) return;
+
+    const targetArea = areas.find((a) => a.id === editingAssignment.areaId);
+    if (!targetArea) return;
+
+    const check = ConflictDetector.checkAssignment(
+      editingAssignment.date,
+      targetArea,
+      teacherObj,
+      plan.assignments,
+      hardRules,
+      editingAssignment.id
+    );
+
+    if (check.level === 'critical') {
+      const proceed = confirm(
+        `${check.message}\n\nYine de bu atamayı zorla kaydetmek istiyor musunuz?`
+      );
+      if (!proceed) return;
+    }
+
+    const updatedAssignments = plan.assignments.map((a) =>
+      a.id === editingAssignment.id
+        ? {
+            ...a,
+            teacherId: teacherObj.id,
+            teacherName: teacherObj.name,
+            teacherRole: teacherObj.role,
+            isLocked: true, // Manuel düzenlenen görev otomatik kilitlenir
+            explanation: `Manuel Düzenleme (${schoolAdminUser}): ${teacherObj.name} bu göreve yönetici tarafından manuel atandı.`,
+            conflictLevel: check.level,
+            conflictReason: check.level !== 'none' ? check.message : undefined,
+          }
+        : a
+    );
+
+    onUpdatePlan({ ...plan, assignments: updatedAssignments });
+    setEditingAssignment(null);
+  };
+
+  const schoolAdminUser = 'Okul Müdürü';
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              {plan.title}
+            </h1>
+            <Badge variant={plan.status === 'published' ? 'success' : 'warning'} size="sm">
+              {plan.status === 'published' ? 'Yayında' : 'Taslak'}
+            </Badge>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)} • {plan.assignments.length} toplam görev • Adalet Skoru:{' '}
+            <b className="text-indigo-600">{plan.fairnessScore?.overallScore || 94}/100</b>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={onNavigateToExport}
+            variant="outline"
+            size="sm"
+            icon={<Printer className="w-4 h-4" />}
+          >
+            Yazdır / PDF / Excel
+          </Button>
+          <Button
+            onClick={onOpenScheduler}
+            variant="outline"
+            size="sm"
+            icon={<Sparkles className="w-4 h-4 text-indigo-600" />}
+          >
+            Yeniden Planla
+          </Button>
+          <Button
+            onClick={() => {
+              const newStatus = plan.status === 'published' ? 'draft' : 'published';
+              onUpdatePlan({ ...plan, status: newStatus });
+              alert(newStatus === 'published' ? 'Çizelge başarıyla yayınlandı! Öğretmenler kendi panellerinde görebilir.' : 'Çizelge taslak durumuna alındı.');
+            }}
+            variant={plan.status === 'published' ? 'secondary' : 'success'}
+            size="sm"
+            icon={<Send className="w-4 h-4" />}
+          >
+            {plan.status === 'published' ? 'Yayından Kaldır' : 'Planı Yayınla'}
+          </Button>
+        </div>
+      </div>
+
+      {/* View Switcher Tabs */}
+      <div className="flex items-center justify-between border-b border-slate-200">
+        <div className="flex gap-2">
+          <button
+            onClick={() => setActiveViewTab('week')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'week'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Calendar className="w-4 h-4" />
+            <span>Hafta Görünümü</span>
+          </button>
+          <button
+            onClick={() => setActiveViewTab('day')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'day'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <CalendarDays className="w-4 h-4" />
+            <span>Gün Görünümü</span>
+          </button>
+          <button
+            onClick={() => setActiveViewTab('area')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'area'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>Alan Bazlı</span>
+          </button>
+          <button
+            onClick={() => setActiveViewTab('teacher')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'teacher'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Öğretmen Bazlı</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 1. HAFTA GÖRÜNÜMÜ */}
+      {activeViewTab === 'week' && (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse min-w-[800px]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
+                <tr>
+                  <th className="p-3.5 w-48 border-r border-slate-200">Nöbet Alanı</th>
+                  {weekDates.map((dStr) => (
+                    <th key={dStr} className="p-3.5 text-center border-r border-slate-200 last:border-r-0">
+                      <div>{getDayNameTR(dStr)}</div>
+                      <div className="text-[10px] font-normal text-slate-400">{formatDateTR(dStr)}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                {areas.map((area) => (
+                  <tr key={area.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="p-3.5 border-r border-slate-100 bg-slate-50/30">
+                      <div className="font-bold text-slate-900">{area.name}</div>
+                      <div className="text-[10px] text-slate-400 flex items-center justify-between mt-0.5">
+                        <span>{area.block}</span>
+                        <span className="font-semibold text-indigo-600">Zorluk: {area.difficultyWeight}/5</span>
+                      </div>
+                    </td>
+
+                    {weekDates.map((dStr) => {
+                      const assignment = plan.assignments.find(
+                        (a) => a.date === dStr && a.areaId === area.id
+                      );
+
+                      if (!assignment) {
+                        return (
+                          <td key={dStr} className="p-3 text-center border-r border-slate-100 text-slate-300">
+                            -
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td
+                          key={dStr}
+                          className="p-2 border-r border-slate-100 last:border-r-0 align-top"
+                        >
+                          <div
+                            className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between h-full group ${
+                              assignment.isLocked
+                                ? 'bg-amber-50/60 border-amber-200'
+                                : assignment.conflictLevel === 'critical'
+                                ? 'bg-rose-50 border-rose-200'
+                                : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:shadow-subtle'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-1 mb-1.5">
+                              <span className="font-bold text-slate-900 text-xs truncate">
+                                {assignment.teacherName}
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  onClick={() => handleToggleLock(assignment.id)}
+                                  className="text-slate-400 hover:text-amber-600 transition-colors"
+                                  title={assignment.isLocked ? 'Kilidi Aç' : 'Görevi Kilitle'}
+                                >
+                                  {assignment.isLocked ? (
+                                    <Lock className="w-3.5 h-3.5 text-amber-600" />
+                                  ) : (
+                                    <Unlock className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100" />
+                                  )}
+                                </button>
+                                {assignment.explanation && (
+                                  <button
+                                    onClick={() => setExplanationAssignment(assignment)}
+                                    className="text-indigo-400 hover:text-indigo-700 transition-colors"
+                                    title="Atama Nedenini Gör"
+                                  >
+                                    <HelpCircle className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-100 text-slate-400">
+                              <span>{assignment.teacherRole}</span>
+                              <button
+                                onClick={() => {
+                                  setEditingAssignment(assignment);
+                                  setSelectedTeacherForEdit(assignment.teacherId || '');
+                                }}
+                                className="text-indigo-600 hover:underline font-bold"
+                              >
+                                Değiştir
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* 2. GÜN GÖRÜNÜMÜ */}
+      {activeViewTab === 'day' && (
+        <div className="space-y-4">
+          {/* Day Selector */}
+          <div className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-2xl">
+            <div className="flex items-center gap-2 overflow-x-auto py-1">
+              {uniqueDates.map((dStr) => (
+                <button
+                  key={dStr}
+                  onClick={() => setSelectedDate(dStr)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                    currentDate === dStr
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {formatDateTR(dStr)} ({getDayNameTR(dStr).slice(0, 3)})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {plan.assignments
+              .filter((a) => a.date === currentDate)
+              .map((assignment) => (
+                <Card key={assignment.id} className="p-4 flex items-center justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-slate-900">{assignment.areaName}</span>
+                      <Badge variant={assignment.areaDifficulty >= 4 ? 'warning' : 'neutral'} size="sm">
+                        Zorluk: {assignment.areaDifficulty}/5
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Nöbetçi:{' '}
+                      <b className="text-indigo-900 font-bold">{assignment.teacherName}</b> (
+                      {assignment.teacherRole})
+                    </p>
+                    {assignment.explanation && (
+                      <p className="text-[11px] text-slate-400 mt-1 italic">
+                        "{assignment.explanation}"
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleToggleLock(assignment.id)}
+                      className="p-2 text-slate-400 hover:text-amber-600 rounded-xl"
+                      title={assignment.isLocked ? 'Kilidi Aç' : 'Kilitle'}
+                    >
+                      {assignment.isLocked ? (
+                        <Lock className="w-4 h-4 text-amber-600" />
+                      ) : (
+                        <Unlock className="w-4 h-4" />
+                      )}
+                    </button>
+                    <Button
+                      onClick={() => {
+                        setEditingAssignment(assignment);
+                        setSelectedTeacherForEdit(assignment.teacherId || '');
+                      }}
+                      variant="outline"
+                      size="sm"
+                    >
+                      Değiştir
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. ALAN BAZLI GÖRÜNÜM */}
+      {activeViewTab === 'area' && (
+        <div className="space-y-6">
+          {areas.map((area) => {
+            const areaDuties = plan.assignments.filter((a) => a.areaId === area.id);
+            return (
+              <Card key={area.id} className="p-5">
+                <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 className="font-extrabold text-slate-900 text-sm">{area.name}</h3>
+                    <p className="text-xs text-slate-400">{area.block}</p>
+                  </div>
+                  <Badge variant="neutral" size="sm">
+                    Toplam {areaDuties.length} Nöbet
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+                  {areaDuties.map((d) => (
+                    <div
+                      key={d.id}
+                      className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs"
+                    >
+                      <span className="text-[10px] text-slate-400 font-bold block">
+                        {formatDateTR(d.date)} ({getDayNameTR(d.date).slice(0, 3)})
+                      </span>
+                      <span className="font-bold text-slate-900 block truncate mt-0.5">
+                        {d.teacherName}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 4. ÖĞRETMEN BAZLI GÖRÜNÜM */}
+      {activeViewTab === 'teacher' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {teachers
+            .filter((t) => t.active)
+            .map((t) => {
+              const teacherDuties = plan.assignments.filter((a) => a.teacherId === t.id);
+              return (
+                <Card key={t.id} className="p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <h4 className="font-bold text-sm text-slate-900">{t.name}</h4>
+                      <p className="text-[11px] text-slate-400">{t.branch}</p>
+                    </div>
+                    <Badge variant="brand" size="sm">
+                      {teacherDuties.length} Nöbet
+                    </Badge>
+                  </div>
+
+                  <div className="space-y-1 mt-3">
+                    {teacherDuties.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">Bu dönemde nöbet atanmadı.</p>
+                    ) : (
+                      teacherDuties.map((d) => (
+                        <div
+                          key={d.id}
+                          className="flex items-center justify-between p-2 rounded-lg bg-slate-50 text-xs"
+                        >
+                          <span>{formatDateTR(d.date)} ({getDayNameTR(d.date).slice(0, 3)})</span>
+                          <span className="font-bold text-slate-700 truncate max-w-[140px]">
+                            {d.areaName}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+        </div>
+      )}
+
+      {/* Explanation Modal ("Neden bu öğretmen atandı?") */}
+      {explanationAssignment && (
+        <Modal
+          isOpen={!!explanationAssignment}
+          onClose={() => setExplanationAssignment(null)}
+          title="Yapay Zeka Atama Gerekçesi"
+          description={`${explanationAssignment.teacherName} • ${explanationAssignment.areaName} (${formatDateTR(explanationAssignment.date)})`}
+        >
+          <div className="space-y-4">
+            <div className="p-4 bg-indigo-50/70 border border-indigo-100 rounded-2xl text-xs text-indigo-950 leading-relaxed space-y-2">
+              <p className="font-semibold text-indigo-900 text-sm">
+                🤖 Algoritma Açıklaması:
+              </p>
+              <p className="italic">{explanationAssignment.explanation}</p>
+            </div>
+
+            <div className="space-y-1.5 text-xs text-slate-600">
+              <p>• <b>Tarih & Gün:</b> {formatDateTR(explanationAssignment.date)} - {explanationAssignment.dayName}</p>
+              <p>• <b>Görev Yeri:</b> {explanationAssignment.areaName} (Zorluk: {explanationAssignment.areaDifficulty}/5)</p>
+              <p>• <b>Kilit Durumu:</b> {explanationAssignment.isLocked ? 'Kilitli Görev 🔒' : 'Açık / Optimize Edilebilir 🔓'}</p>
+            </div>
+
+            <div className="text-right pt-2">
+              <Button onClick={() => setExplanationAssignment(null)} variant="primary" size="sm">
+                Anladım
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Manual Edit Assignment Modal */}
+      {editingAssignment && (
+        <Modal
+          isOpen={!!editingAssignment}
+          onClose={() => setEditingAssignment(null)}
+          title="Nöbetçiyi Manuel Değiştir"
+          description={`${editingAssignment.areaName} — ${formatDateTR(editingAssignment.date)} (${editingAssignment.dayName})`}
+        >
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                Atanacak Öğretmen Seçin
+              </label>
+              <select
+                value={selectedTeacherForEdit}
+                onChange={(e) => setSelectedTeacherForEdit(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none font-bold bg-white"
+              >
+                <option value="">Öğretmen Seçiniz...</option>
+                {teachers
+                  .filter((t) => t.active)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.branch} - {t.role})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 leading-relaxed">
+              ℹ️ <b>Bilgi:</b> Manuel yapılan değişiklikler otomatik olarak kilitlenir (🔒) ve yeniden optimizasyonda korunur.
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <Button onClick={() => setEditingAssignment(null)} variant="outline" size="sm">
+                Vazgeç
+              </Button>
+              <Button onClick={handleSaveManualAssignment} variant="primary" size="sm">
+                Değişikliği Kaydet
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,300 @@
+﻿import React, { useRef } from 'react';
+import {
+  Printer,
+  FileSpreadsheet,
+  Download,
+  Share2,
+  CheckCircle2,
+  FileText,
+  School,
+  Building2,
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { DutyPlan, SchoolProfile, Teacher, DutyArea } from '../../types';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { formatDateTR, getDayNameTR } from '../../lib/utils';
+
+interface ExportHubViewProps {
+  school: SchoolProfile;
+  plan: DutyPlan | null;
+  teachers: Teacher[];
+  areas: DutyArea[];
+}
+
+export const ExportHubView: React.FC<ExportHubViewProps> = ({
+  school,
+  plan,
+  teachers,
+  areas,
+}) => {
+  if (!plan) {
+    return (
+      <EmptyState
+        icon={<Printer className="w-8 h-8" />}
+        title="Çıktı Almak İçin Plan Gereklidir"
+        description="Lütfen önce bir nöbet çizelgesi oluşturunuz."
+      />
+    );
+  }
+
+  // Benzersiz tarihler
+  const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
+
+  // Excel Dışa Aktarımı
+  const handleExportExcel = () => {
+    // 1. Çizelge Sayfası
+    const headerRow = ['Tarih', 'Gün', ...areas.map((a) => `${a.name} (${a.block})`)];
+    const dataRows = uniqueDates.map((dStr) => {
+      const dayName = getDayNameTR(dStr);
+      const row = [formatDateTR(dStr), dayName];
+      areas.forEach((area) => {
+        const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
+        row.push(assignment?.teacherName || '-');
+      });
+      return row;
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet([
+      [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
+      [`${school.okulAdi.toUpperCase()}`],
+      [`${plan.title}`],
+      [],
+      headerRow,
+      ...dataRows,
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
+
+    // 2. İstatistik Sayfası
+    const statHeaders = ['No', 'Ad Soyad', 'Branş', 'Rol', 'Nöbet Sayısı', 'Toplam Zorluk Puanı'];
+    const statRows = teachers
+      .filter((t) => t.active)
+      .map((t, idx) => {
+        const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+        const totalDiff = duties.reduce((s, a) => s + (a.areaDifficulty || 3), 0);
+        return [idx + 1, t.name, t.branch, t.role, duties.length, totalDiff];
+      });
+
+    const ws2 = XLSX.utils.aoa_to_sheet([
+      [`${school.okulAdi} Nöbet Dağılım İstatistikleri`],
+      [],
+      statHeaders,
+      ...statRows,
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws2, 'İstatistikler');
+
+    XLSX.writeFile(
+      wb,
+      `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_Cizelgesi_${plan.startDate}.xlsx`
+    );
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Top Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+            <Printer className="w-7 h-7 text-indigo-600" />
+            <span>Çıktı & Resmi Baskı Merkezi</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            MEB resmi standartlarında A4 ıslak imzalı baskı, PDF kaydetme ve Excel formatında dışa aktarma.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={handleExportExcel}
+            variant="outline"
+            size="sm"
+            icon={<FileSpreadsheet className="w-4 h-4 text-emerald-600" />}
+          >
+            Excel İndir (.xlsx)
+          </Button>
+          <Button
+            onClick={handlePrint}
+            variant="primary"
+            size="sm"
+            icon={<Printer className="w-4 h-4" />}
+          >
+            Yazdır / PDF Olarak Kaydet
+          </Button>
+        </div>
+      </div>
+
+      {/* A4 PRINT PREVIEW CONTAINER */}
+      <div className="bg-slate-200/70 p-6 md:p-10 rounded-3xl overflow-x-auto flex flex-col items-center gap-10">
+        {/* SAYFA 1: RESMİ MEB NÖBET ÇİZELGESİ */}
+        <div className="w-[210mm] min-h-[297mm] bg-white p-[15mm] shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page">
+          <div>
+            {/* Header / Antet */}
+            <div className="text-center font-serif mb-4 leading-tight">
+              <p className="text-xs font-bold">T.C.</p>
+              <p className="text-sm font-bold uppercase">{school.ilce} KAYMAKAMLIĞI</p>
+              <p className="text-sm font-bold uppercase">{school.okulAdi}</p>
+              <p className="text-xs font-bold underline mt-2 uppercase">{plan.title}</p>
+            </div>
+
+            {/* Table */}
+            <table className="w-full text-[9pt] border-collapse border border-black font-serif text-center">
+              <thead>
+                <tr className="bg-slate-100 font-bold">
+                  <th className="border border-black py-1.5 px-1 w-8">No</th>
+                  <th className="border border-black py-1.5 px-1 w-20">Tarih</th>
+                  <th className="border border-black py-1.5 px-1 w-20">Gün</th>
+                  {areas.map((area) => (
+                    <th key={area.id} className="border border-black py-1 px-1">
+                      <div className="text-[7pt] font-normal">{area.block}</div>
+                      <div>{area.name}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {uniqueDates.map((dStr, idx) => {
+                  const dayName = getDayNameTR(dStr);
+                  const isWeekend = dayName === 'Cumartesi' || dayName === 'Pazar';
+                  return (
+                    <tr key={dStr} className={isWeekend ? 'bg-slate-100 text-rose-700' : ''}>
+                      <td className="border border-black py-1 px-1">{idx + 1}</td>
+                      <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
+                      <td className="border border-black py-1 px-1 font-semibold">{dayName}</td>
+                      {areas.map((area) => {
+                        const assignment = plan.assignments.find(
+                          (a) => a.date === dStr && a.areaId === area.id
+                        );
+                        return (
+                          <td key={area.id} className="border border-black py-1 px-1 text-[8.5pt]">
+                            {assignment?.teacherName || '-'}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Signature Block (Sayfa 1 Altı) */}
+          <div className="flex justify-between items-end pt-8 font-serif">
+            {/* Hazırlayan */}
+            <div className="text-center w-52">
+              {school.mudurYrdImza ? (
+                <img
+                  src={school.mudurYrdImza}
+                  alt="İmza"
+                  className="h-12 max-w-[120px] object-contain mx-auto mb-1"
+                />
+              ) : (
+                <div className="h-12" />
+              )}
+              <p className="font-bold text-xs">{school.mudurYrdAdi}</p>
+              <p className="text-[10pt]">{school.mudurYrdUnvan}</p>
+            </div>
+
+            {/* Onaylayan (Okul Müdürü) */}
+            <div className="text-center w-52">
+              {school.mudurImza ? (
+                <img
+                  src={school.mudurImza}
+                  alt="İmza"
+                  className="h-12 max-w-[120px] object-contain mx-auto mb-1"
+                />
+              ) : (
+                <div className="h-12" />
+              )}
+              <p className="font-bold text-xs">{school.mudurAdi}</p>
+              <p className="text-[10pt]">{school.mudurUnvan}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* SAYFA 2: NÖBET İSTATİSTİK VE ALAN ÖZET RAPORU */}
+        <div className="w-[210mm] min-h-[297mm] bg-white p-[15mm] shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page">
+          <div>
+            {/* Header */}
+            <div className="text-center font-serif mb-4 leading-tight">
+              <p className="text-xs font-bold">T.C.</p>
+              <p className="text-sm font-bold uppercase">{school.ilce} KAYMAKAMLIĞI</p>
+              <p className="text-sm font-bold uppercase">{school.okulAdi}</p>
+              <p className="text-xs font-bold underline mt-2 uppercase">
+                NÖBET İSTATİSTİK VE ÖZET RAPORU
+              </p>
+            </div>
+
+            {/* Stats Table */}
+            <table className="w-full text-[8.5pt] border-collapse border border-black font-serif text-center">
+              <thead>
+                <tr className="bg-slate-100 font-bold">
+                  <th className="border border-black py-1.5 px-1 w-8">No</th>
+                  <th className="border border-black py-1.5 px-2 text-left">Ad Soyad</th>
+                  <th className="border border-black py-1.5 px-1 text-left">Branş / Rol</th>
+                  <th className="border border-black py-1.5 px-1">Sabit Konum</th>
+                  {areas.map((area) => (
+                    <th key={area.id} className="border border-black py-1 px-1 text-[7.5pt]">
+                      {area.name.slice(0, 12)}
+                    </th>
+                  ))}
+                  <th className="border border-black py-1.5 px-1 w-16 font-extrabold">Toplam</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teachers
+                  .filter((t) => t.active)
+                  .map((t, idx) => {
+                    const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+                    return (
+                      <tr key={t.id}>
+                        <td className="border border-black py-1 px-1">{idx + 1}</td>
+                        <td className="border border-black py-1 px-2 text-left font-bold">
+                          {t.name}
+                        </td>
+                        <td className="border border-black py-1 px-1 text-left">
+                          {t.branch}
+                        </td>
+                        <td className="border border-black py-1 px-1">
+                          {t.fixedBlock || '-'}
+                        </td>
+                        {areas.map((area) => {
+                          const count = duties.filter((d) => d.areaId === area.id).length;
+                          return (
+                            <td key={area.id} className="border border-black py-1 px-1">
+                              {count > 0 ? <b>{count}</b> : '-'}
+                            </td>
+                          );
+                        })}
+                        <td className="border border-black py-1 px-1 font-black bg-slate-50">
+                          {duties.length}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Signature Block (Sayfa 2 Altı) */}
+          <div className="flex justify-between items-end pt-8 font-serif">
+            <div className="text-center w-52">
+              <p className="font-bold text-xs">{school.mudurYrdAdi}</p>
+              <p className="text-[10pt]">{school.mudurYrdUnvan}</p>
+            </div>
+            <div className="text-center w-52">
+              <p className="font-bold text-xs">{school.mudurAdi}</p>
+              <p className="text-[10pt]">{school.mudurUnvan}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

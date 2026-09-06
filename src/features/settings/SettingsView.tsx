@@ -1,0 +1,352 @@
+﻿import React, { useState, useRef } from 'react';
+import {
+  Settings,
+  School,
+  FileSignature,
+  Download,
+  Upload,
+  RotateCcw,
+  CheckCircle2,
+  Trash2,
+  ShieldAlert,
+  History,
+} from 'lucide-react';
+import { SchoolProfile, AuditLog } from '../../types';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { formatDateLongTR } from '../../lib/utils';
+
+interface SettingsViewProps {
+  school: SchoolProfile;
+  auditLogs: AuditLog[];
+  onUpdateSchool: (school: SchoolProfile) => void;
+  onExportBackup: () => void;
+  onImportBackup: (content: string) => void;
+  onResetToDemo: () => void;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  school,
+  auditLogs,
+  onUpdateSchool,
+  onExportBackup,
+  onImportBackup,
+  onResetToDemo,
+}) => {
+  const [formData, setFormData] = useState<SchoolProfile>({ ...school });
+  const [savedSuccess, setSavedSuccess] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSave = () => {
+    onUpdateSchool(formData);
+    setSavedSuccess(true);
+    setTimeout(() => setSavedSuccess(false), 3000);
+  };
+
+  const handleSignatureUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    type: 'mudur' | 'mudurYrd'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const base64 = evt.target?.result as string;
+      if (type === 'mudur') {
+        setFormData((prev) => ({ ...prev, mudurImza: base64 }));
+      } else {
+        setFormData((prev) => ({ ...prev, mudurYrdImza: base64 }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const text = evt.target?.result as string;
+        onImportBackup(text);
+        alert('Yedek başarıyla yüklendi.');
+      } catch (err) {
+        alert('Yedek dosyası yüklenirken hata oluştu.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200 max-w-5xl">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+            <Settings className="w-7 h-7 text-indigo-600" />
+            <span>Okul Kimliği & Sistem Ayarları</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Resmi evrak başlıkları, amir bilgileri, ıslak imzalar ve yedekleme yönetimi.
+          </p>
+        </div>
+
+        <Button onClick={handleSave} variant="primary" size="sm" icon={<CheckCircle2 className="w-4 h-4" />}>
+          {savedSuccess ? 'Kaydedildi!' : 'Bilgileri Güncelle'}
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Okul Kimliği */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <School className="w-5 h-5 text-indigo-600" />
+              <span>Okul / Kurum Bilgileri</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">İl</label>
+              <input
+                type="text"
+                value={formData.il}
+                onChange={(e) => setFormData({ ...formData, il: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">İlçe</label>
+              <input
+                type="text"
+                value={formData.ilce}
+                onChange={(e) => setFormData({ ...formData, ilce: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Okul / Kurum Adı</label>
+              <input
+                type="text"
+                value={formData.okulAdi}
+                onChange={(e) => setFormData({ ...formData, okulAdi: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Okul Türü</label>
+                <select
+                  value={formData.okulTuru}
+                  onChange={(e) => setFormData({ ...formData, okulTuru: e.target.value as any })}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl outline-none bg-white font-medium"
+                >
+                  <option value="İlkokul">İlkokul</option>
+                  <option value="Ortaokul">Ortaokul</option>
+                  <option value="Lise">Lise</option>
+                  <option value="Anaokulu">Anaokulu</option>
+                  <option value="Kampüs">Çok Binalı Kampüs</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Öğretim Şekli</label>
+                <select
+                  value={formData.ogretimSekli}
+                  onChange={(e) => setFormData({ ...formData, ogretimSekli: e.target.value as any })}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl outline-none bg-white font-medium"
+                >
+                  <option value="Normal Öğretim">Normal Öğretim</option>
+                  <option value="İkili Öğretim">İkili Öğretim</option>
+                  <option value="Sabahçı">Sabahçı</option>
+                  <option value="Öğlenci">Öğlenci</option>
+                </select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Yetkililer ve Islak İmzalar */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileSignature className="w-5 h-5 text-indigo-600" />
+              <span>Yetkili İmzaları & Onay</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Okul Müdürü */}
+            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+              <span className="text-xs font-bold text-slate-900 block">Onay Yetkilisi (Amir)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Müdür Adı Soyadı"
+                  value={formData.mudurAdi}
+                  onChange={(e) => setFormData({ ...formData, mudurAdi: e.target.value })}
+                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg outline-none font-bold"
+                />
+                <input
+                  type="text"
+                  placeholder="Unvan"
+                  value={formData.mudurUnvan}
+                  onChange={(e) => setFormData({ ...formData, mudurUnvan: e.target.value })}
+                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <label className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer">
+                  <span>{formData.mudurImza ? 'İmzayı Değiştir' : '+ Dijital İmza Görseli Yükle'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleSignatureUpload(e, 'mudur')}
+                    className="hidden"
+                  />
+                </label>
+                {formData.mudurImza && (
+                  <div className="flex items-center gap-2">
+                    <img src={formData.mudurImza} alt="İmza" className="h-8 max-w-[80px] object-contain border p-0.5 rounded bg-white" />
+                    <button
+                      onClick={() => setFormData({ ...formData, mudurImza: undefined })}
+                      className="text-xs text-rose-500 hover:underline"
+                    >
+                      Kaldır
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Müdür Yardımcısı */}
+            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+              <span className="text-xs font-bold text-slate-900 block">Çizelgeyi Hazırlayan</span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Müdür Yrd. Adı Soyadı"
+                  value={formData.mudurYrdAdi}
+                  onChange={(e) => setFormData({ ...formData, mudurYrdAdi: e.target.value })}
+                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg outline-none font-bold"
+                />
+                <input
+                  type="text"
+                  placeholder="Unvan"
+                  value={formData.mudurYrdUnvan}
+                  onChange={(e) => setFormData({ ...formData, mudurYrdUnvan: e.target.value })}
+                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <label className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer">
+                  <span>{formData.mudurYrdImza ? 'İmzayı Değiştir' : '+ Dijital İmza Görseli Yükle'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleSignatureUpload(e, 'mudurYrd')}
+                    className="hidden"
+                  />
+                </label>
+                {formData.mudurYrdImza && (
+                  <div className="flex items-center gap-2">
+                    <img src={formData.mudurYrdImza} alt="İmza" className="h-8 max-w-[80px] object-contain border p-0.5 rounded bg-white" />
+                    <button
+                      onClick={() => setFormData({ ...formData, mudurYrdImza: undefined })}
+                      className="text-xs text-rose-500 hover:underline"
+                    >
+                      Kaldır
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Veri & Yedekleme */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Veri Yönetimi & Yedekleme</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept=".json"
+              onChange={handleFileImport}
+              className="hidden"
+            />
+            <Button
+              onClick={onExportBackup}
+              variant="outline"
+              size="sm"
+              icon={<Download className="w-4 h-4" />}
+            >
+              Tam Sistem Yedeğini İndir (.json)
+            </Button>
+            <Button
+              onClick={() => fileInputRef.current?.click()}
+              variant="outline"
+              size="sm"
+              icon={<Upload className="w-4 h-4 text-indigo-600" />}
+            >
+              Yedekten Geri Yükle (Eski veya Yeni JSON)
+            </Button>
+            <Button
+              onClick={() => {
+                if (confirm('Tüm sistem sıfırlanıp fabrika demo verisine dönülecek. Emin misiniz?')) {
+                  onResetToDemo();
+                }
+              }}
+              variant="danger"
+              size="sm"
+              icon={<RotateCcw className="w-4 h-4" />}
+            >
+              Demo Verilerine Sıfırla
+            </Button>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-2">
+            💡 Sistem, eski NöbetAsistan (NobetAsistan_Yedek_*.json) dosyalarını otomatik olarak algılar ve kayıpsız dönüştürür.
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* Audit Log / Geçmiş */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <History className="w-5 h-5 text-indigo-600" />
+            <CardTitle>Son Sistem Hareketleri (Audit Log)</CardTitle>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="max-h-48 overflow-y-auto space-y-2 divide-y divide-slate-100">
+            {auditLogs.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">Kayıt bulunmuyor.</p>
+            ) : (
+              auditLogs.slice(0, 8).map((log) => (
+                <div key={log.id} className="pt-2 text-xs flex items-center justify-between">
+                  <div>
+                    <span className="font-bold text-slate-900">{log.action}</span>
+                    <p className="text-slate-500 text-[11px]">{log.details}</p>
+                  </div>
+                  <span className="text-[10px] text-slate-400 shrink-0">
+                    {new Date(log.timestamp).toLocaleTimeString('tr-TR', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};

@@ -1,0 +1,459 @@
+﻿import React, { useState, useRef } from 'react';
+import {
+  Users,
+  Search,
+  Filter,
+  Plus,
+  FileSpreadsheet,
+  Download,
+  Upload,
+  MoreHorizontal,
+  Edit2,
+  Trash2,
+  Calendar,
+  ShieldAlert,
+  CheckCircle2,
+  Grid,
+  List,
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { Teacher, DutyArea } from '../../types';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { TeacherDetailModal } from './TeacherDetailModal';
+import { generateId } from '../../lib/utils';
+
+interface TeachersViewProps {
+  teachers: Teacher[];
+  areas: DutyArea[];
+  onUpdateTeachers: (teachers: Teacher[]) => void;
+}
+
+export const TeachersView: React.FC<TeachersViewProps> = ({
+  teachers,
+  areas,
+  onUpdateTeachers,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'Öğretmen' | 'Müdür Yardımcısı'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'passive' | 'exempt' | 'leave'>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Filtreleme mantığı
+  const filteredTeachers = teachers.filter((t) => {
+    const matchesSearch =
+      t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t.branch.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const matchesRole = roleFilter === 'all' || t.role === roleFilter;
+
+    let matchesStatus = true;
+    if (statusFilter === 'active') matchesStatus = t.active;
+    if (statusFilter === 'passive') matchesStatus = !t.active;
+    if (statusFilter === 'exempt') matchesStatus = t.exemptions?.some((e) => e.active);
+    if (statusFilter === 'leave') matchesStatus = t.leaves?.length > 0;
+
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+
+  const handleCreateNewTeacher = () => {
+    const newT: Teacher = {
+      id: generateId(),
+      name: 'Yeni Öğretmen',
+      branch: 'Sınıf Öğretmeni',
+      role: 'Öğretmen',
+      active: true,
+      weeklyLimit: 1,
+      availability: {
+        1: 'available',
+        2: 'available',
+        3: 'available',
+        4: 'available',
+        5: 'available',
+        6: 'unavailable',
+        0: 'unavailable',
+      },
+      leaves: [],
+      exemptions: [],
+      totalPastDuties: 0,
+      totalDifficultyScore: 0,
+    };
+    setSelectedTeacher(newT);
+    setIsDetailModalOpen(true);
+  };
+
+  const handleSaveTeacher = (updated: Teacher) => {
+    const existingIdx = teachers.findIndex((t) => t.id === updated.id);
+    if (existingIdx !== -1) {
+      const updatedList = [...teachers];
+      updatedList[existingIdx] = updated;
+      onUpdateTeachers(updatedList);
+    } else {
+      onUpdateTeachers([updated, ...teachers]);
+    }
+  };
+
+  const handleDeleteTeacher = (id: string, name: string) => {
+    if (confirm(`'${name}' kadrodan silinsin mi?`)) {
+      onUpdateTeachers(teachers.filter((t) => t.id !== id));
+    }
+  };
+
+  // Excel Şablon İndirme
+  const downloadExcelTemplate = () => {
+    const data = [
+      ['Ad Soyad', 'Branş', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
+      ['Ahmet Yılmaz', 'Matematik', 'Öğretmen', 'İlkokul', 1],
+      ['Ayşe Kaya', 'İngilizce', 'Öğretmen', 'İlkokul', 1],
+      ['Funda Fidan', 'Müdür Yardımcısı', 'Müdür Yardımcısı', 'İdare', 2],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Öğretmenler');
+    XLSX.writeFile(wb, 'NobetPro_Ogretmen_Sablonu.xlsx');
+  };
+
+  // Excel'den İçe Aktarma
+  const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const wb = XLSX.read(evt.target?.result, { type: 'binary' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows: any[] = XLSX.utils.sheet_to_json(ws);
+
+        const newTeachers: Teacher[] = rows.map((r, idx) => ({
+          id: generateId(),
+          name: r['Ad Soyad'] || `Öğretmen ${idx + 1}`,
+          branch: r['Branş'] || 'Genel',
+          role: r['Rol'] === 'Müdür Yardımcısı' ? 'Müdür Yardımcısı' : 'Öğretmen',
+          active: true,
+          fixedBlock: r['Sabit Blok'] || undefined,
+          weeklyLimit: parseInt(r['Haftalık Limit']) || 1,
+          availability: {
+            1: 'available',
+            2: 'available',
+            3: 'available',
+            4: 'available',
+            5: 'available',
+            6: 'unavailable',
+            0: 'unavailable',
+          },
+          leaves: [],
+          exemptions: [],
+          totalPastDuties: 0,
+          totalDifficultyScore: 0,
+        }));
+
+        if (newTeachers.length > 0) {
+          onUpdateTeachers([...newTeachers, ...teachers]);
+          alert(`${newTeachers.length} öğretmen başarıyla sisteme aktarıldı.`);
+        }
+      } catch (err) {
+        alert('Excel dosyası okunurken hata oluştu. Lütfen şablon biçimine uygun dosya seçiniz.');
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+            <Users className="w-7 h-7 text-indigo-600" />
+            <span>Öğretmen Kadro Yönetimi</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Toplam {teachers.length} öğretmen • {teachers.filter((t) => t.active).length} aktif nöbetçi
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleExcelUpload}
+            accept=".xlsx, .xls"
+            className="hidden"
+          />
+          <Button
+            onClick={downloadExcelTemplate}
+            variant="outline"
+            size="sm"
+            icon={<Download className="w-4 h-4" />}
+          >
+            Excel Şablonu
+          </Button>
+          <Button
+            onClick={() => fileInputRef.current?.click()}
+            variant="outline"
+            size="sm"
+            icon={<Upload className="w-4 h-4" />}
+          >
+            Excel'den Yükle
+          </Button>
+          <Button
+            onClick={handleCreateNewTeacher}
+            variant="primary"
+            size="sm"
+            icon={<Plus className="w-4 h-4" />}
+          >
+            Yeni Öğretmen Ekle
+          </Button>
+        </div>
+      </div>
+
+      {/* Filter and Search Controls */}
+      <Card className="p-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Öğretmen adı veya branş ara..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+              />
+            </div>
+
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as any)}
+              className="text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none"
+            >
+              <option value="all">Tüm Roller</option>
+              <option value="Öğretmen">Sadece Öğretmenler</option>
+              <option value="Müdür Yardımcısı">Müdür Yardımcıları</option>
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="text-xs px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none"
+            >
+              <option value="all">Tüm Durumlar</option>
+              <option value="active">Sadece Aktifler</option>
+              <option value="exempt">Muafiyeti Olanlar</option>
+              <option value="leave">İzin / Raporlular</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1 border border-slate-200 rounded-xl p-1 bg-slate-50 shrink-0">
+            <button
+              onClick={() => setViewMode('table')}
+              className={`p-1.5 rounded-lg transition-colors ${
+                viewMode === 'table' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'
+              }`}
+              title="Tablo Görünümü"
+            >
+              <List className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setViewMode('cards')}
+              className={`p-1.5 rounded-lg transition-colors ${
+                viewMode === 'cards' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'
+              }`}
+              title="Kart Görünümü"
+            >
+              <Grid className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Teachers List */}
+      {filteredTeachers.length === 0 ? (
+        <EmptyState
+          icon={<Users className="w-8 h-8" />}
+          title="Öğretmen Bulunamadı"
+          description="Arama kriterlerinize uygun öğretmen kaydı bulunamadı veya henüz kadro eklenmedi."
+          actionText="Yeni Öğretmen Ekle"
+          onAction={handleCreateNewTeacher}
+        />
+      ) : viewMode === 'table' ? (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200/80 text-slate-500 uppercase font-bold tracking-wider">
+                <tr>
+                  <th className="py-3.5 px-4">No</th>
+                  <th className="py-3.5 px-4">Öğretmen Adı</th>
+                  <th className="py-3.5 px-4">Branş</th>
+                  <th className="py-3.5 px-4">Rol</th>
+                  <th className="py-3.5 px-4 text-center">Sabit Blok</th>
+                  <th className="py-3.5 px-4 text-center">Nöbet Sayısı</th>
+                  <th className="py-3.5 px-4 text-center">Zorluk Yükü</th>
+                  <th className="py-3.5 px-4 text-center">Durum</th>
+                  <th className="py-3.5 px-4 text-right">İşlem</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                {filteredTeachers.map((t, idx) => {
+                  const hasExemption = t.exemptions?.some((e) => e.active);
+                  const hasLeave = t.leaves?.length > 0;
+                  return (
+                    <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 px-4 text-slate-400 font-bold">{idx + 1}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            {t.name.charAt(0)}
+                          </div>
+                          <span className="font-bold text-slate-900">{t.name}</span>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">{t.branch}</td>
+                      <td className="py-3.5 px-4">
+                        <Badge
+                          variant={t.role === 'Müdür Yardımcısı' ? 'brand' : 'neutral'}
+                          size="sm"
+                        >
+                          {t.role}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        {t.fixedBlock ? (
+                          <Badge variant="neutral" size="sm">
+                            {t.fixedBlock}
+                          </Badge>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-center font-bold text-slate-900">
+                        {t.totalPastDuties}
+                      </td>
+                      <td className="py-3.5 px-4 text-center font-semibold text-indigo-600">
+                        {t.totalDifficultyScore} Puan
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        {hasExemption ? (
+                          <Badge variant="warning" size="sm">
+                            Muaf
+                          </Badge>
+                        ) : hasLeave ? (
+                          <Badge variant="danger" size="sm">
+                            İzinli
+                          </Badge>
+                        ) : t.active ? (
+                          <Badge variant="success" size="sm">
+                            Aktif
+                          </Badge>
+                        ) : (
+                          <Badge variant="neutral" size="sm">
+                            Pasif
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => {
+                              setSelectedTeacher(t);
+                              setIsDetailModalOpen(true);
+                            }}
+                            className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                            title="Düzenle / Profili Aç"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteTeacher(t.id, t.name)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                            title="Sil"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredTeachers.map((t) => (
+            <Card key={t.id} hoverable className="p-5 flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-700 font-extrabold text-sm flex items-center justify-center shrink-0">
+                      {t.name.charAt(0)}
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">{t.name}</h3>
+                      <p className="text-xs text-slate-500">{t.branch}</p>
+                    </div>
+                  </div>
+                  <Badge variant={t.role === 'Müdür Yardımcısı' ? 'brand' : 'neutral'} size="sm">
+                    {t.role}
+                  </Badge>
+                </div>
+
+                <div className="space-y-1.5 py-2 border-t border-slate-100 text-xs text-slate-600">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Sabit Konum:</span>
+                    <span className="font-semibold text-slate-800">{t.fixedBlock || 'Tüm Alanlar'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Toplam Nöbet:</span>
+                    <span className="font-bold text-slate-900">{t.totalPastDuties} Nöbet</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Zorluk Yükü:</span>
+                    <span className="font-bold text-indigo-600">{t.totalDifficultyScore} Puan</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 mt-2">
+                <Button
+                  onClick={() => {
+                    setSelectedTeacher(t);
+                    setIsDetailModalOpen(true);
+                  }}
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  icon={<Edit2 className="w-3.5 h-3.5" />}
+                >
+                  Profili & Kısıtları Yönet
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Teacher Detail & Edit Modal */}
+      {selectedTeacher && (
+        <TeacherDetailModal
+          isOpen={isDetailModalOpen}
+          onClose={() => {
+            setIsDetailModalOpen(false);
+            setSelectedTeacher(null);
+          }}
+          teacher={selectedTeacher}
+          areas={areas}
+          onSaveTeacher={handleSaveTeacher}
+        />
+      )}
+    </div>
+  );
+};

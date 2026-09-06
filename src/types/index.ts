@@ -1,0 +1,194 @@
+﻿export type UserRole = 'super_admin' | 'principal' | 'vice_principal' | 'teacher';
+
+export interface SchoolProfile {
+  id: string;
+  il: string;
+  ilce: string;
+  okulAdi: string;
+  okulTuru: 'İlkokul' | 'Ortaokul' | 'Lise' | 'Anaokulu' | 'Kampüs';
+  ogretimSekli: 'Normal Öğretim' | 'İkili Öğretim' | 'Sabahçı' | 'Öğlenci';
+  mudurAdi: string;
+  mudurUnvan: string;
+  mudurImza?: string; // base64
+  mudurYrdAdi: string;
+  mudurYrdUnvan: string;
+  mudurYrdImza?: string; // base64
+  logo?: string;
+}
+
+export type DayAvailability = 'available' | 'unavailable' | 'restricted';
+
+export interface TeacherLeave {
+  id: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  type: 'İzin' | 'Rapor' | 'Görevlendirme' | 'Özel';
+  reason: string;
+}
+
+export interface TeacherExemption {
+  id: string;
+  type: 'Süt İzni' | 'Sağlık / Engelli' | 'Kıdem (20+ Yıl)' | 'Yüksek Lisans / Doktora' | 'İdari Görev' | 'Diğer';
+  active: boolean;
+  notes: string;
+}
+
+export interface Teacher {
+  id: string;
+  name: string;
+  branch: string;
+  role: 'Öğretmen' | 'Müdür Yardımcısı';
+  phone?: string;
+  email?: string;
+  active: boolean;
+  fixedBlock?: string; // e.g. "İlkokul", "A Blok"
+  weeklyLimit: number; // default 1
+  availability: Record<number, DayAvailability>; // 1: Pzt, 2: Sal, 3: Çar, 4: Per, 5: Cum, 6: Cmt, 0: Paz
+  leaves: TeacherLeave[];
+  exemptions: TeacherExemption[];
+  totalPastDuties: number; // overall cumulative duties
+  totalDifficultyScore: number; // accumulated difficulty weight
+  lastDutyDate?: string;
+}
+
+export interface DutySlot {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface DutyArea {
+  id: string;
+  block: string;
+  name: string;
+  description?: string;
+  requiredTeachers: number; // default 1
+  difficultyWeight: number; // 1 (Çok Kolay) - 5 (Çok Zor / Bahçe)
+  activeDays: number[];     // [1,2,3,4,5]
+  slotType: 'full_day' | 'time_slots';
+  timeSlots?: DutySlot[];
+  color?: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  type: 'holiday' | 'semester' | 'midterm' | 'exam' | 'activity' | 'special';
+  isNoDutyDay: boolean; // if true, no duties generated
+}
+
+export interface HardConstraints {
+  preventOnLeave: boolean;
+  preventOnExempt: boolean;
+  preventOnUnavailableDays: boolean;
+  preventConsecutiveDays: boolean;
+  minDaysBetweenDuties: number; // e.g. 1
+  enforceFixedBlockOnly: boolean;
+}
+
+export interface SoftConstraints {
+  balanceTotalDutiesWeight: number;      // 1-10
+  balanceDifficultyWeight: number;       // 1-10
+  balanceAreaRotationWeight: number;     // 1-10
+  balanceDayDistributionWeight: number;  // 1-10
+  balanceFridayFairnessWeight: number;   // 1-10
+  balanceMondayFairnessWeight: number;   // 1-10
+  prioritizeLongestRest: boolean;
+}
+
+export interface DutyRuleConfig {
+  hard: HardConstraints;
+  soft: SoftConstraints;
+}
+
+export interface DutyAssignment {
+  id: string;
+  date: string; // YYYY-MM-DD
+  dayOfWeek: number; // 0-6
+  dayName: string;
+  areaId: string;
+  areaName: string;
+  areaBlock: string;
+  areaDifficulty: number;
+  slotId?: string;
+  slotName?: string;
+  teacherId: string | null;
+  teacherName: string;
+  teacherRole: 'Öğretmen' | 'Müdür Yardımcısı';
+  isLocked: boolean;
+  isSubstitute?: boolean;
+  explanation?: string; // "Neden bu öğretmen atandı?"
+  conflictLevel: 'none' | 'warning' | 'critical';
+  conflictReason?: string;
+}
+
+export interface FairnessScoreResult {
+  overallScore: number;        // 0-100
+  dutyCountScore: number;      // 0-100
+  difficultyScore: number;     // 0-100
+  dayDistributionScore: number;// 0-100
+  areaRotationScore: number;   // 0-100
+  fridayFairnessScore: number; // 0-100
+  explanations: string[];
+}
+
+export interface DutyPlanVersion {
+  version: number;
+  timestamp: string;
+  note: string;
+  assignments: DutyAssignment[];
+  fairnessScore: FairnessScoreResult;
+}
+
+export interface DutyPlan {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  includeWeekends: boolean;
+  status: 'draft' | 'published' | 'archived';
+  assignments: DutyAssignment[];
+  fairnessScore: FairnessScoreResult;
+  versions: DutyPlanVersion[];
+  currentVersion: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubstituteCandidate {
+  teacher: Teacher;
+  matchScore: number; // 0-100%
+  reasons: string[];
+  isAvailable: boolean;
+  conflictDetails?: string;
+}
+
+export interface PlanAcknowledgment {
+  planId: string;
+  teacherId: string;
+  teacherName: string;
+  viewedAt: string;
+  acknowledged: boolean;
+}
+
+export interface AuditLog {
+  id: string;
+  timestamp: string;
+  user: string;
+  action: string;
+  category: 'plan' | 'teacher' | 'area' | 'system' | 'substitution';
+  details: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  timestamp: string;
+  type: 'info' | 'success' | 'warning' | 'alert';
+  read: boolean;
+  linkTab?: string;
+}

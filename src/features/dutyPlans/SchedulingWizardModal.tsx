@@ -1,0 +1,320 @@
+﻿import React, { useState } from 'react';
+import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignment } from '../../types';
+import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { AssignmentOptimizer } from '../../engine/scheduling/AssignmentOptimizer';
+
+interface SchedulingWizardModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  teachers: Teacher[];
+  areas: DutyArea[];
+  calendar: CalendarEvent[];
+  rules: DutyRuleConfig;
+  existingAssignments?: DutyAssignment[];
+  onPlanGenerated: (plan: DutyPlan) => void;
+}
+
+export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
+  isOpen,
+  onClose,
+  teachers,
+  areas,
+  calendar,
+  rules,
+  existingAssignments,
+  onPlanGenerated,
+}) => {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  // Form State
+  const today = new Date();
+  const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const nextMonthEnd = new Date(today.getFullYear(), today.getMonth() + 2, 0);
+
+  const [title, setTitle] = useState(
+    `${nextMonthStart.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${nextMonthStart.getFullYear()} NÖBET ÇİZELGESİ`
+  );
+  const [startDate, setStartDate] = useState(nextMonthStart.toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState(nextMonthEnd.toISOString().split('T')[0]);
+  const [includeWeekends, setIncludeWeekends] = useState(false);
+  const [preserveLocked, setPreserveLocked] = useState(true);
+
+  const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>(areas.map((a) => a.id));
+
+  const lockedCount = existingAssignments?.filter((a) => a.isLocked).length || 0;
+
+  const handleToggleArea = (id: string) => {
+    if (selectedAreaIds.includes(id)) {
+      if (selectedAreaIds.length === 1) return alert('En az bir nöbet alanı seçili olmalıdır.');
+      setSelectedAreaIds(selectedAreaIds.filter((x) => x !== id));
+    } else {
+      setSelectedAreaIds([...selectedAreaIds, id]);
+    }
+  };
+
+  const handleGenerate = () => {
+    setIsGenerating(true);
+    setTimeout(() => {
+      try {
+        const lockedToPreserve = preserveLocked
+          ? existingAssignments?.filter((a) => a.isLocked)
+          : undefined;
+
+        const newPlan = AssignmentOptimizer.generatePlan(
+          {
+            title,
+            startDate,
+            endDate,
+            includeWeekends,
+            selectedAreaIds,
+            preserveLockedAssignments: lockedToPreserve,
+          },
+          teachers,
+          areas,
+          calendar,
+          rules
+        );
+
+        onPlanGenerated(newPlan);
+        setIsGenerating(false);
+        onClose();
+      } catch (err) {
+        setIsGenerating(false);
+        alert('Planlama sırasında bir sorun oluştu.');
+      }
+    }, 600);
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Akıllı Nöbet Planlama Sihirbazı"
+      description={`Adım ${step} / 3 — Kısıt Tabanlı Optimizasyon Motoru`}
+      maxWidth="xl"
+    >
+      <div className="space-y-6">
+        {/* Step Indicator */}
+        <div className="flex items-center justify-between px-2">
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center ${
+                step >= 1 ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              1
+            </span>
+            <span className="text-xs font-bold text-slate-800">Tarih Aralığı</span>
+          </div>
+          <div className="h-0.5 flex-1 bg-slate-200 mx-3" />
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center ${
+                step >= 2 ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              2
+            </span>
+            <span className="text-xs font-bold text-slate-800">Nöbet Alanları</span>
+          </div>
+          <div className="h-0.5 flex-1 bg-slate-200 mx-3" />
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center ${
+                step === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              3
+            </span>
+            <span className="text-xs font-bold text-slate-800">Optimizasyon</span>
+          </div>
+        </div>
+
+        {/* Step 1: Tarih Aralığı */}
+        {step === 1 && (
+          <div className="space-y-4 pt-2">
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                Çizelge Başlığı
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3.5 py-2 text-sm font-bold border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Başlangıç Tarihi
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Bitiş Tarihi
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeWeekends}
+                onChange={(e) => setIncludeWeekends(e.target.checked)}
+                className="w-4 h-4 text-indigo-600 rounded"
+              />
+              <div>
+                <p className="text-xs font-bold text-slate-900">Hafta Sonu Günlerini Dahil Et</p>
+                <p className="text-[11px] text-slate-500">
+                  Varsayılan olarak hafta sonları resmi tatil kabul edilir.
+                </p>
+              </div>
+            </label>
+          </div>
+        )}
+
+        {/* Step 2: Nöbet Alanları */}
+        {step === 2 && (
+          <div className="space-y-3 pt-2">
+            <p className="text-xs text-slate-500">
+              Bu çizelgede nöbet atanacak alanları seçiniz ({selectedAreaIds.length} alan seçili):
+            </p>
+
+            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+              {areas.map((area) => {
+                const isSelected = selectedAreaIds.includes(area.id);
+                return (
+                  <div
+                    key={area.id}
+                    onClick={() => handleToggleArea(area.id)}
+                    className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                      isSelected
+                        ? 'border-indigo-600 bg-indigo-50/50 text-slate-900'
+                        : 'border-slate-200 bg-white text-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-5 h-5 rounded-lg border flex items-center justify-center text-white ${
+                          isSelected ? 'bg-indigo-600 border-indigo-600' : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5" />}
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold">{area.name}</p>
+                        <p className="text-[10px] text-slate-400">{area.block}</p>
+                      </div>
+                    </div>
+                    <Badge variant={area.difficultyWeight >= 4 ? 'warning' : 'neutral'} size="sm">
+                      Zorluk: {area.difficultyWeight}/5
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Optimizasyon */}
+        {step === 3 && (
+          <div className="space-y-4 pt-2">
+            {lockedCount > 0 && (
+              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={preserveLocked}
+                  onChange={(e) => setPreserveLocked(e.target.checked)}
+                  className="w-4 h-4 text-indigo-600 rounded mt-0.5"
+                />
+                <div>
+                  <p className="text-xs font-bold text-amber-950">
+                    Kilitli Görevleri Koru ({lockedCount} Kilitli Görev)
+                  </p>
+                  <p className="text-[11px] text-amber-900/80 mt-0.5">
+                    Daha önce manuel olarak onayladığınız ve kilitlediğiniz görevler değiştirilmez; diğer boşluklar optimize edilir.
+                  </p>
+                </div>
+              </label>
+            )}
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Planlama Özeti
+              </h4>
+              <div className="text-xs text-slate-600 space-y-1">
+                <p>
+                  • <b>Tarih Aralığı:</b> {startDate} — {endDate}
+                </p>
+                <p>
+                  • <b>Kadro:</b> {teachers.filter((t) => t.active).length} Aktif Öğretmen
+                </p>
+                <p>
+                  • <b>Alanlar:</b> {selectedAreaIds.length} Nöbet Konumu
+                </p>
+                <p>
+                  • <b>Adalet Motoru:</b> Nöbet sayısı, zorluk ağırlığı ve Cuma adaleti tam dengelenecek.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Navigation Buttons */}
+        <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+          {step > 1 ? (
+            <Button
+              onClick={() => setStep((s) => (s - 1) as any)}
+              variant="outline"
+              size="sm"
+              icon={<ArrowLeft className="w-4 h-4" />}
+            >
+              Geri
+            </Button>
+          ) : (
+            <div />
+          )}
+
+          {step < 3 ? (
+            <Button
+              onClick={() => setStep((s) => (s + 1) as any)}
+              variant="primary"
+              size="sm"
+              icon={<ArrowRight className="w-4 h-4" />}
+            >
+              İleri
+            </Button>
+          ) : (
+            <Button
+              onClick={handleGenerate}
+              variant="primary"
+              size="md"
+              isLoading={isGenerating}
+              icon={<Sparkles className="w-4 h-4 text-indigo-200" />}
+            >
+              {isGenerating ? 'Yapay Zeka Planlıyor...' : 'Planı Optimize Et & Oluştur'}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+};

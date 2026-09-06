@@ -1,0 +1,199 @@
+﻿import React, { useState } from 'react';
+import {
+  CalendarCheck,
+  Plus,
+  Trash2,
+  Sparkles,
+  Calendar,
+  AlertCircle,
+} from 'lucide-react';
+import { CalendarEvent } from '../../types';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Modal } from '../../components/ui/Modal';
+import { generateId, formatDateTR } from '../../lib/utils';
+import { MEB_2026_HOLIDAYS } from '../../lib/constants';
+
+interface CalendarViewProps {
+  events: CalendarEvent[];
+  onUpdateEvents: (events: CalendarEvent[]) => void;
+}
+
+export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEvents }) => {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [formData, setFormData] = useState<Omit<CalendarEvent, 'id'>>({
+    title: '',
+    startDate: new Date().toISOString().split('T')[0],
+    endDate: new Date().toISOString().split('T')[0],
+    type: 'holiday',
+    isNoDutyDay: true,
+  });
+
+  const handleSave = () => {
+    if (!formData.title) return alert('Lütfen etkinlik / tatil başlığı giriniz.');
+    const newEvent: CalendarEvent = {
+      id: generateId(),
+      ...formData,
+    };
+    onUpdateEvents([...events, newEvent]);
+    setIsModalOpen(false);
+  };
+
+  const handleDelete = (id: string) => {
+    onUpdateEvents(events.filter((e) => e.id !== id));
+  };
+
+  const handleLoadMebHolidays = () => {
+    const existingTitles = new Set(events.map((e) => e.title));
+    const toAdd = MEB_2026_HOLIDAYS.filter((h) => !existingTitles.has(h.title));
+    if (toAdd.length === 0) {
+      alert('Tüm MEB 2026 resmî tatilleri zaten takvimde mevcut.');
+      return;
+    }
+    onUpdateEvents([...events, ...toAdd]);
+    alert(`${toAdd.length} MEB 2026 tatili takvime eklendi.`);
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+            <CalendarCheck className="w-7 h-7 text-indigo-600" />
+            <span>Okul Takvimi & Resmî Tatiller</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Tatil veya nöbet tutulmayacak günler otomatik planlamada dikkate alınır.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={handleLoadMebHolidays}
+            variant="outline"
+            size="sm"
+            icon={<Sparkles className="w-4 h-4 text-indigo-600" />}
+          >
+            MEB 2026 Tatillerini Yükle
+          </Button>
+          <Button
+            onClick={() => setIsModalOpen(true)}
+            variant="primary"
+            size="sm"
+            icon={<Plus className="w-4 h-4" />}
+          >
+            Yeni Tatil / Özel Gün Ekle
+          </Button>
+        </div>
+      </div>
+
+      {/* Events List */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Tanımlı Tatil ve Etkinlik Günleri ({events.length})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="divide-y divide-slate-100">
+            {events.map((e) => (
+              <div
+                key={e.id}
+                className="py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/50 px-2 rounded-xl transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center shrink-0">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{e.title}</span>
+                      <Badge variant={e.isNoDutyDay ? 'danger' : 'info'} size="sm">
+                        {e.isNoDutyDay ? 'Nöbet Yok' : 'Özel Gün'}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {formatDateTR(e.startDate)}
+                      {e.startDate !== e.endDate && ` — ${formatDateTR(e.endDate)}`}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => handleDelete(e.id)}
+                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                  title="Sil"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Modal */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Yeni Tatil / Özel Gün Tanımla"
+        description="Nöbet yazılmayacak resmî tatil veya özel okul etkinliği ekleyin."
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Tatil / Gün Adı</label>
+            <input
+              type="text"
+              placeholder="Örn: 29 Ekim Cumhuriyet Bayramı, Kar Tatili..."
+              value={formData.title}
+              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl outline-none font-bold"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Başlangıç Tarihi</label>
+              <input
+                type="date"
+                value={formData.startDate}
+                onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Bitiş Tarihi</label>
+              <input
+                type="date"
+                value={formData.endDate}
+                onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
+              <input
+                type="checkbox"
+                checked={formData.isNoDutyDay}
+                onChange={(e) => setFormData({ ...formData, isNoDutyDay: e.target.checked })}
+                className="w-4 h-4 text-indigo-600 rounded"
+              />
+              <span>Bu tarihte nöbet yazılmasın (Okul Kapalı)</span>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setIsModalOpen(false)}>
+              Vazgeç
+            </Button>
+            <Button variant="primary" onClick={handleSave}>
+              Kaydet
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+};
