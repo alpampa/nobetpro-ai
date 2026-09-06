@@ -1,4 +1,4 @@
-﻿import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Printer,
   FileSpreadsheet,
@@ -8,6 +8,7 @@ import {
   FileText,
   School,
   Building2,
+  Mail,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea } from '../../types';
@@ -16,6 +17,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { formatDateTR, getDayNameTR } from '../../lib/utils';
+import { EmailDispatchModal } from './EmailDispatchModal';
 
 interface ExportHubViewProps {
   school: SchoolProfile;
@@ -42,6 +44,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
   // Benzersiz tarihler
   const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
 
   // Excel Dışa Aktarımı
   const handleExportExcel = () => {
@@ -110,7 +113,15 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={() => setIsEmailModalOpen(true)}
+            variant="primary"
+            size="sm"
+            icon={<Mail className="w-4 h-4" />}
+          >
+            Öğretmenlere E-Postayla Gönder
+          </Button>
           <Button
             onClick={handleExportExcel}
             variant="outline"
@@ -121,11 +132,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           </Button>
           <Button
             onClick={handlePrint}
-            variant="primary"
+            variant="outline"
             size="sm"
             icon={<Printer className="w-4 h-4" />}
           >
-            Yazdır / PDF Olarak Kaydet
+            Yazdır / PDF
           </Button>
         </div>
       </div>
@@ -295,6 +306,19 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Email Dispatch Modal */}
+      <EmailDispatchModal
+        isOpen={isEmailModalOpen}
+        onClose={() => setIsEmailModalOpen(false)}
+        school={school}
+        plan={plan}
+        teachers={teachers}
+        areas={areas}
+        onEmailsSent={(count) => {
+          alert(`${count} öğretmene nöbet bildirim e-postaları başarıyla iletildi.`);
+        }}
+      />
     </div>
   );
 };

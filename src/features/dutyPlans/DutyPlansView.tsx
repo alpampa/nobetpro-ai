@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   CalendarDays,
   Sparkles,
@@ -18,6 +18,7 @@ import {
   Layers,
   User,
   Users,
+  Mail,
 } from 'lucide-react';
 import {
   DutyPlan,
@@ -25,6 +26,7 @@ import {
   Teacher,
   DutyArea,
   HardConstraints,
+  SchoolProfile,
 } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -33,8 +35,10 @@ import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { formatDateTR, getDayNameTR } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
+import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
 
 interface DutyPlansViewProps {
+  school: SchoolProfile;
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
@@ -63,6 +67,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [editingAssignment, setEditingAssignment] = useState<DutyAssignment | null>(null);
   const [selectedTeacherForEdit, setSelectedTeacherForEdit] = useState<string>('');
 
+  // Sürükle-Bırak State'i
+  const [dragFromId, setDragFromId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
   if (!plan) {
     return (
       <EmptyState
@@ -88,6 +96,57 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       a.id === assignmentId ? { ...a, isLocked: !a.isLocked } : a
     );
     onUpdatePlan({ ...plan, assignments: updatedAssignments });
+  };
+
+  // Sürükle-Bırak ile Nöbetçi Değişimi / Yer Değiştirme
+  const handleSwapTeachers = (fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
+
+    const from = plan.assignments.find((a) => a.id === fromId);
+    const to = plan.assignments.find((a) => a.id === toId);
+    if (!from || !to) return;
+
+    if (to.isLocked) {
+      alert(`"${to.teacherName || 'Boş görev'}" kilitli. Değişim için önce kilidi açın.`);
+      return;
+    }
+
+    const fromTeacher = from.teacherId ? { teacherId: to.teacherId, teacherName: to.teacherName, teacherRole: to.teacherRole } : null;
+    const toTeacher = to.teacherId ? { teacherId: from.teacherId, teacherName: from.teacherName, teacherRole: from.teacherRole } : null;
+
+    const updatedAssignments = plan.assignments.map((a) => {
+      if (a.id === from.id) {
+        if (toTeacher) {
+          return {
+            ...a,
+            teacherId: toTeacher.teacherId,
+            teacherName: toTeacher.teacherName,
+            teacherRole: toTeacher.teacherRole,
+            conflictLevel: 'none' as const,
+            conflictReason: undefined,
+            explanation: `Sürükle-bırak ile ${to.teacherName} ile yer değiştirildi.`,
+          };
+        }
+        // Boş göreve taşındı
+        return { ...a, teacherId: null, teacherName: '', teacherRole: 'Öğretmen' as const, conflictLevel: 'none' as const, conflictReason: undefined, explanation: 'Öğretmen başka bir göreve sürüklendi (bu görev boşaltıldı).' };
+      }
+      if (a.id === to.id && fromTeacher) {
+        return {
+          ...a,
+          teacherId: fromTeacher.teacherId,
+          teacherName: fromTeacher.teacherName,
+          teacherRole: fromTeacher.teacherRole,
+          conflictLevel: 'none' as const,
+          conflictReason: undefined,
+          explanation: `Sürükle-bırak ile ${from.teacherName} görevlendirildi.`,
+        };
+      }
+      return a;
+    });
+
+    onUpdatePlan({ ...plan, assignments: updatedAssignments });
+    setDragFromId(null);
+    setDragOverId(null);
   };
 
   // Manuel Öğretmen Değiştirme
@@ -241,6 +300,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       {/* 1. HAFTA GÖRÜNÜMÜ */}
       {activeViewTab === 'week' && (
         <Card className="overflow-hidden">
+          <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-[11px] text-slate-400">
+              💡 <b>İpucu:</b> Bir öğretmeni sürükleyip başka bir nöbet hücresinin üzerine bırakarak yer değiştirebilirsiniz (kilitli görevler sürüklenemez).
+            </p>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left border-collapse min-w-[800px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
@@ -281,20 +345,53 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       return (
                         <td
                           key={dStr}
-                          className="p-2 border-r border-slate-100 last:border-r-0 align-top"
+                          className={`p-2 border-r border-slate-100 last:border-r-0 align-top ${
+                            dragOverId === assignment.id ? 'bg-indigo-50/70' : ''
+                          }`}
                         >
                           <div
+                            draggable={!!assignment.teacherId && !assignment.isLocked}
+                            onDragStart={(e) => {
+                              setDragFromId(assignment.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                              try {
+                                e.dataTransfer.setData('text/plain', assignment.id);
+                              } catch {
+                                /* IE/Edge uyumu */
+                              }
+                            }}
+                            onDragEnd={() => {
+                              setDragFromId(null);
+                              setDragOverId(null);
+                            }}
+                            onDragOver={(e) => {
+                              if (!dragFromId || dragFromId === assignment.id) return;
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = 'move';
+                              setDragOverId(assignment.id);
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverId === assignment.id) setDragOverId(null);
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              if (dragFromId) handleSwapTeachers(dragFromId, assignment.id);
+                            }}
                             className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between h-full group ${
                               assignment.isLocked
                                 ? 'bg-amber-50/60 border-amber-200'
                                 : assignment.conflictLevel === 'critical'
                                 ? 'bg-rose-50 border-rose-200'
+                                : dragOverId === assignment.id
+                                ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-200'
+                                : dragFromId === assignment.id
+                                ? 'bg-indigo-50/60 border-indigo-300 opacity-70 cursor-grabbing'
                                 : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:shadow-subtle'
-                            }`}
+                            } ${!!assignment.teacherId && !assignment.isLocked ? 'cursor-grab' : ''}`}
                           >
                             <div className="flex items-start justify-between gap-1 mb-1.5">
                               <span className="font-bold text-slate-900 text-xs truncate">
-                                {assignment.teacherName}
+                                {assignment.teacherName || '— Boş —'}
                               </span>
                               <div className="flex items-center gap-1 shrink-0">
                                 <button

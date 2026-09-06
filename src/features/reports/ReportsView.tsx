@@ -8,20 +8,37 @@ import {
   CheckCircle2,
   TrendingUp,
   Download,
+  FileSpreadsheet,
+  Landmark,
 } from 'lucide-react';
-import { DutyPlan, Teacher, DutyArea } from '../../types';
+import * as XLSX from 'xlsx';
+import { DutyPlan, Teacher, DutyArea, SchoolProfile } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { formatDateTR, getWeekNumber } from '../../lib/utils';
+import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
 interface ReportsViewProps {
+  school?: SchoolProfile;
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
 }
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ plan, teachers, areas }) => {
+type ReportMode = 'adalet' | 'puantaj';
+
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  school = DEFAULT_SCHOOL_PROFILE,
+  plan,
+  teachers,
+  areas,
+}) => {
+  const [reportMode, setReportMode] = useState<ReportMode>('adalet');
+  // MEB uygulamasında nöbet tutulan her hafta için ödenen ek ders saati (yaygın: 2-3 saat)
+  const [puantajHours, setPuantajHours] = useState<number>(3);
+
   if (!plan) {
     return (
       <EmptyState
@@ -32,7 +49,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ plan, teachers, areas 
     );
   }
 
-  // Öğretmen bazlı istatistikler
+  // Aya ait etiket
+  const ayAdi = new Date(plan.startDate + 'T00:00:00').toLocaleDateString('tr-TR', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  // Hafta anahtarı (yıl-hafta): farklı aylara taşan planlarda çakışmayı önler
+  const weekKey = (dateStr: string) => {
+    const dt = new Date(dateStr + 'T00:00:00');
+    return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+  };
+
+  // Öğretmen bazlı istatistikler (Adalet raporu)
   const teacherStats = teachers
     .filter((t) => t.active)
     .map((t) => {
@@ -64,6 +93,89 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ plan, teachers, areas 
     };
   });
 
+  // --- MEB Ek Ders Puantaj Hesaplama ---
+  // Kural: Bir takvim haftasında en az 1 nöbet tutan öğretmene o hafta için
+  // "puantajHours" (varsayılan 3) saat ek ders ücreti ödenir.
+  interface PuantajRow {
+    teacher: Teacher;
+    weeklyDuties: Record<string, number>;
+    dutyWeeks: number;
+    totalDuties: number;
+    ekDersHours: number;
+  }
+
+  const puantajRows: PuantajRow[] = teachers
+    .filter((t) => t.active)
+    .map((t) => {
+      const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+      const weeklyDuties: Record<string, number> = {};
+      duties.forEach((d) => {
+        const wk = weekKey(d.date);
+        weeklyDuties[wk] = (weeklyDuties[wk] || 0) + 1;
+      });
+      const dutyWeeks = Object.keys(weeklyDuties).length;
+      return {
+        teacher: t,
+        weeklyDuties,
+        dutyWeeks,
+        totalDuties: duties.length,
+        ekDersHours: dutyWeeks * puantajHours,
+      };
+    })
+    .sort((a, b) => a.teacher.name.localeCompare(b.teacher.name, 'tr'));
+
+  const totalEkDers = puantajRows.reduce((s, r) => s + r.ekDersHours, 0);
+  const totalDutyTeachers = puantajRows.filter((r) => r.totalDuties > 0).length;
+
+  // Puantajı Excel'e aktar (KBS uyumlu resmi başlık + imza bloğu)
+  const handleExportPuantaj = () => {
+    const header = [
+      'No',
+      'Ad Soyad',
+      'Branş',
+      'Rol',
+      'Toplam Nöbet Günü',
+      'Nöbetli Hafta',
+      'Hafta Başı Ek Ders (Saat)',
+      'Toplam Ek Ders (Saat)',
+      'Öğretmen İmza',
+    ];
+    const body = puantajRows.map((r, idx) => [
+      idx + 1,
+      r.teacher.name,
+      r.teacher.branch,
+      r.teacher.role,
+      r.totalDuties,
+      r.dutyWeeks,
+      puantajHours,
+      r.ekDersHours,
+      '',
+    ]);
+
+    const ws = XLSX.utils.aoa_to_sheet([
+      [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
+      [`${school.okulAdi.toUpperCase()}`],
+      [`${ayAdi.toUpperCase()} AYI NÖBET EK DERS PUANTAJ ÇİZELGESİ`],
+      [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
+      [],
+      header,
+      ...body,
+      [],
+      [`TOPLAM: ${totalDutyTeachers} öğretmen, ${totalEkDers} saat ek ders`],
+      [],
+      [`Hazırlayan: ${school.mudurYrdAdi} (${school.mudurYrdUnvan})`],
+      [`Onaylayan: ${school.mudurAdi} (${school.mudurUnvan})`],
+    ]);
+    ws['!cols'] = header.map(() => ({ wch: 22 }));
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Ek Ders Puantajı');
+    XLSX.writeFile(
+      wb,
+      `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_EkDers_Puantaj_${plan.startDate}.xlsx`
+    );
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header */}
@@ -71,111 +183,245 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ plan, teachers, areas 
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <BarChart3 className="w-7 h-7 text-indigo-600" />
-            <span>Nöbet İstatistik ve Adalet Raporları</span>
+            <span>Nöbet Raporları ve Ek Ders Puantajı</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Öğretmenler arası görev dağılımı, alan yoğunlukları ve adalet skoru analizi.
+            {plan.title} • {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)}
           </p>
+        </div>
+
+        {/* Rapor Türü Sekmeleri */}
+        <div className="flex items-center gap-1 border border-slate-200 rounded-xl p-1 bg-slate-50 shrink-0">
+          <button
+            onClick={() => setReportMode('adalet')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              reportMode === 'adalet'
+                ? 'bg-white text-indigo-600 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            Adalet Raporu
+          </button>
+          <button
+            onClick={() => setReportMode('puantaj')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              reportMode === 'puantaj'
+                ? 'bg-white text-indigo-600 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Landmark className="w-3.5 h-3.5" />
+            Ek Ders Puantajı
+          </button>
         </div>
       </div>
 
-      {/* Adalet Skoru KPI Kartı */}
-      {plan.fairnessScore && (
-        <Card className="bg-gradient-to-r from-indigo-50/70 via-white to-indigo-50/30 border-indigo-100">
-          <CardHeader>
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-                  <Scale className="w-5 h-5" />
+      {reportMode === 'adalet' ? (
+        <>
+          {/* Adalet Skoru KPI Kartı */}
+          {plan.fairnessScore && (
+            <Card className="bg-gradient-to-r from-indigo-50/70 via-white to-indigo-50/30 border-indigo-100">
+              <CardHeader>
+                <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                      <Scale className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <CardTitle>Genel Adalet Skoru: {plan.fairnessScore.overallScore} / 100</CardTitle>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Kısıt tabanlı optimizasyon motorunun adalet ölçüm matrisi
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="success" size="md">
+                    Yüksek Adalet Standardı
+                  </Badge>
                 </div>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="p-3 bg-white rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Nöbet Sayısı Dengesi</span>
+                    <p className="text-xl font-black text-slate-900 mt-1">
+                      %{plan.fairnessScore.dutyCountScore}
+                    </p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Zorluk Yükü Dengesi</span>
+                    <p className="text-xl font-black text-slate-900 mt-1">
+                      %{plan.fairnessScore.difficultyScore}
+                    </p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Alan Rotasyonu</span>
+                    <p className="text-xl font-black text-slate-900 mt-1">
+                      %{plan.fairnessScore.areaRotationScore}
+                    </p>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Cuma Nöbeti Dengesi</span>
+                    <p className="text-xl font-black text-slate-900 mt-1">
+                      %{plan.fairnessScore.fridayFairnessScore}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Öğretmen Karşılaştırma Tablosu */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Öğretmen Bazlı Görev & Zorluk Dağılımı</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                    <tr>
+                      <th className="p-3">No</th>
+                      <th className="p-3">Öğretmen Adı</th>
+                      <th className="p-3">Branş</th>
+                      <th className="p-3 text-center">Bu Planda Nöbet</th>
+                      <th className="p-3 text-center">Toplam Zorluk Puanı</th>
+                      <th className="p-3 text-center">Cuma Nöbeti</th>
+                      <th className="p-3">En Çok Görev Aldığı Alan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {teacherStats.map((st, idx) => {
+                      const topArea = Object.entries(st.areaCounts).sort((a, b) => b[1] - a[1])[0];
+                      return (
+                        <tr key={st.teacher.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
+                          <td className="p-3 font-bold text-slate-900">{st.teacher.name}</td>
+                          <td className="p-3 text-slate-500">{st.teacher.branch}</td>
+                          <td className="p-3 text-center font-black text-slate-900">
+                            {st.dutyCount}
+                          </td>
+                          <td className="p-3 text-center font-bold text-indigo-600">
+                            {st.totalDifficulty} Puan
+                          </td>
+                          <td className="p-3 text-center">{st.fridayCount}</td>
+                          <td className="p-3 text-slate-600">
+                            {topArea ? `${topArea[0]} (${topArea[1]})` : '-'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <>
+          {/* MEB Ek Ders Puantajı */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-start justify-between w-full gap-4 flex-wrap">
                 <div>
-                  <CardTitle>Genel Adalet Skoru: {plan.fairnessScore.overallScore} / 100</CardTitle>
+                  <CardTitle>{ayAdi} Ayı Nöbet Ek Ders Puantaj Çizelgesi</CardTitle>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Kısıt tabanlı optimizasyon motorunun adalet ölçüm matrisi
+                    Nöbet tutulan her hafta için ek ders ücreti hesabı (MEB yöntemine uygun)
                   </p>
                 </div>
-              </div>
-              <Badge variant="success" size="md">
-                Yüksek Adalet Standardı
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-3 bg-white rounded-xl border border-slate-200">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Nöbet Sayısı Dengesi</span>
-                <p className="text-xl font-black text-slate-900 mt-1">
-                  %{plan.fairnessScore.dutyCountScore}
-                </p>
-              </div>
-              <div className="p-3 bg-white rounded-xl border border-slate-200">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Zorluk Yükü Dengesi</span>
-                <p className="text-xl font-black text-slate-900 mt-1">
-                  %{plan.fairnessScore.difficultyScore}
-                </p>
-              </div>
-              <div className="p-3 bg-white rounded-xl border border-slate-200">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Alan Rotasyonu</span>
-                <p className="text-xl font-black text-slate-900 mt-1">
-                  %{plan.fairnessScore.areaRotationScore}
-                </p>
-              </div>
-              <div className="p-3 bg-white rounded-xl border border-slate-200">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Cuma Nöbeti Dengesi</span>
-                <p className="text-xl font-black text-slate-900 mt-1">
-                  %{plan.fairnessScore.fridayFairnessScore}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
-      {/* Öğretmen Karşılaştırma Tablosu */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Öğretmen Bazlı Görev & Zorluk Dağılımı</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                <tr>
-                  <th className="p-3">No</th>
-                  <th className="p-3">Öğretmen Adı</th>
-                  <th className="p-3">Branş</th>
-                  <th className="p-3 text-center">Bu Planda Nöbet</th>
-                  <th className="p-3 text-center">Toplam Zorluk Puanı</th>
-                  <th className="p-3 text-center">Cuma Nöbeti</th>
-                  <th className="p-3">En Çok Görev Aldığı Alan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                {teacherStats.map((st, idx) => {
-                  const topArea = Object.entries(st.areaCounts).sort((a, b) => b[1] - a[1])[0];
-                  return (
-                    <tr key={st.teacher.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
-                      <td className="p-3 font-bold text-slate-900">{st.teacher.name}</td>
-                      <td className="p-3 text-slate-500">{st.teacher.branch}</td>
-                      <td className="p-3 text-center font-black text-slate-900">
-                        {st.dutyCount}
-                      </td>
-                      <td className="p-3 text-center font-bold text-indigo-600">
-                        {st.totalDifficulty} Puan
-                      </td>
-                      <td className="p-3 text-center">{st.fridayCount}</td>
-                      <td className="p-3 text-slate-600">
-                        {topArea ? `${topArea[0]} (${topArea[1]})` : '-'}
-                      </td>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Saat Seçimi */}
+                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                    <span className="text-[11px] font-bold text-slate-500">Nöbetli hafta başı ek ders:</span>
+                    <select
+                      value={puantajHours}
+                      onChange={(e) => setPuantajHours(parseInt(e.target.value))}
+                      className="text-xs font-bold text-indigo-700 bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none"
+                    >
+                      {[1, 2, 3, 4, 5].map((h) => (
+                        <option key={h} value={h}>
+                          {h} saat
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <Button
+                    onClick={handleExportPuantaj}
+                    variant="primary"
+                    size="sm"
+                    icon={<FileSpreadsheet className="w-4 h-4" />}
+                  >
+                    Excel İndir (.xlsx)
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent>
+              {/* Özet KPI */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Nöbetli Öğretmen</span>
+                  <p className="text-lg font-black text-slate-900 mt-0.5">{totalDutyTeachers} kişi</p>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Toplam Nöbet Günü</span>
+                  <p className="text-lg font-black text-slate-900 mt-0.5">
+                    {plan.assignments.filter((a) => a.teacherId).length} gün
+                  </p>
+                </div>
+                <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-100">
+                  <span className="text-[11px] font-bold text-indigo-400 uppercase">Hafta Başı Ek Ders</span>
+                  <p className="text-lg font-black text-indigo-700 mt-0.5">{puantajHours} saat</p>
+                </div>
+                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                  <span className="text-[11px] font-bold text-emerald-500 uppercase">Toplam Ek Ders</span>
+                  <p className="text-lg font-black text-emerald-700 mt-0.5">{totalEkDers} saat</p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                    <tr>
+                      <th className="p-3">No</th>
+                      <th className="p-3">Ad Soyad</th>
+                      <th className="p-3">Branş</th>
+                      <th className="p-3 text-center">Nöbetli Hafta</th>
+                      <th className="p-3 text-center">Toplam Nöbet Günü</th>
+                      <th className="p-3 text-center">Hafta Başı (Saat)</th>
+                      <th className="p-3 text-center">Toplam Ek Ders (Saat)</th>
+                      <th className="p-3">Öğretmen İmza</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {puantajRows.map((r, idx) => (
+                      <tr key={r.teacher.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
+                        <td className="p-3 font-bold text-slate-900">{r.teacher.name}</td>
+                        <td className="p-3 text-slate-500">{r.teacher.branch}</td>
+                        <td className="p-3 text-center font-black text-slate-900">{r.dutyWeeks}</td>
+                        <td className="p-3 text-center font-semibold">{r.totalDuties}</td>
+                        <td className="p-3 text-center text-slate-500">{puantajHours}</td>
+                        <td className="p-3 text-center font-black text-emerald-700">{r.ekDersHours}</td>
+                        <td className="p-3" />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="text-[11px] text-slate-400 mt-4 leading-relaxed">
+                📌 <b>Hesaplama yöntemi:</b> Bir haftada en az 1 nöbet tutan öğretmene, tuttuğu her hafta için{' '}
+                <b>{puantajHours} saat</b> ek ders ücreti hesaplanır. Resmî puantaj onayı öncesinde değerleri il/ilçe
+                millî eğitim müdürlüğünüzün güncel mevzuatı ile teyit ediniz.
+              </p>
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 };

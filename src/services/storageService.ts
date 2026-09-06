@@ -1,4 +1,4 @@
-﻿import {
+import {
   SchoolProfile,
   Teacher,
   DutyArea,
@@ -12,7 +12,7 @@
 } from '../types';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from './demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../lib/constants';
-import { generateId } from '../lib/utils';
+import { generateId, generateTeacherEmail } from '../lib/utils';
 import { migrateLegacyBackup } from './legacyMigrator';
 
 const STORAGE_KEY = 'nobetpro_ai_master_state_v1';
@@ -39,7 +39,10 @@ export function getInitialState(): AppState {
       const parsed = JSON.parse(saved);
       return {
         school: parsed.school || DEMO_SCHOOL,
-        teachers: parsed.teachers || DEMO_TEACHERS,
+        teachers: (parsed.teachers || DEMO_TEACHERS).map((t: Teacher) => ({
+          ...t,
+          email: t.email || generateTeacherEmail(t.name),
+        })),
         areas: parsed.areas || DEMO_AREAS,
         calendar: parsed.calendar || MEB_2026_HOLIDAYS,
         rules: parsed.rules || DEFAULT_RULES,

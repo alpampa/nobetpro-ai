@@ -1,5 +1,6 @@
-﻿import { Teacher, DutyArea, SchoolProfile, CalendarEvent } from '../types';
+import { Teacher, DutyArea, SchoolProfile, CalendarEvent } from '../types';
 import { DEFAULT_SCHOOL_PROFILE, MEB_2026_HOLIDAYS } from '../lib/constants';
+import { generateTeacherEmail } from '../lib/utils';
 
 export const DEMO_SCHOOL: SchoolProfile = { ...DEFAULT_SCHOOL_PROFILE };
 
@@ -104,7 +105,7 @@ const defaultAvail: Record<number, 'available' | 'unavailable' | 'restricted'> =
   0: 'unavailable',
 };
 
-export const DEMO_TEACHERS: Teacher[] = [
+const rawTeachers: Teacher[] = [
   // Müdür Yardımcıları
   {
     id: 't-md-1',
@@ -599,3 +600,8 @@ export const DEMO_TEACHERS: Teacher[] = [
     totalDifficultyScore: 16,
   },
 ];
+
+export const DEMO_TEACHERS: Teacher[] = rawTeachers.map((t) => ({
+  ...t,
+  email: t.email || generateTeacherEmail(t.name),
+}));

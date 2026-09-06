@@ -30,6 +30,14 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isGenerating, setIsGenerating] = useState(false);
 
+  // Yerel tarih → YYYY-MM-DD (toISOString UTC kaymasına yol açar, kullanılmaz)
+  const toLocalDateStr = (d: Date): string => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
   // Form State
   const today = new Date();
   const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
@@ -38,14 +46,39 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const [title, setTitle] = useState(
     `${nextMonthStart.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${nextMonthStart.getFullYear()} NÖBET ÇİZELGESİ`
   );
-  const [startDate, setStartDate] = useState(nextMonthStart.toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(nextMonthEnd.toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(toLocalDateStr(nextMonthStart));
+  const [endDate, setEndDate] = useState(toLocalDateStr(nextMonthEnd));
   const [includeWeekends, setIncludeWeekends] = useState(false);
   const [preserveLocked, setPreserveLocked] = useState(true);
 
   const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>(areas.map((a) => a.id));
 
   const lockedCount = existingAssignments?.filter((a) => a.isLocked).length || 0;
+
+  // Hazır dönem seçenekleri
+  const applyRange = (a: Date, b: Date) => {
+    const s = toLocalDateStr(a);
+    const e = toLocalDateStr(b);
+    setStartDate(s);
+    setEndDate(e);
+  };
+  const monthPresets: { label: string; from: Date; to: Date }[] = [
+    {
+      label: 'Bu Ay',
+      from: new Date(today.getFullYear(), today.getMonth(), 1),
+      to: new Date(today.getFullYear(), today.getMonth() + 1, 0),
+    },
+    {
+      label: 'Gelecek Ay',
+      from: new Date(today.getFullYear(), today.getMonth() + 1, 1),
+      to: new Date(today.getFullYear(), today.getMonth() + 2, 0),
+    },
+    {
+      label: 'Gelecek 2 Ay',
+      from: new Date(today.getFullYear(), today.getMonth() + 1, 1),
+      to: new Date(today.getFullYear(), today.getMonth() + 3, 0),
+    },
+  ];
 
   const handleToggleArea = (id: string) => {
     if (selectedAreaIds.includes(id)) {
@@ -57,6 +90,16 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   };
 
   const handleGenerate = () => {
+    // Tarih aralığı doğrulaması
+    if (!startDate || !endDate) {
+      alert('Lütfen nöbet dönemi için başlangıç ve bitiş tarihini seçiniz.');
+      return;
+    }
+    if (endDate < startDate) {
+      alert('Bitiş tarihi başlangıç tarihinden önce olamaz.');
+      return;
+    }
+
     setIsGenerating(true);
     setTimeout(() => {
       try {
@@ -149,7 +192,25 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold uppercase text-slate-400">Hazır Dönem:</span>
+              {monthPresets.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => applyRange(p.from, p.to)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    startDate === toLocalDateStr(p.from) && endDate === toLocalDateStr(p.to)
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
                   Başlangıç Tarihi
@@ -157,8 +218,12 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none"
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setStartDate(v);
+                    if (v && endDate && v > endDate) setEndDate(v);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
                 />
               </div>
               <div>
@@ -168,8 +233,12 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                 <input
                   type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl outline-none"
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setEndDate(v);
+                    if (v && startDate && v < startDate) setStartDate(v);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
                 />
               </div>
             </div>

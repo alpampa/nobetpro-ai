@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Users,
   Search,
@@ -15,26 +15,33 @@ import {
   CheckCircle2,
   Grid,
   List,
+  Mail,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { Teacher, DutyArea } from '../../types';
+import { Teacher, DutyArea, SchoolProfile } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { TeacherDetailModal } from './TeacherDetailModal';
-import { generateId } from '../../lib/utils';
+import { TeacherEmailAnnouncementModal } from './TeacherEmailAnnouncementModal';
+import { generateId, generateTeacherEmail } from '../../lib/utils';
+import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
 interface TeachersViewProps {
+  school?: SchoolProfile;
   teachers: Teacher[];
   areas: DutyArea[];
   onUpdateTeachers: (teachers: Teacher[]) => void;
+  onEmailsSent?: (count: number, recipientNames: string[]) => void;
 }
 
 export const TeachersView: React.FC<TeachersViewProps> = ({
+  school = DEFAULT_SCHOOL_PROFILE,
   teachers,
   areas,
   onUpdateTeachers,
+  onEmailsSent,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'Öğretmen' | 'Müdür Yardımcısı'>('all');
@@ -42,6 +49,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -66,6 +74,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     const newT: Teacher = {
       id: generateId(),
       name: 'Yeni Öğretmen',
+      email: generateTeacherEmail('Yeni Öğretmen'),
       branch: 'Sınıf Öğretmeni',
       role: 'Öğretmen',
       active: true,
@@ -108,10 +117,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   // Excel Şablon İndirme
   const downloadExcelTemplate = () => {
     const data = [
-      ['Ad Soyad', 'Branş', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
-      ['Ahmet Yılmaz', 'Matematik', 'Öğretmen', 'İlkokul', 1],
-      ['Ayşe Kaya', 'İngilizce', 'Öğretmen', 'İlkokul', 1],
-      ['Funda Fidan', 'Müdür Yardımcısı', 'Müdür Yardımcısı', 'İdare', 2],
+      ['Ad Soyad', 'E-posta', 'Branş', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
+      ['Ahmet Yılmaz', 'ahmet.yilmaz@meb.k12.tr', 'Matematik', 'Öğretmen', 'İlkokul', 1],
+      ['Ayşe Kaya', 'ayse.kaya@meb.k12.tr', 'İngilizce', 'Öğretmen', 'İlkokul', 1],
+      ['Funda Fidan', 'funda.fidan@meb.k12.tr', 'Müdür Yardımcısı', 'Müdür Yardımcısı', 'İdare', 2],
     ];
     const ws = XLSX.utils.aoa_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -131,28 +140,39 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows: any[] = XLSX.utils.sheet_to_json(ws);
 
-        const newTeachers: Teacher[] = rows.map((r, idx) => ({
-          id: generateId(),
-          name: r['Ad Soyad'] || `Öğretmen ${idx + 1}`,
-          branch: r['Branş'] || 'Genel',
-          role: r['Rol'] === 'Müdür Yardımcısı' ? 'Müdür Yardımcısı' : 'Öğretmen',
-          active: true,
-          fixedBlock: r['Sabit Blok'] || undefined,
-          weeklyLimit: parseInt(r['Haftalık Limit']) || 1,
-          availability: {
-            1: 'available',
-            2: 'available',
-            3: 'available',
-            4: 'available',
-            5: 'available',
-            6: 'unavailable',
-            0: 'unavailable',
-          },
-          leaves: [],
-          exemptions: [],
-          totalPastDuties: 0,
-          totalDifficultyScore: 0,
-        }));
+        const newTeachers: Teacher[] = rows.map((r, idx) => {
+          const teacherName = r['Ad Soyad'] || `Öğretmen ${idx + 1}`;
+          const teacherEmail =
+            r['E-posta'] ||
+            r['Eposta'] ||
+            r['Email'] ||
+            r['E-Posta'] ||
+            generateTeacherEmail(teacherName);
+
+          return {
+            id: generateId(),
+            name: teacherName,
+            email: teacherEmail,
+            branch: r['Branş'] || 'Genel',
+            role: r['Rol'] === 'Müdür Yardımcısı' ? 'Müdür Yardımcısı' : 'Öğretmen',
+            active: true,
+            fixedBlock: r['Sabit Blok'] || undefined,
+            weeklyLimit: parseInt(r['Haftalık Limit']) || 1,
+            availability: {
+              1: 'available',
+              2: 'available',
+              3: 'available',
+              4: 'available',
+              5: 'available',
+              6: 'unavailable',
+              0: 'unavailable',
+            },
+            leaves: [],
+            exemptions: [],
+            totalPastDuties: 0,
+            totalDifficultyScore: 0,
+          };
+        });
 
         if (newTeachers.length > 0) {
           onUpdateTeachers([...newTeachers, ...teachers]);
@@ -187,6 +207,14 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             accept=".xlsx, .xls"
             className="hidden"
           />
+          <Button
+            onClick={() => setIsAnnouncementModalOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<Mail className="w-4 h-4 text-indigo-600" />}
+          >
+            Toplu E-Posta / Duyuru
+          </Button>
           <Button
             onClick={downloadExcelTemplate}
             variant="outline"
@@ -312,7 +340,13 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                           <div className="w-7 h-7 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
                             {t.name.charAt(0)}
                           </div>
-                          <span className="font-bold text-slate-900">{t.name}</span>
+                          <div>
+                            <span className="font-bold text-slate-900 block">{t.name}</span>
+                            <span className="text-[11px] text-slate-400 font-normal flex items-center gap-1">
+                              <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate max-w-[170px]">{t.email || '-'}</span>
+                            </span>
+                          </div>
                         </div>
                       </td>
                       <td className="py-3.5 px-4">{t.branch}</td>
@@ -399,6 +433,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                     <div>
                       <h3 className="text-sm font-bold text-slate-900">{t.name}</h3>
                       <p className="text-xs text-slate-500">{t.branch}</p>
+                      <p className="text-[11px] text-indigo-600 font-medium truncate flex items-center gap-1 mt-0.5">
+                        <Mail className="w-3 h-3 text-indigo-400 shrink-0" />
+                        <span>{t.email || '-'}</span>
+                      </p>
                     </div>
                   </div>
                   <Badge variant={t.role === 'Müdür Yardımcısı' ? 'brand' : 'neutral'} size="sm">
@@ -454,6 +492,15 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
           onSaveTeacher={handleSaveTeacher}
         />
       )}
+
+      {/* Toplu E-Posta / Duyuru Modal */}
+      <TeacherEmailAnnouncementModal
+        isOpen={isAnnouncementModalOpen}
+        onClose={() => setIsAnnouncementModalOpen(false)}
+        school={school}
+        teachers={teachers}
+        onEmailsSent={onEmailsSent}
+      />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-﻿import { type ClassValue, clsx } from 'clsx';
+import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 export function cn(...inputs: ClassValue[]) {
@@ -43,4 +43,24 @@ export function generateId(): string {
 export function truncate(str: string, length = 30): string {
   if (!str) return '';
   return str.length > length ? str.substring(0, length) + '...' : str;
+}
+
+export function generateTeacherEmail(name: string): string {
+  if (!name) return '';
+  const trMap: Record<string, string> = {
+    ç: 'c', Ç: 'c',
+    ğ: 'g', Ğ: 'g',
+    ı: 'i', İ: 'i',
+    ö: 'o', Ö: 'o',
+    ş: 's', Ş: 's',
+    ü: 'u', Ü: 'u',
+  };
+  const cleaned = name
+    .trim()
+    .replace(/[çÇğĞıİöÖşŞüÜ]/g, (char) => trMap[char] || char)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, '')
+    .split(/\s+/)
+    .join('.');
+  return `${cleaned}@meb.k12.tr`;
 }

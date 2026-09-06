@@ -1,4 +1,4 @@
-﻿export type UserRole = 'super_admin' | 'principal' | 'vice_principal' | 'teacher';
+export type UserRole = 'super_admin' | 'principal' | 'vice_principal' | 'teacher';
 
 export interface SchoolProfile {
   id: string;
@@ -49,6 +49,35 @@ export interface Teacher {
   totalPastDuties: number; // overall cumulative duties
   totalDifficultyScore: number; // accumulated difficulty weight
   lastDutyDate?: string;
+  lastEmailSentAt?: string;
+}
+
+export interface EmailDispatchLog {
+  id: string;
+  planId?: string;
+  planTitle?: string;
+  type: 'plan_dispatch' | 'general_announcement';
+  sentAt: string;
+  recipientCount: number;
+  recipients: {
+    teacherId: string;
+    teacherName: string;
+    email: string;
+    dutyCount?: number;
+    status: 'sent' | 'failed';
+  }[];
+  subject: string;
+  bodyPreview?: string;
+}
+
+export interface MonthlyPuantajRecord {
+  teacherId: string;
+  teacherName: string;
+  branch: string;
+  role: 'Öğretmen' | 'Müdür Yardımcısı';
+  weeklyDuties: Record<number, number>; // weekNumber -> dutyCount
+  totalDuties: number;
+  totalEkDersHours: number; // e.g. each week with at least 1 duty = 3 ek ders hours
 }
 
 export interface DutySlot {

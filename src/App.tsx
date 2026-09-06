@@ -179,6 +179,7 @@ export const App: React.FC = () => {
 
             {activeTab === 'dutyPlans' && (
               <DutyPlansView
+                school={state.school}
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}
@@ -191,11 +192,28 @@ export const App: React.FC = () => {
 
             {activeTab === 'teachers' && (
               <TeachersView
+                school={state.school}
                 teachers={state.teachers}
                 areas={state.areas}
                 onUpdateTeachers={(updated) =>
                   setState((prev) => ({ ...prev, teachers: updated }))
                 }
+                onEmailsSent={(count) => {
+                  setState((prev) => ({
+                    ...prev,
+                    auditLogs: [
+                      {
+                        id: generateId(),
+                        timestamp: new Date().toISOString(),
+                        user: prev.school.mudurAdi,
+                        action: 'Toplu E-Posta / Duyuru Gönderildi',
+                        category: 'teacher',
+                        details: `${count} öğretmene duyuru e-postası hazırlandı.`,
+                      },
+                      ...prev.auditLogs,
+                    ],
+                  }));
+                }}
               />
             )}
 
@@ -241,6 +259,7 @@ export const App: React.FC = () => {
 
             {activeTab === 'reports' && (
               <ReportsView
+                school={state.school}
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}
