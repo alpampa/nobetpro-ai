@@ -12,7 +12,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
-import { generateId, formatDateTR } from '../../lib/utils';
+import { generateId, formatDateTR, toLocalDateISO } from '../../lib/utils';
 import { MEB_2026_HOLIDAYS } from '../../lib/constants';
 
 interface CalendarViewProps {
@@ -24,8 +24,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState<Omit<CalendarEvent, 'id'>>({
     title: '',
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0],
+    startDate: toLocalDateISO(new Date()),
+    endDate: toLocalDateISO(new Date()),
     type: 'holiday',
     isNoDutyDay: true,
   });

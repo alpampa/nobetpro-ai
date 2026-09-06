@@ -64,3 +64,15 @@ export function generateTeacherEmail(name: string): string {
     .join('.');
   return `${cleaned}@meb.k12.tr`;
 }
+
+/**
+ * Yerel (bilgisayar saat dilimi) Date'i YYYY-MM-DD string'ine çevirir.
+ * toISOString() UTC kullandığı için Türkiye (UTC+3) gibi dilimlerde tarihi
+ * bir gün geriye kaydırır; bu fonksiyon o hatayı önler.
+ */
+export function toLocalDateISO(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}

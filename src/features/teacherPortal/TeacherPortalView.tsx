@@ -13,7 +13,7 @@ import { Teacher, DutyPlan, PlanAcknowledgment } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { formatDateTR, getDayNameTR } from '../../lib/utils';
+import { formatDateTR, getDayNameTR, toLocalDateISO } from '../../lib/utils';
 
 interface TeacherPortalViewProps {
   teacher: Teacher;
@@ -33,7 +33,7 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
   // Bu öğretmenin tüm görevleri
   const teacherDuties = plan?.assignments.filter((a) => a.teacherId === teacher.id) || [];
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = toLocalDateISO(new Date());
 
   // Gelecek ilk nöbet
   const nextDuty = teacherDuties.find((d) => d.date >= todayStr) || teacherDuties[0];

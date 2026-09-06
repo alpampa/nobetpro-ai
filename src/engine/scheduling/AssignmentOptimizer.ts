@@ -6,7 +6,7 @@
   CalendarEvent,
   DutyRuleConfig,
 } from '../../types';
-import { generateId, getDayNameTR, getWeekNumber } from '../../lib/utils';
+import { generateId, getDayNameTR, getWeekNumber, toLocalDateISO } from '../../lib/utils';
 import { ConstraintEvaluator, EvaluatorContext } from './ConstraintEvaluator';
 import { FairnessCalculator } from './FairnessCalculator';
 import { ExplanationGenerator } from './ExplanationGenerator';
@@ -99,7 +99,9 @@ export class AssignmentOptimizer {
     };
 
     while (curr <= end) {
-      const dateStr = curr.toISOString().split('T')[0];
+      // DİKKAT: toISOString() UTC kullandığı için (TR UTC+3) tarihi bir gün
+      // geriye kaydırırdı; bu yüzden yerel tarih dönüştürücü kullanılır.
+      const dateStr = toLocalDateISO(curr);
       const dayOfWeek = curr.getDay(); // 0: Paz, 1: Pzt, ..., 6: Cmt
       const dayName = getDayNameTR(dateStr);
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;

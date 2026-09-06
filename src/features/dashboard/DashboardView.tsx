@@ -17,7 +17,7 @@ import { DutyPlan, Teacher, DutyArea, SchoolProfile } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { formatDateTR, getDayNameTR } from '../../lib/utils';
+import { formatDateTR, getDayNameTR, toLocalDateISO } from '../../lib/utils';
 
 interface DashboardViewProps {
   school: SchoolProfile;
@@ -43,8 +43,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const activeTeachers = teachers.filter((t) => t.active);
   const activeAreas = areas;
 
-  // Bugünün tarihi (Format: YYYY-MM-DD)
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Bugünün tarihi (Yerel saat dilimine göre - UTC kayması önlendi)
+  const todayStr = toLocalDateISO(new Date());
   const todayAssignments = plan?.assignments.filter((a) => a.date === todayStr) || [];
 
   // Haftalık görevler

@@ -9,7 +9,7 @@ import {
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { generateId, formatDateTR } from '../../lib/utils';
+import { generateId, formatDateTR, toLocalDateISO } from '../../lib/utils';
 import { Plus, Trash2, Calendar, ShieldCheck, HeartPulse } from 'lucide-react';
 
 interface TeacherDetailModalProps {
@@ -35,8 +35,8 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
 
   const [formData, setFormData] = useState<Teacher>({ ...teacher });
   const [newLeave, setNewLeave] = useState<Omit<TeacherLeave, 'id'>>({
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0],
+    startDate: toLocalDateISO(new Date()),
+    endDate: toLocalDateISO(new Date()),
     type: 'Rapor',
     reason: '',
   });
@@ -61,8 +61,8 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
     const updatedLeaves = [...formData.leaves, { id: generateId(), ...newLeave }];
     setFormData({ ...formData, leaves: updatedLeaves });
     setNewLeave({
-      startDate: new Date().toISOString().split('T')[0],
-      endDate: new Date().toISOString().split('T')[0],
+      startDate: toLocalDateISO(new Date()),
+      endDate: toLocalDateISO(new Date()),
       type: 'Rapor',
       reason: '',
     });
