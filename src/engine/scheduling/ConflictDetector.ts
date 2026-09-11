@@ -1,4 +1,4 @@
-﻿import { DutyAssignment, Teacher, DutyArea, HardConstraints } from '../../types';
+import { DutyAssignment, Teacher, DutyArea, HardConstraints } from '../../types';
 
 export interface ConflictCheckResult {
   level: 'none' | 'warning' | 'critical';
@@ -35,6 +35,56 @@ export class ConflictDetector {
       return {
         level: 'critical',
         message: 'Kritik Çakışma: Müdür Yardımcısı öğretmen nöbet alanına atanamaz.',
+      };
+    }
+
+    // 2.1 Anaokulu / Okul Öncesi İzolasyon Kontrolü
+    const isAnaokuluArea =
+      targetArea.block === 'Okul Öncesi' ||
+      targetArea.block === 'Anaokulu' ||
+      targetArea.name.toLowerCase().includes('anasınıfı') ||
+      targetArea.name.toLowerCase().includes('okul öncesi') ||
+      targetArea.name.toLowerCase().includes('anaokulu');
+
+    const isAnaokuluTeacher =
+      teacher.fixedBlock === 'Okul Öncesi' ||
+      teacher.fixedBlock === 'Anaokulu' ||
+      teacher.branch.toLowerCase().includes('anasınıfı') ||
+      teacher.branch.toLowerCase().includes('okul öncesi') ||
+      teacher.branch.toLowerCase().includes('anaokulu');
+
+    if (isAnaokuluArea && !isAnaokuluTeacher) {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Anaokulu / Anasınıfı alanlarına sadece Okul Öncesi öğretmenleri atanabilir.',
+      };
+    }
+    if (!isAnaokuluArea && isAnaokuluTeacher) {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Okul Öncesi öğretmenleri genel nöbet alanlarına atanamaz (kendi sınıflarında nöbet tutarlar).',
+      };
+    }
+
+    // 2.2 Özel Eğitim İzolasyon Kontrolü
+    const isOzelEgitimArea =
+      targetArea.block === 'Özel Eğitim' ||
+      targetArea.name.toLowerCase().includes('özel eğitim');
+
+    const isOzelEgitimTeacher =
+      teacher.fixedBlock === 'Özel Eğitim' ||
+      teacher.branch.toLowerCase().includes('özel eğitim');
+
+    if (isOzelEgitimArea && !isOzelEgitimTeacher) {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Özel Eğitim alanlarına sadece Özel Eğitim öğretmenleri atanabilir.',
+      };
+    }
+    if (!isOzelEgitimArea && isOzelEgitimTeacher) {
+      return {
+        level: 'critical',
+        message: 'Kritik Çakışma: Özel Eğitim öğretmenleri genel nöbet alanlarına atanamaz (kendi sınıflarında nöbet tutarlar).',
       };
     }
 

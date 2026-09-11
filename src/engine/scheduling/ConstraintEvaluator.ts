@@ -1,4 +1,4 @@
-﻿import { Teacher, DutyArea, HardConstraints, SoftConstraints } from '../../types';
+import { Teacher, DutyArea, HardConstraints, SoftConstraints } from '../../types';
 
 export interface EvaluatorContext {
   dateStr: string;
@@ -34,6 +34,44 @@ export class ConstraintEvaluator {
     }
     if (!isMdArea && teacher.role === 'Müdür Yardımcısı') {
       return { allowed: false, reason: 'Müdür Yardımcıları öğretmen nöbet alanlarına doğrudan atanamaz.' };
+    }
+
+    // 2.1. Anaokulu / Okul Öncesi Kendi İçinde Nöbet İzolasyonu
+    const isAnaokuluArea =
+      ctx.area.block === 'Okul Öncesi' ||
+      ctx.area.block === 'Anaokulu' ||
+      ctx.area.name.toLowerCase().includes('anasınıfı') ||
+      ctx.area.name.toLowerCase().includes('okul öncesi') ||
+      ctx.area.name.toLowerCase().includes('anaokulu');
+
+    const isAnaokuluTeacher =
+      teacher.fixedBlock === 'Okul Öncesi' ||
+      teacher.fixedBlock === 'Anaokulu' ||
+      teacher.branch.toLowerCase().includes('anasınıfı') ||
+      teacher.branch.toLowerCase().includes('okul öncesi') ||
+      teacher.branch.toLowerCase().includes('anaokulu');
+
+    if (isAnaokuluArea && !isAnaokuluTeacher) {
+      return { allowed: false, reason: 'Anaokulu / Anasınıfı alanlarına sadece Okul Öncesi öğretmenleri atanabilir.' };
+    }
+    if (!isAnaokuluArea && isAnaokuluTeacher) {
+      return { allowed: false, reason: 'Okul Öncesi öğretmenleri genel ilkokul/ortaokul nöbet alanlarına atanmaz (kendi alanlarında nöbet tutar).' };
+    }
+
+    // 2.2. Özel Eğitim Kendi İçinde Nöbet İzolasyonu
+    const isOzelEgitimArea =
+      ctx.area.block === 'Özel Eğitim' ||
+      ctx.area.name.toLowerCase().includes('özel eğitim');
+
+    const isOzelEgitimTeacher =
+      teacher.fixedBlock === 'Özel Eğitim' ||
+      teacher.branch.toLowerCase().includes('özel eğitim');
+
+    if (isOzelEgitimArea && !isOzelEgitimTeacher) {
+      return { allowed: false, reason: 'Özel Eğitim alanlarına sadece Özel Eğitim öğretmenleri atanabilir.' };
+    }
+    if (!isOzelEgitimArea && isOzelEgitimTeacher) {
+      return { allowed: false, reason: 'Özel Eğitim öğretmenleri genel nöbet alanlarına atanmaz (kendi sınıflarında nöbet tutar).' };
     }
 
     // 3. Muafiyet kontrolü
