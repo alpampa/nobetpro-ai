@@ -104,3 +104,36 @@ export function getDutyVicePrincipalName(
 
   return fallbackVpName || 'Müdür Yardımcısı';
 }
+
+export function getCurrentAcademicYear(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  if (month >= 9) {
+    return `${year}-${year + 1}`;
+  } else {
+    return `${year - 1}-${year}`;
+  }
+}
+
+export function getCurrentSemester(date: Date = new Date()): '1. Dönem' | '2. Dönem' {
+  const month = date.getMonth() + 1;
+  if (month >= 9 || month === 1) {
+    return '1. Dönem';
+  } else {
+    return '2. Dönem';
+  }
+}
+
+export function getCurrentMonthNameTR(date: Date = new Date()): string {
+  return date.toLocaleDateString('tr-TR', { month: 'long' });
+}
+
+export function getAcademicYearsList(currentDate: Date = new Date()): string[] {
+  const activeYearStr = getCurrentAcademicYear(currentDate);
+  const baseYear = parseInt(activeYearStr.split('-')[0], 10);
+  const list: string[] = [];
+  for (let y = baseYear - 2; y <= baseYear + 3; y++) {
+    list.push(`${y}-${y + 1}`);
+  }
+  return list;
+}

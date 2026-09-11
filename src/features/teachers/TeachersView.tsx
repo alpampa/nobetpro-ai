@@ -16,6 +16,7 @@ import {
   Grid,
   List,
   Mail,
+  RotateCcw,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Teacher, DutyArea, SchoolProfile } from '../../types';
@@ -210,6 +211,22 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     reader.readAsBinaryString(file);
   };
 
+  const handleResetDutyScores = () => {
+    if (
+      confirm(
+        'TÜM ÖĞRETMENLERİN NÖBET YÜKLERİ SIFIRLANSIN MI?\n\nYeni Eğitim-Öğretim Yılı / Dönem başlangıcı için tüm öğretmenlerin geçmiş nöbet sayıları ve zorluk puanları 0 yapılacaktır.'
+      )
+    ) {
+      const resetList = teachers.map((t) => ({
+        ...t,
+        totalPastDuties: 0,
+        totalDifficultyScore: 0,
+      }));
+      onUpdateTeachers(resetList);
+      alert('Tüm öğretmenlerin geçmiş nöbet sayıları ve zorluk puanları 0 olarak sıfırlandı.');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header Bar */}
@@ -232,6 +249,15 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             accept=".xlsx, .xls"
             className="hidden"
           />
+          <Button
+            onClick={handleResetDutyScores}
+            variant="outline"
+            size="sm"
+            icon={<RotateCcw className="w-4 h-4 text-rose-600" />}
+            title="Yeni dönem veya eğitim yılı için tüm geçmiş nöbet yüklerini sıfırlar"
+          >
+            Yılı / Dönemi Sıfırla (0 Puan)
+          </Button>
           <Button
             onClick={() => setIsAnnouncementModalOpen(true)}
             variant="outline"

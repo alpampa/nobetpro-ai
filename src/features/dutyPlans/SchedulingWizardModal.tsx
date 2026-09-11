@@ -6,6 +6,12 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { AssignmentOptimizer } from '../../engine/scheduling/AssignmentOptimizer';
 
+import {
+  getCurrentAcademicYear,
+  getCurrentSemester,
+  getAcademicYearsList,
+} from '../../lib/utils';
+
 interface SchedulingWizardModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -38,19 +44,19 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
     return `${y}-${m}-${day}`;
   };
 
-  // Form State
+  // Form State - Aktif güncel ay, yıl ve dönem otomatik tespiti
   const today = new Date();
-  const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-  const nextMonthEnd = new Date(today.getFullYear(), today.getMonth() + 2, 0);
+  const currentMonthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const currentMonthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
 
-  const [academicYear, setAcademicYear] = useState<string>('2025-2026');
-  const [semester, setSemester] = useState<'1. Dönem' | '2. Dönem'>('2. Dönem');
+  const [academicYear, setAcademicYear] = useState<string>(getCurrentAcademicYear(today));
+  const [semester, setSemester] = useState<'1. Dönem' | '2. Dönem'>(getCurrentSemester(today));
 
   const [title, setTitle] = useState(
-    `${nextMonthStart.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${nextMonthStart.getFullYear()} NÖBET ÇİZELGESİ`
+    `${currentMonthStart.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${currentMonthStart.getFullYear()} NÖBET ÇİZELGESİ`
   );
-  const [startDate, setStartDate] = useState(toLocalDateStr(nextMonthStart));
-  const [endDate, setEndDate] = useState(toLocalDateStr(nextMonthEnd));
+  const [startDate, setStartDate] = useState(toLocalDateStr(currentMonthStart));
+  const [endDate, setEndDate] = useState(toLocalDateStr(currentMonthEnd));
   const [includeWeekends, setIncludeWeekends] = useState(false);
   const [preserveLocked, setPreserveLocked] = useState(true);
 
@@ -199,8 +205,11 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                   onChange={(e) => setAcademicYear(e.target.value)}
                   className="w-full px-3.5 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none bg-white"
                 >
-                  <option value="2025-2026">2025 - 2026 Eğitim Yılı</option>
-                  <option value="2026-2027">2026 - 2027 Eğitim Yılı</option>
+                  {getAcademicYearsList().map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr} Eğitim Yılı {yr === getCurrentAcademicYear() ? '(Aktif Yıl)' : ''}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -213,8 +222,8 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                   onChange={(e) => setSemester(e.target.value as any)}
                   className="w-full px-3.5 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none bg-white"
                 >
-                  <option value="1. Dönem">1. Dönem (Güz)</option>
-                  <option value="2. Dönem">2. Dönem (Bahar)</option>
+                  <option value="1. Dönem">1. Dönem (Güz Yarıyılı)</option>
+                  <option value="2. Dönem">2. Dönem (Bahar Yarıyılı)</option>
                 </select>
               </div>
             </div>

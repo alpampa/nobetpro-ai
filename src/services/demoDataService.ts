@@ -604,4 +604,6 @@ const rawTeachers: Teacher[] = [
 export const DEMO_TEACHERS: Teacher[] = rawTeachers.map((t) => ({
   ...t,
   email: t.email || generateTeacherEmail(t.name),
+  totalPastDuties: 0,
+  totalDifficultyScore: 0,
 }));
