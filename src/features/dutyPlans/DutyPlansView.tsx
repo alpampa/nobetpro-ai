@@ -34,7 +34,13 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getDayNameTR, getDutyVicePrincipalName } from '../../lib/utils';
+import {
+  formatDateTR,
+  getDayNameTR,
+  getDutyVicePrincipalName,
+  groupDatesByWeek,
+  getWeeklyTeacherDutyCounts,
+} from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
 
@@ -94,12 +100,29 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     );
   }
 
-  // Benzersiz tarihler
+  // Benzersiz tarihler ve Hafta Grupları
   const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
   const currentDate = selectedDate || uniqueDates[0] || '';
 
-  // Hafta Grupları (Her 5 okul gününü bir hafta kabul et)
-  const weekDates = uniqueDates.slice(0, 5);
+  const weekGroups = groupDatesByWeek(uniqueDates);
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
+
+  const activeWeekGroup = weekGroups[selectedWeekIdx] || weekGroups[0] || {
+    weekIndex: 1,
+    dates: uniqueDates.slice(0, 5),
+    startDate: uniqueDates[0] || '',
+    endDate: uniqueDates[4] || '',
+  };
+  const weekDates = activeWeekGroup.dates;
+
+  // Seçili haftadaki öğretmen nöbet sayıları ve Çift Nöbetçiler
+  const weeklyTeacherDutyCounts = getWeeklyTeacherDutyCounts(plan.assignments, weekDates);
+  const doubleDutyTeachers = Object.entries(weeklyTeacherDutyCounts)
+    .filter(([_, count]) => count > 1)
+    .map(([tId, count]) => {
+      const teacherObj = teachers.find((t) => t.id === tId);
+      return { teacher: teacherObj, count };
+    });
 
   // Kilit Aç / Kapat
   const handleToggleLock = (assignmentId: string) => {
@@ -318,197 +341,256 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
       {/* 1. HAFTA GÖRÜNÜMÜ */}
       {activeViewTab === 'week' && (
-        <Card className="overflow-hidden">
-          <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-[11px] text-slate-400">
-              💡 <b>İpucu:</b> Bir öğretmeni sürükleyip başka bir nöbet hücresinin üzerine bırakarak yer değiştirebilirsiniz (kilitli görevler sürüklenemez).
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse min-w-[800px]">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
-                <tr>
-                  <th className="p-3.5 w-48 border-r border-slate-200">Nöbet Alanı</th>
-                  {weekDates.map((dStr) => (
-                    <th key={dStr} className="p-3.5 text-center border-r border-slate-200 last:border-r-0">
-                      <div>{getDayNameTR(dStr)}</div>
-                      <div className="text-[10px] font-normal text-slate-400">{formatDateTR(dStr)}</div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                {/* Nöbetçi Müdür Yardımcısı Satırı */}
-                <tr className="bg-indigo-50/70 border-b-2 border-indigo-200">
-                  <td className="p-3.5 border-r border-indigo-200 bg-indigo-100/50">
-                    <div className="font-extrabold text-indigo-950 text-xs flex items-center gap-1.5">
-                      <span>👔 Nöbetçi Müdür Yrd.</span>
-                    </div>
-                    <div className="text-[10px] text-indigo-700 font-semibold mt-0.5">Yönetim & Denetim</div>
-                  </td>
-                  {weekDates.map((dStr) => {
-                    const mebHoliday = calendar.find((h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay);
-                    if (mebHoliday) {
-                      return (
-                        <td key={dStr} className="p-2 border-r border-indigo-200 text-center text-rose-700 font-bold text-xs bg-rose-50/60 align-middle">
-                          — Resmi Tatil —
-                        </td>
-                      );
-                    }
-                    const vpName = getDutyVicePrincipalName(dStr, teachers, plan?.assignments, school?.mudurYrdAdi);
-                    return (
-                      <td key={dStr} className="p-2 border-r border-indigo-200 text-center align-middle">
-                        <div className="p-2 rounded-xl bg-white border border-indigo-200 shadow-sm">
-                          <span className="font-extrabold text-indigo-950 text-xs block truncate">{vpName}</span>
-                          <span className="text-[10px] text-indigo-600 font-semibold block">Müdür Yardımcısı</span>
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
+        <div className="space-y-4">
+          {/* Hafta Seçim Navigasyonu & Çift Nöbet Vurgulama Barı */}
+          <Card className="p-4 bg-gradient-to-r from-slate-50 via-white to-slate-50 border-slate-200">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              {/* Hafta Seçici Düğmeler */}
+              <div className="flex items-center gap-2 overflow-x-auto py-1">
+                <span className="text-xs font-bold text-slate-500 uppercase shrink-0">Hafta Seçiniz:</span>
+                {weekGroups.map((group, idx) => (
+                  <button
+                    key={group.weekIndex}
+                    onClick={() => setSelectedWeekIdx(idx)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 ${
+                      selectedWeekIdx === idx
+                        ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-200'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>📌 {group.weekIndex}. Hafta</span>
+                    <span className="text-[10px] opacity-80 font-normal">
+                      ({formatDateTR(group.startDate)} — {formatDateTR(group.endDate)})
+                    </span>
+                  </button>
+                ))}
+              </div>
 
-                {areas.map((area) => (
-                  <tr key={area.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="p-3.5 border-r border-slate-100 bg-slate-50/30">
-                      <div className="font-bold text-slate-900">{area.name}</div>
-                      <div className="text-[10px] text-slate-400 flex items-center justify-between mt-0.5">
-                        <span>{area.block}</span>
-                        <span className="font-semibold text-indigo-600">Zorluk: {area.difficultyWeight}/5</span>
+              {/* Çift Nöbetçi İkaz Kartı */}
+              {doubleDutyTeachers.length > 0 ? (
+                <div className="flex items-center gap-2 px-3.5 py-2 bg-amber-50 border border-amber-200 rounded-2xl text-xs shrink-0">
+                  <span className="text-amber-800 font-extrabold flex items-center gap-1">
+                    ⚡ Bu Haftanın Çift Nöbetçileri ({doubleDutyTeachers.length} Kişi):
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {doubleDutyTeachers.map((d) => (
+                      <span key={d.teacher?.id} className="bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2 py-0.5 rounded-lg text-[11px]">
+                        {d.teacher?.name} (2 Nöbet)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100">
+                  ✓ Bu hafta tüm öğretmenler tek nöbet tutmaktadır.
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-[11px] text-slate-400">
+                💡 <b>İpucu:</b> Bir öğretmeni sürükleyip başka bir nöbet hücresinin üzerine bırakarak yer değiştirebilirsiniz (kilitli görevler sürüklenemez).
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse min-w-[800px]">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
+                  <tr>
+                    <th className="p-3.5 w-48 border-r border-slate-200">Nöbet Alanı</th>
+                    {weekDates.map((dStr) => (
+                      <th key={dStr} className="p-3.5 text-center border-r border-slate-200 last:border-r-0">
+                        <div>{getDayNameTR(dStr)}</div>
+                        <div className="text-[10px] font-normal text-slate-400">{formatDateTR(dStr)}</div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                  {/* Nöbetçi Müdür Yardımcısı Satırı */}
+                  <tr className="bg-indigo-50/70 border-b-2 border-indigo-200">
+                    <td className="p-3.5 border-r border-indigo-200 bg-indigo-100/50">
+                      <div className="font-extrabold text-indigo-950 text-xs flex items-center gap-1.5">
+                        <span>👔 Nöbetçi Müdür Yrd.</span>
                       </div>
+                      <div className="text-[10px] text-indigo-700 font-semibold mt-0.5">Yönetim & Denetim</div>
                     </td>
-
                     {weekDates.map((dStr) => {
-                      const mebHoliday = calendar.find(
-                        (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
-                      );
-
+                      const mebHoliday = calendar.find((h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay);
                       if (mebHoliday) {
                         return (
-                          <td key={dStr} className="p-2 border-r border-slate-100 last:border-r-0 bg-rose-50/40 align-middle">
-                            <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-center">
-                              <span className="text-[10px] font-extrabold text-rose-700 block uppercase tracking-wider">
-                                🏛️ MEB RESMİ TATİL
-                              </span>
-                              <span className="text-[11px] font-bold text-rose-900 block truncate mt-0.5">
-                                {mebHoliday.title}
-                              </span>
-                              <span className="text-[10px] text-rose-600 italic block mt-0.5">
-                                Nöbet Verilmez
-                              </span>
-                            </div>
+                          <td key={dStr} className="p-2 border-r border-indigo-200 text-center text-rose-700 font-bold text-xs bg-rose-50/60 align-middle">
+                            — Resmi Tatil —
                           </td>
                         );
                       }
-
-                      const assignment = plan.assignments.find(
-                        (a) => a.date === dStr && a.areaId === area.id
-                      );
-
-                      if (!assignment) {
-                        return (
-                          <td key={dStr} className="p-3 text-center border-r border-slate-100 text-slate-300">
-                            -
-                          </td>
-                        );
-                      }
-
+                      const vpName = getDutyVicePrincipalName(dStr, teachers, plan?.assignments, school?.mudurYrdAdi);
                       return (
-                        <td
-                          key={dStr}
-                          className={`p-2 border-r border-slate-100 last:border-r-0 align-top ${
-                            dragOverId === assignment.id ? 'bg-indigo-50/70' : ''
-                          }`}
-                        >
-                          <div
-                            draggable={!!assignment.teacherId && !assignment.isLocked}
-                            onDragStart={(e) => {
-                              setDragFromId(assignment.id);
-                              e.dataTransfer.effectAllowed = 'move';
-                              try {
-                                e.dataTransfer.setData('text/plain', assignment.id);
-                              } catch {
-                                /* IE/Edge uyumu */
-                              }
-                            }}
-                            onDragEnd={() => {
-                              setDragFromId(null);
-                              setDragOverId(null);
-                            }}
-                            onDragOver={(e) => {
-                              if (!dragFromId || dragFromId === assignment.id) return;
-                              e.preventDefault();
-                              e.dataTransfer.dropEffect = 'move';
-                              setDragOverId(assignment.id);
-                            }}
-                            onDragLeave={() => {
-                              if (dragOverId === assignment.id) setDragOverId(null);
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              if (dragFromId) handleSwapTeachers(dragFromId, assignment.id);
-                            }}
-                            className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between h-full group ${
-                              assignment.isLocked
-                                ? 'bg-amber-50/60 border-amber-200'
-                                : assignment.conflictLevel === 'critical'
-                                ? 'bg-rose-50 border-rose-200'
-                                : dragOverId === assignment.id
-                                ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-200'
-                                : dragFromId === assignment.id
-                                ? 'bg-indigo-50/60 border-indigo-300 opacity-70 cursor-grabbing'
-                                : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:shadow-subtle'
-                            } ${!!assignment.teacherId && !assignment.isLocked ? 'cursor-grab' : ''}`}
-                          >
-                            <div className="flex items-start justify-between gap-1 mb-1.5">
-                              <span className="font-bold text-slate-900 text-xs truncate">
-                                {assignment.teacherName || '— Boş —'}
-                              </span>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  onClick={() => handleToggleLock(assignment.id)}
-                                  className="text-slate-400 hover:text-amber-600 transition-colors"
-                                  title={assignment.isLocked ? 'Kilidi Aç' : 'Görevi Kilitle'}
-                                >
-                                  {assignment.isLocked ? (
-                                    <Lock className="w-3.5 h-3.5 text-amber-600" />
-                                  ) : (
-                                    <Unlock className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100" />
-                                  )}
-                                </button>
-                                {assignment.explanation && (
-                                  <button
-                                    onClick={() => setExplanationAssignment(assignment)}
-                                    className="text-indigo-400 hover:text-indigo-700 transition-colors"
-                                    title="Atama Nedenini Gör"
-                                  >
-                                    <HelpCircle className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-100 text-slate-400">
-                              <span>{assignment.teacherRole}</span>
-                              <button
-                                onClick={() => {
-                                  setEditingAssignment(assignment);
-                                  setSelectedTeacherForEdit(assignment.teacherId || '');
-                                }}
-                                className="text-indigo-600 hover:underline font-bold"
-                              >
-                                Değiştir
-                              </button>
-                            </div>
+                        <td key={dStr} className="p-2 border-r border-indigo-200 text-center align-middle">
+                          <div className="p-2 rounded-xl bg-white border border-indigo-200 shadow-sm">
+                            <span className="font-extrabold text-indigo-950 text-xs block truncate">{vpName}</span>
+                            <span className="text-[10px] text-indigo-600 font-semibold block">Müdür Yardımcısı</span>
                           </div>
                         </td>
                       );
                     })}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+
+                  {areas.map((area) => (
+                    <tr key={area.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="p-3.5 border-r border-slate-100 bg-slate-50/30">
+                        <div className="font-bold text-slate-900">{area.name}</div>
+                        <div className="text-[10px] text-slate-400 flex items-center justify-between mt-0.5">
+                          <span>{area.block}</span>
+                          <span className="font-semibold text-indigo-600">Zorluk: {area.difficultyWeight}/5</span>
+                        </div>
+                      </td>
+
+                      {weekDates.map((dStr) => {
+                        const mebHoliday = calendar.find(
+                          (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+                        );
+
+                        if (mebHoliday) {
+                          return (
+                            <td key={dStr} className="p-2 border-r border-slate-100 last:border-r-0 bg-rose-50/40 align-middle">
+                              <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-center">
+                                <span className="text-[10px] font-extrabold text-rose-700 block uppercase tracking-wider">
+                                  🏛️ MEB RESMİ TATİL
+                                </span>
+                                <span className="text-[11px] font-bold text-rose-900 block truncate mt-0.5">
+                                  {mebHoliday.title}
+                                </span>
+                                <span className="text-[10px] text-rose-600 italic block mt-0.5">
+                                  Nöbet Verilmez
+                                </span>
+                              </div>
+                            </td>
+                          );
+                        }
+
+                        const assignment = plan.assignments.find(
+                          (a) => a.date === dStr && a.areaId === area.id
+                        );
+
+                        if (!assignment) {
+                          return (
+                            <td key={dStr} className="p-3 text-center border-r border-slate-100 text-slate-300">
+                              -
+                            </td>
+                          );
+                        }
+
+                        const isDoubleDutyInWeek =
+                          assignment.teacherId &&
+                          (weeklyTeacherDutyCounts[assignment.teacherId] || 0) > 1;
+
+                        return (
+                          <td
+                            key={dStr}
+                            className={`p-2 border-r border-slate-100 last:border-r-0 align-top ${
+                              dragOverId === assignment.id ? 'bg-indigo-50/70' : ''
+                            }`}
+                          >
+                            <div
+                              draggable={!!assignment.teacherId && !assignment.isLocked}
+                              onDragStart={(e) => {
+                                setDragFromId(assignment.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                                try {
+                                  e.dataTransfer.setData('text/plain', assignment.id);
+                                } catch {
+                                  /* IE/Edge uyumu */
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDragFromId(null);
+                                setDragOverId(null);
+                              }}
+                              onDragOver={(e) => {
+                                if (!dragFromId || dragFromId === assignment.id) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                setDragOverId(assignment.id);
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverId === assignment.id) setDragOverId(null);
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                if (dragFromId) handleSwapTeachers(dragFromId, assignment.id);
+                              }}
+                              className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between h-full group ${
+                                assignment.isLocked
+                                  ? 'bg-amber-50/60 border-amber-200'
+                                  : assignment.conflictLevel === 'critical'
+                                  ? 'bg-rose-50 border-rose-200'
+                                  : dragOverId === assignment.id
+                                  ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-200'
+                                  : dragFromId === assignment.id
+                                  ? 'bg-indigo-50/60 border-indigo-300 opacity-70 cursor-grabbing'
+                                  : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:shadow-subtle'
+                              } ${!!assignment.teacherId && !assignment.isLocked ? 'cursor-grab' : ''}`}
+                            >
+                              <div className="flex items-start justify-between gap-1 mb-1.5">
+                                <div>
+                                  <span className="font-bold text-slate-900 text-xs truncate block">
+                                    {assignment.teacherName || '— Boş —'}
+                                  </span>
+                                  {isDoubleDutyInWeek && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-md mt-1">
+                                      ⚡ Çift Nöbet (2. Görev)
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    onClick={() => handleToggleLock(assignment.id)}
+                                    className="text-slate-400 hover:text-amber-600 transition-colors"
+                                    title={assignment.isLocked ? 'Kilidi Aç' : 'Görevi Kilitle'}
+                                  >
+                                    {assignment.isLocked ? (
+                                      <Lock className="w-3.5 h-3.5 text-amber-600" />
+                                    ) : (
+                                      <Unlock className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100" />
+                                    )}
+                                  </button>
+                                  {assignment.explanation && (
+                                    <button
+                                      onClick={() => setExplanationAssignment(assignment)}
+                                      className="text-indigo-400 hover:text-indigo-700 transition-colors"
+                                      title="Atama Nedenini Gör"
+                                    >
+                                      <HelpCircle className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-100 text-slate-400">
+                                <span>{assignment.teacherRole}</span>
+                                <button
+                                  onClick={() => {
+                                    setEditingAssignment(assignment);
+                                    setSelectedTeacherForEdit(assignment.teacherId || '');
+                                  }}
+                                  className="text-indigo-600 hover:underline font-bold"
+                                >
+                                  Değiştir
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
       )}
 
       {/* 2. GÜN GÖRÜNÜMÜ */}

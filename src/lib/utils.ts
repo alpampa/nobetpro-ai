@@ -137,3 +137,59 @@ export function getAcademicYearsList(currentDate: Date = new Date()): string[] {
   }
   return list;
 }
+
+export interface WeekGroup {
+  weekIndex: number;
+  dates: string[];
+  startDate: string;
+  endDate: string;
+}
+
+export function groupDatesByWeek(dates: string[]): WeekGroup[] {
+  if (!dates || dates.length === 0) return [];
+
+  const sorted = [...dates].sort();
+  const groups: WeekGroup[] = [];
+  let currentGroup: string[] = [];
+
+  sorted.forEach((dStr) => {
+    const dayOfWeek = new Date(dStr + 'T00:00:00').getDay();
+    if (dayOfWeek === 1 && currentGroup.length > 0) {
+      groups.push({
+        weekIndex: groups.length + 1,
+        dates: currentGroup,
+        startDate: currentGroup[0],
+        endDate: currentGroup[currentGroup.length - 1],
+      });
+      currentGroup = [];
+    }
+    currentGroup.push(dStr);
+  });
+
+  if (currentGroup.length > 0) {
+    groups.push({
+      weekIndex: groups.length + 1,
+      dates: currentGroup,
+      startDate: currentGroup[0],
+      endDate: currentGroup[currentGroup.length - 1],
+    });
+  }
+
+  return groups;
+}
+
+export function getWeeklyTeacherDutyCounts(
+  assignments: { date: string; teacherId?: string | null }[],
+  weekDates: string[]
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  const weekSet = new Set(weekDates);
+
+  assignments.forEach((a) => {
+    if (a.teacherId && weekSet.has(a.date)) {
+      counts[a.teacherId] = (counts[a.teacherId] || 0) + 1;
+    }
+  });
+
+  return counts;
+}

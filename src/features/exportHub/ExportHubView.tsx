@@ -16,7 +16,13 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getDayNameTR, getDutyVicePrincipalName } from '../../lib/utils';
+import {
+  formatDateTR,
+  getDayNameTR,
+  getDutyVicePrincipalName,
+  groupDatesByWeek,
+  getWeeklyTeacherDutyCounts,
+} from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 
 interface ExportHubViewProps {
@@ -44,8 +50,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     );
   }
 
-  // Benzersiz tarihler
+  // Benzersiz tarihler ve Hafta Grupları
   const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
+  const weekGroups = groupDatesByWeek(uniqueDates);
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
 
   // Excel Dışa Aktarımı
@@ -57,25 +64,45 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       'Nöbetçi Müdür Yardımcısı',
       ...areas.map((a) => `${a.name} (${a.block})`),
     ];
-    const dataRows = uniqueDates.map((dStr) => {
-      const dayName = getDayNameTR(dStr);
-      const mebHoliday = calendar.find(
-        (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
-      );
-      const vpName = mebHoliday
-        ? 'Resmi Tatil'
-        : getDutyVicePrincipalName(dStr, teachers, plan.assignments, school.mudurYrdAdi);
 
-      const row = [formatDateTR(dStr), dayName, vpName];
-      areas.forEach((area) => {
-        if (mebHoliday) {
-          row.push(`MEB RESMİ TATİL (${mebHoliday.title})`);
-        } else {
-          const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
-          row.push(assignment?.teacherName || '-');
-        }
+    const dataRows: any[] = [];
+
+    weekGroups.forEach((group) => {
+      // Hafta Ayrım Başlığı
+      dataRows.push([
+        `📌 ${group.weekIndex}. HAFTA`,
+        `(${formatDateTR(group.startDate)} — ${formatDateTR(group.endDate)})`,
+        '--- HAFTA AYRIMI ---',
+        ...areas.map(() => '---'),
+      ]);
+
+      const weeklyCounts = getWeeklyTeacherDutyCounts(plan.assignments, group.dates);
+
+      group.dates.forEach((dStr) => {
+        const dayName = getDayNameTR(dStr);
+        const mebHoliday = calendar.find(
+          (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+        );
+        const vpName = mebHoliday
+          ? 'Resmi Tatil'
+          : getDutyVicePrincipalName(dStr, teachers, plan.assignments, school.mudurYrdAdi);
+
+        const row = [formatDateTR(dStr), dayName, vpName];
+        areas.forEach((area) => {
+          if (mebHoliday) {
+            row.push(`MEB RESMİ TATİL (${mebHoliday.title})`);
+          } else {
+            const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
+            if (assignment && assignment.teacherId) {
+              const isDouble = (weeklyCounts[assignment.teacherId] || 0) > 1;
+              row.push(`${assignment.teacherName}${isDouble ? ' ⚡ (Çift Nöbet)' : ''}`);
+            } else {
+              row.push('-');
+            }
+          }
+        });
+        dataRows.push(row);
       });
-      return row;
     });
 
     const wb = XLSX.utils.book_new();
@@ -93,6 +120,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     const statHeaders = ['No', 'Ad Soyad', 'Branş', 'Rol', 'Nöbet Sayısı', 'Toplam Zorluk Puanı'];
     const statRows = teachers
       .filter((t) => t.active)
+      .sort((a, b) => {
+        if (a.role === 'Müdür Yardımcısı' && b.role !== 'Müdür Yardımcısı') return -1;
+        if (a.role !== 'Müdür Yardımcısı' && b.role === 'Müdür Yardımcısı') return 1;
+        return a.name.localeCompare(b.name, 'tr');
+      })
       .map((t, idx) => {
         const duties = plan.assignments.filter((a) => a.teacherId === t.id);
         const totalDiff = duties.reduce((s, a) => s + (a.areaDifficulty || 3), 0);
@@ -116,6 +148,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const handlePrint = () => {
     window.print();
   };
+
+  let globalDayCounter = 0;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -192,54 +226,89 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {uniqueDates.map((dStr, idx) => {
-                  const dayName = getDayNameTR(dStr);
-                  const isWeekend = dayName === 'Cumartesi' || dayName === 'Pazar';
-                  const mebHoliday = calendar.find(
-                    (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
-                  );
-                  const vpName = getDutyVicePrincipalName(
-                    dStr,
-                    teachers,
-                    plan.assignments,
-                    school.mudurYrdAdi
-                  );
-
-                  if (mebHoliday) {
-                    return (
-                      <tr key={dStr} className="bg-slate-100 font-bold text-rose-800">
-                        <td className="border border-black py-1 px-1">{idx + 1}</td>
-                        <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
-                        <td className="border border-black py-1 px-1">{dayName}</td>
-                        <td
-                          colSpan={areas.length + 1}
-                          className="border border-black py-1 px-1 text-center font-extrabold text-[8pt] uppercase tracking-wide text-rose-800"
-                        >
-                          🏛️ MEB RESMİ TATİL — {mebHoliday.title.toUpperCase()} (NÖBET VERİLMEZ)
-                        </td>
-                      </tr>
-                    );
-                  }
+                {weekGroups.map((group) => {
+                  const weeklyCounts = getWeeklyTeacherDutyCounts(plan.assignments, group.dates);
 
                   return (
-                    <tr key={dStr} className={isWeekend ? 'bg-slate-100 text-rose-700' : ''}>
-                      <td className="border border-black py-1 px-1">{idx + 1}</td>
-                      <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
-                      <td className="border border-black py-1 px-1 font-semibold">{dayName}</td>
-                      <td className="border border-black py-1 px-1 font-bold text-[8.5pt] bg-slate-50">
-                        {vpName}
-                      </td>
-                      {areas.map((area) => {
-                        const assignment = plan.assignments.find(
-                          (a) => a.date === dStr && a.areaId === area.id
+                    <React.Fragment key={`week-group-${group.weekIndex}`}>
+                      {/* HAFTA AYRIM BAŞLIĞI */}
+                      <tr className="bg-slate-200 font-bold text-black border-t-2 border-b-2 border-black">
+                        <td
+                          colSpan={areas.length + 4}
+                          className="py-1 px-2 text-left bg-slate-200 font-black text-[8.5pt] uppercase tracking-wider border border-black"
+                        >
+                          📌 {group.weekIndex}. HAFTA ({formatDateTR(group.startDate)} — {formatDateTR(group.endDate)})
+                        </td>
+                      </tr>
+
+                      {group.dates.map((dStr) => {
+                        globalDayCounter++;
+                        const currentDayNum = globalDayCounter;
+                        const dayName = getDayNameTR(dStr);
+                        const isWeekend = dayName === 'Cumartesi' || dayName === 'Pazar';
+                        const mebHoliday = calendar.find(
+                          (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
                         );
+                        const vpName = getDutyVicePrincipalName(
+                          dStr,
+                          teachers,
+                          plan.assignments,
+                          school.mudurYrdAdi
+                        );
+
+                        if (mebHoliday) {
+                          return (
+                            <tr key={dStr} className="bg-slate-100 font-bold text-rose-800">
+                              <td className="border border-black py-1 px-1">{currentDayNum}</td>
+                              <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
+                              <td className="border border-black py-1 px-1">{dayName}</td>
+                              <td
+                                colSpan={areas.length + 1}
+                                className="border border-black py-1 px-1 text-center font-extrabold text-[8pt] uppercase tracking-wide text-rose-800"
+                              >
+                                🏛️ MEB RESMİ TATİL — {mebHoliday.title.toUpperCase()} (NÖBET VERİLMEZ)
+                              </td>
+                            </tr>
+                          );
+                        }
+
                         return (
-                          <td key={area.id} className="border border-black py-1 px-1 text-[8.5pt]">
-                            {assignment?.teacherName || '-'}
-                          </td>
+                          <tr key={dStr} className={isWeekend ? 'bg-slate-100 text-rose-700' : ''}>
+                            <td className="border border-black py-1 px-1">{currentDayNum}</td>
+                            <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
+                            <td className="border border-black py-1 px-1 font-semibold">{dayName}</td>
+                            <td className="border border-black py-1 px-1 font-bold text-[8.5pt] bg-slate-50">
+                              {vpName}
+                            </td>
+                            {areas.map((area) => {
+                              const assignment = plan.assignments.find(
+                                (a) => a.date === dStr && a.areaId === area.id
+                              );
+                              const isDoubleDuty =
+                                assignment?.teacherId &&
+                                (weeklyCounts[assignment.teacherId] || 0) > 1;
+
+                              return (
+                                <td key={area.id} className="border border-black py-1 px-1 text-[8.5pt]">
+                                  {assignment?.teacherName ? (
+                                    <div className="flex items-center justify-center gap-1 flex-wrap">
+                                      <span className="font-semibold">{assignment.teacherName}</span>
+                                      {isDoubleDuty && (
+                                        <span className="text-[6.5pt] font-extrabold text-amber-900 bg-amber-100 px-1 py-0.2 rounded border border-amber-400 whitespace-nowrap">
+                                          ⚡ Çift Nöbet
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    '-'
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
                         );
                       })}
-                    </tr>
+                    </React.Fragment>
                   );
                 })}
               </tbody>
