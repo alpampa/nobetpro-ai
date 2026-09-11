@@ -45,7 +45,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'Öğretmen' | 'Müdür Yardımcısı'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'passive' | 'exempt' | 'leave'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'passive' | 'exempt' | 'leave'>('active');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -69,6 +69,29 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     if (statusFilter === 'leave') matchesStatus = t.leaves?.length > 0;
 
     return matchesSearch && matchesRole && matchesStatus;
+  });
+
+  // Sıralama Mantığı:
+  // 1. İdareciler (Müdür Yardımcısı) en üstte yer alır.
+  // 2. Diğer öğretmenler Sınıf / Şube sırasına göre (1/A, 1/B, 2/A, 9/A...) sıralanır.
+  // 3. Şubesi aynı olanlar veya şubesiz öğretmenler isme göre alfabetik dizilir.
+  const sortedTeachers = [...filteredTeachers].sort((a, b) => {
+    const aIsVp = a.role === 'Müdür Yardımcısı';
+    const bIsVp = b.role === 'Müdür Yardımcısı';
+    if (aIsVp && !bIsVp) return -1;
+    if (!aIsVp && bIsVp) return 1;
+
+    const aSube = a.sinifSube || '';
+    const bSube = b.sinifSube || '';
+
+    if (aSube && !bSube) return -1;
+    if (!aSube && bSube) return 1;
+
+    if (aSube && bSube && aSube !== bSube) {
+      return aSube.localeCompare(bSube, 'tr', { numeric: true, sensitivity: 'base' });
+    }
+
+    return a.name.localeCompare(b.name, 'tr');
   });
 
   const handleCreateNewTeacher = () => {
@@ -336,19 +359,23 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                {filteredTeachers.map((t, idx) => {
+                {sortedTeachers.map((t, idx) => {
                   const hasExemption = t.exemptions?.some((e) => e.active);
                   const hasLeave = t.leaves?.length > 0;
+                  const isVp = t.role === 'Müdür Yardımcısı';
                   return (
-                    <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={t.id} className={`hover:bg-slate-50/70 transition-colors ${isVp ? 'bg-indigo-50/30 font-semibold' : ''}`}>
                       <td className="py-3.5 px-4 text-slate-400 font-bold">{idx + 1}</td>
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
                           <div className="w-7 h-7 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
-                            {t.name.charAt(0)}
+                            {isVp ? '👔' : t.name.charAt(0)}
                           </div>
                           <div>
-                            <span className="font-bold text-slate-900 block">{t.name}</span>
+                            <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <span>{t.name}</span>
+                              {isVp && <span className="text-[10px] bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded font-bold">İdare</span>}
+                            </span>
                             <span className="text-[11px] text-slate-400 font-normal flex items-center gap-1">
                               <Mail className="w-3 h-3 text-slate-400 shrink-0" />
                               <span className="truncate max-w-[170px]">{t.email || '-'}</span>
@@ -438,7 +465,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredTeachers.map((t) => (
+          {sortedTeachers.map((t) => (
             <Card key={t.id} hoverable className="p-5 flex flex-col justify-between">
               <div>
                 <div className="flex items-start justify-between mb-3">
