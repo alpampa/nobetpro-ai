@@ -122,6 +122,19 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     .map(([tId, count]) => {
       const teacherObj = teachers.find((t) => t.id === tId);
       return { teacher: teacherObj, count };
+    })
+    .filter((d) => {
+      if (!d.teacher) return false;
+      const b = d.teacher.fixedBlock || '';
+      const br = d.teacher.branch || '';
+      const isSpecial =
+        b === 'Okul Öncesi' ||
+        b === 'Anaokulu' ||
+        b === 'Özel Eğitim' ||
+        br.toLowerCase().includes('anasınıfı') ||
+        br.toLowerCase().includes('okul öncesi') ||
+        br.toLowerCase().includes('özel eğitim');
+      return !isSpecial;
     });
 
   // Kilit Aç / Kapat
@@ -482,9 +495,20 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                           );
                         }
 
+                        const teacherObj = assignment.teacherId ? teachers.find((t) => t.id === assignment.teacherId) : null;
+                        const isSpecialBlock = teacherObj
+                          ? teacherObj.fixedBlock === 'Okul Öncesi' ||
+                            teacherObj.fixedBlock === 'Anaokulu' ||
+                            teacherObj.fixedBlock === 'Özel Eğitim' ||
+                            teacherObj.branch.toLowerCase().includes('anasınıfı') ||
+                            teacherObj.branch.toLowerCase().includes('okul öncesi') ||
+                            teacherObj.branch.toLowerCase().includes('özel eğitim')
+                          : false;
+
                         const isDoubleDutyInWeek =
                           assignment.teacherId &&
-                          (weeklyTeacherDutyCounts[assignment.teacherId] || 0) > 1;
+                          (weeklyTeacherDutyCounts[assignment.teacherId] || 0) > 1 &&
+                          !isSpecialBlock;
 
                         return (
                           <td

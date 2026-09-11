@@ -94,7 +94,16 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           } else {
             const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
             if (assignment && assignment.teacherId) {
-              const isDouble = (weeklyCounts[assignment.teacherId] || 0) > 1;
+              const teacherObj = teachers.find((t) => t.id === assignment.teacherId);
+              const isSpecial = teacherObj
+                ? (teacherObj.fixedBlock || '') === 'Okul Öncesi' ||
+                  (teacherObj.fixedBlock || '') === 'Anaokulu' ||
+                  (teacherObj.fixedBlock || '') === 'Özel Eğitim' ||
+                  (teacherObj.branch || '').toLowerCase().includes('anasınıfı') ||
+                  (teacherObj.branch || '').toLowerCase().includes('okul öncesi') ||
+                  (teacherObj.branch || '').toLowerCase().includes('özel eğitim')
+                : false;
+              const isDouble = (weeklyCounts[assignment.teacherId] || 0) > 1 && !isSpecial;
               row.push(`${assignment.teacherName}${isDouble ? ' ⚡ (Çift Nöbet)' : ''}`);
             } else {
               row.push('-');
@@ -284,9 +293,20 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               const assignment = plan.assignments.find(
                                 (a) => a.date === dStr && a.areaId === area.id
                               );
+                              const teacherObj = assignment?.teacherId ? teachers.find((t) => t.id === assignment.teacherId) : null;
+                              const isSpecial = teacherObj
+                                ? (teacherObj.fixedBlock || '') === 'Okul Öncesi' ||
+                                  (teacherObj.fixedBlock || '') === 'Anaokulu' ||
+                                  (teacherObj.fixedBlock || '') === 'Özel Eğitim' ||
+                                  (teacherObj.branch || '').toLowerCase().includes('anasınıfı') ||
+                                  (teacherObj.branch || '').toLowerCase().includes('okul öncesi') ||
+                                  (teacherObj.branch || '').toLowerCase().includes('özel eğitim')
+                                : false;
+
                               const isDoubleDuty =
                                 assignment?.teacherId &&
-                                (weeklyCounts[assignment.teacherId] || 0) > 1;
+                                (weeklyCounts[assignment.teacherId] || 0) > 1 &&
+                                !isSpecial;
 
                               return (
                                 <td key={area.id} className="border border-black py-1 px-1 text-[8.5pt]">

@@ -156,7 +156,7 @@ export class ConstraintEvaluator {
     score: number;
     reasons: string[];
   } {
-    let score = 100;
+    let score = 100000;
     const reasons: string[] = [];
 
     const isSpecialBlockTeacher =
@@ -168,108 +168,79 @@ export class ConstraintEvaluator {
       teacher.branch.toLowerCase().includes('anaokulu') ||
       teacher.branch.toLowerCase().includes('özel eğitim');
 
-    // 1. Haftalık Nöbet Yükü Cezası & Dönüşümlü Çift Nöbet Adaleti
-    const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
-    if (!isSpecialBlockTeacher) {
-      if (currentWeekCount >= teacher.weeklyLimit) {
-        // Bu öğretmen bu hafta 2. nöbetini (Çift Nöbet) alacak demektir.
-        // 1.1. Dönemlik Çift Nöbet Sayısı Dengesi (Tüm öğretmenler 1 kez çift nöbet tutmadan kimse 2. kez çift nöbet tutamaz)
-        const doubleDutyCount = ctx.periodDoubleDutyTracker?.[teacher.id] || 0;
-        score -= doubleDutyCount * 1000; // Çift nöbet tutmuş olanlara devasa ceza verilerek tutmayanlara sıra verilmesi garanti edilir.
+    if (isSpecialBlockTeacher) {
+      // -------------------------------------------------------------
+      // OKUL ÖNCESİ & ÖZEL EĞİTİM YALIN DÖNERLİ MANTIK (A-B-A-B-A...)
+      // -------------------------------------------------------------
+      const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
+      const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
 
-        // 1.2. Çift Nöbet Gün Aralığı Dengesi (Pazartesi nöbet tutan 2. nöbetini Perşembe/Cuma tutmalıdır, dinlenme süresi verilir)
+      // Tier 1: Toplam dönemlik görev sayısı dengesi (Az görev alan öncelikli)
+      score += (100 - periodCount) * 1000;
+
+      // Tier 2: Haftalık görev dengesi
+      score += (10 - currentWeekCount) * 100;
+
+      // Tier 3: Günlük dinlenme aralığı (Son nöbetinden bu yana geçen gün)
+      if (ctx.lastDutyDateTracker[teacher.id]) {
+        const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
+        const currDate = new Date(ctx.dateStr + 'T00:00:00');
+        const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+        score += Math.min(diffDays, 7) * 10;
+      }
+    } else {
+      // -------------------------------------------------------------
+      // GENEL BLOK (İLKOKUL / ORTAOKUL VB.) KADEMELİ ADALET HİYERARŞİSİ
+      // -------------------------------------------------------------
+
+      // TİER 1: DÖNEMLİK TOPLAM NÖBET EŞİTLİĞİ (En az nöbet tutan HER ZAMAN önceliklidir)
+      const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
+      score += (200 - periodCount) * 10000;
+
+      // TİER 2: HAFTALIK GÖREV DURUMU & ÇİFT NÖBET DÖNÜŞÜM GARANTİSİ
+      const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
+      if (currentWeekCount >= teacher.weeklyLimit) {
+        // Öğretmenin 2. nöbeti (Çift Nöbet) değerlendiriliyor
+        const doubleDutyCount = ctx.periodDoubleDutyTracker?.[teacher.id] || 0;
+
+        // Herkes 1 kez çift nöbet tutmadan hiç kimse 2. kez çift nöbet tutamaz!
+        score += (50 - doubleDutyCount) * 1000;
+
+        // TİER 3: ÇİFT NÖBET GÜN ARALIĞI (Pazartesi nöbet tutan 2. nöbetini Perşembe/Cuma tutmalıdır)
         if (ctx.lastDutyDateTracker[teacher.id]) {
           const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
           const currDate = new Date(ctx.dateStr + 'T00:00:00');
           const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
 
           if (diffDays === 1) {
-            score -= 400; // Arka arkaya güne çift nöbet kalırsa ağır ceza
+            score -= 300; // Arka arkaya güne çift nöbet kalmasın
           } else if (diffDays === 2) {
-            score -= 50;
+            score += 20;
           } else if (diffDays >= 3) {
-            score += 150; // En az 3 gün dinlenme (Pzt -> Per/Cum)
+            score += 200; // En az 2-3 gün dinlenme (Pzt -> Per/Cum)
             reasons.push(`Çift nöbetler arası ideal dinlenme süresi (${diffDays} gün fark)`);
           }
         }
 
         if (doubleDutyCount === 0) {
-          reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet adalet önceliği)');
+          reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet önceliği)');
         }
       } else {
-        score += 50;
+        // Bu hafta henüz hiç nöbet tutmamış öğretmen
+        score += 500;
         reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');
       }
 
-      // 2. Dönemlik Toplam Nöbet Dengesi (AĞIR CEZA: Az nöbet tutan her zaman önceliklidir!)
-      const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
-      score -= periodCount * 150; // Her nöbet için -150 puan ceza ile toplam nöbet sayıları eşitlenir
-
-      // 3. Toplam Zorluk Puanı Dengesi
-      const periodDifficulty = ctx.periodDifficultyTracker[teacher.id] || 0;
-      score -= periodDifficulty * 10;
-
-      // 4. Alan Rotasyonu & Eşitleme (Bahçe vs Kat eşitliği)
+      // TİER 4: NÖBET YERİ ROTASYONU (Aynı öğretmene sürekli aynı nöbet yeri verilmez, her seferinde değişir)
       const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
-      if (timesAtThisArea > 0) {
-        score -= timesAtThisArea * 90;
-      } else {
-        score += 60;
-        reasons.push(`${ctx.area.name} alanında bu dönem henüz nöbet tutmamış (Alan eşitleme önceliği)`);
-      }
-    } else {
-      // Anaokulu ve Özel Eğitim için mutlak dönüşümlü adalet dengesi
-      const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
-      score -= periodCount * 250;
+      score += (50 - timesAtThisArea) * 50;
 
-      score -= currentWeekCount * 80;
-      reasons.push(`Blok içi adil nöbet dönüşümü (Bu hafta ${currentWeekCount} nöbet tuttu)`);
-
-      if (ctx.lastDutyDateTracker[teacher.id]) {
-        const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
-        const currDate = new Date(ctx.dateStr + 'T00:00:00');
-        const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-        score += Math.min(diffDays, 7) * 20;
-      }
+      // TİER 5: ZORLUK PUANI DENGESİ
+      const periodDifficulty = ctx.periodDifficultyTracker[teacher.id] || 0;
+      score += (500 - periodDifficulty);
     }
 
-    // 4.5. Günleri Sabitleme / Tutarlılık Önceliği (Ders programına göre gün tutarlılığı)
-    const dayHistory = ctx.teacherDayHistory[teacher.id] || {};
-    const previousDutiesOnThisDay = dayHistory[ctx.dayOfWeek] || 0;
-    if (previousDutiesOnThisDay > 0) {
-      score += 15; // Öğretmenin daha önce görev aldığı sabit gün ise gün tutarlılığı için ödüllendir
-      reasons.push(`Sabit gün uyumu (${previousDutiesOnThisDay}. kez aynı gün)`);
-    }
-
-    // 5. Gün Dağılımı (Cuma & Pazartesi adaleti)
-    if (ctx.dayOfWeek === 5) {
-      // Cuma günü
-      const fridayDuties = ctx.teacherDayHistory[teacher.id]?.[5] || 0;
-      score -= fridayDuties * (ctx.softRules.balanceFridayFairnessWeight || 8) * 4;
-      if (fridayDuties === 0) {
-        reasons.push('Cuma nöbet yükü bulunmuyor');
-      }
-    } else if (ctx.dayOfWeek === 1) {
-      // Pazartesi günü
-      const mondayDuties = ctx.teacherDayHistory[teacher.id]?.[1] || 0;
-      score -= mondayDuties * (ctx.softRules.balanceMondayFairnessWeight || 6) * 3;
-    }
-
-    // 6. Dinlenme süresi (Son nöbetinden bu yana geçen gün)
-    if (ctx.lastDutyDateTracker[teacher.id]) {
-      const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
-      const currDate = new Date(ctx.dateStr + 'T00:00:00');
-      const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-      if (diffDays >= 7) {
-        score += 10;
-        reasons.push(`${diffDays} gündür nöbet tutmadı (Dinlenmiş)`);
-      }
-    } else {
-      score += 15;
-      reasons.push('Daha önce hiç nöbet tutmadı');
-    }
-
-    // 7. Kısıtlı gün cezası (Restricted)
+    // Kısıtlı gün cezası (Restricted)
     if (teacher.availability?.[ctx.dayOfWeek] === 'restricted') {
       score -= 30;
     }
