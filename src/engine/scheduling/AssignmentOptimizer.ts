@@ -129,119 +129,166 @@ export class AssignmentOptimizer {
             continue;
           }
 
-          // Kilitli görev önceden eklenmiş mi?
-          const alreadyLocked = assignments.find(
-            (a) => a.date === dateStr && a.areaId === area.id && a.isLocked
-          );
-          if (alreadyLocked) {
-            continue;
+          // Alan için gereken slot sayısı (varsayılan requiredTeachers)
+          let targetSlots = area.requiredTeachers || 1;
+
+          const isAnaokuluArea =
+            area.block === 'Okul Öncesi' ||
+            area.block === 'Anaokulu' ||
+            area.name.toLowerCase().includes('anasınıfı') ||
+            area.name.toLowerCase().includes('okul öncesi') ||
+            area.name.toLowerCase().includes('anaokulu');
+
+          const isOzelEgitimArea =
+            area.block === 'Özel Eğitim' ||
+            area.name.toLowerCase().includes('özel eğitim');
+
+          if (isAnaokuluArea || isOzelEgitimArea) {
+            const blockTeachers = teachers.filter((t) => {
+              if (!t.active) return false;
+              if (isAnaokuluArea) {
+                return (
+                  t.fixedBlock === 'Okul Öncesi' ||
+                  t.fixedBlock === 'Anaokulu' ||
+                  t.branch.toLowerCase().includes('anasınıfı') ||
+                  t.branch.toLowerCase().includes('okul öncesi') ||
+                  t.branch.toLowerCase().includes('anaokulu')
+                );
+              }
+              if (isOzelEgitimArea) {
+                return (
+                  t.fixedBlock === 'Özel Eğitim' ||
+                  t.branch.toLowerCase().includes('özel eğitim')
+                );
+              }
+              return false;
+            });
+
+            // 3 veya daha fazla öğretmen varsa, Perşembe (4) ve Cuma (5) günleri 2. nöbetçi açılır
+            if (blockTeachers.length >= 3 && (dayOfWeek === 4 || dayOfWeek === 5)) {
+              targetSlots = Math.max(targetSlots, 2);
+            }
           }
 
-          const ctx: EvaluatorContext = {
-            dateStr,
-            dayOfWeek,
-            area,
-            hardRules: rules.hard,
-            softRules: rules.soft,
-            lastDutyDateTracker,
-            assignedTodayTracker,
-            weeklyDutyTracker,
-            weeklyTeacherAreaTracker,
-            periodDutyTracker,
-            periodDifficultyTracker,
-            teacherAreaHistory,
-            teacherDayHistory,
-          };
-
-          // Uygun adayları filtrele
-          const candidateTeachers = teachers.filter((t) => {
-            const hardCheck = ConstraintEvaluator.checkHardConstraints(t, ctx);
-            return hardCheck.allowed;
-          });
-
-          if (candidateTeachers.length > 0) {
-            // Soft constraint skoruna göre puanla ve sırala
-            const scoredCandidates = shuffle(candidateTeachers).map((t) => {
-              const evalRes = ConstraintEvaluator.evaluateSuitabilityScore(t, ctx, weekNum);
-              return {
-                teacher: t,
-                score: evalRes.score,
-                reasons: evalRes.reasons,
-              };
-            });
-
-            scoredCandidates.sort((a, b) => b.score - a.score);
-            const bestChoice = scoredCandidates[0];
-            const chosenTeacher = bestChoice.teacher;
-
-            const weeklyBefore = weeklyDutyTracker[`${weekNum}_${chosenTeacher.id}`] || 0;
-            const periodBefore = periodDutyTracker[chosenTeacher.id] || 0;
-
-            const explanation = ExplanationGenerator.generate(
-              chosenTeacher,
-              area,
-              dateStr,
-              dayName,
-              bestChoice.reasons,
-              weeklyBefore,
-              periodBefore
+          for (let slotIndex = 0; slotIndex < targetSlots; slotIndex++) {
+            // Bu gün ve alan için kaç görev atanmış (kilitli veya önceden eklenmiş)?
+            const existingAssignmentsForArea = assignments.filter(
+              (a) => a.date === dateStr && a.areaId === area.id
             );
 
-            // Tracker'ları güncelle
-            assignedTodayTracker[dateStr].push(chosenTeacher.id);
-            const teacherWeekKey = `${weekNum}_${chosenTeacher.id}`;
-            weeklyDutyTracker[teacherWeekKey] = weeklyBefore + 1;
-            if (!weeklyTeacherAreaTracker[teacherWeekKey]) weeklyTeacherAreaTracker[teacherWeekKey] = [];
-            weeklyTeacherAreaTracker[teacherWeekKey].push(area.id);
+            if (existingAssignmentsForArea.length >= targetSlots) {
+              break;
+            }
 
-            periodDutyTracker[chosenTeacher.id] = periodBefore + 1;
-            periodDifficultyTracker[chosenTeacher.id] =
-              (periodDifficultyTracker[chosenTeacher.id] || 0) + area.difficultyWeight;
-            lastDutyDateTracker[chosenTeacher.id] = dateStr;
-
-            if (!teacherAreaHistory[chosenTeacher.id]) teacherAreaHistory[chosenTeacher.id] = {};
-            teacherAreaHistory[chosenTeacher.id][area.id] =
-              (teacherAreaHistory[chosenTeacher.id][area.id] || 0) + 1;
-
-            if (!teacherDayHistory[chosenTeacher.id]) teacherDayHistory[chosenTeacher.id] = {};
-            teacherDayHistory[chosenTeacher.id][dayOfWeek] =
-              (teacherDayHistory[chosenTeacher.id][dayOfWeek] || 0) + 1;
-
-            assignments.push({
-              id: generateId(),
-              date: dateStr,
+            const ctx: EvaluatorContext = {
+              dateStr,
               dayOfWeek,
-              dayName,
-              areaId: area.id,
-              areaName: area.name,
-              areaBlock: area.block,
-              areaDifficulty: area.difficultyWeight,
-              teacherId: chosenTeacher.id,
-              teacherName: chosenTeacher.name,
-              teacherRole: chosenTeacher.role,
-              isLocked: false,
-              explanation,
-              conflictLevel: 'none',
+              area,
+              hardRules: rules.hard,
+              softRules: rules.soft,
+              lastDutyDateTracker,
+              assignedTodayTracker,
+              weeklyDutyTracker,
+              weeklyTeacherAreaTracker,
+              periodDutyTracker,
+              periodDifficultyTracker,
+              teacherAreaHistory,
+              teacherDayHistory,
+            };
+
+            // Uygun adayları filtrele
+            const candidateTeachers = teachers.filter((t) => {
+              const hardCheck = ConstraintEvaluator.checkHardConstraints(t, ctx);
+              return hardCheck.allowed;
             });
-          } else {
-            // Uygun öğretmen bulunamadı (Boş Görev)
-            assignments.push({
-              id: generateId(),
-              date: dateStr,
-              dayOfWeek,
-              dayName,
-              areaId: area.id,
-              areaName: area.name,
-              areaBlock: area.block,
-              areaDifficulty: area.difficultyWeight,
-              teacherId: null,
-              teacherName: 'Atanmadı (Boş Görev)',
-              teacherRole: 'Öğretmen',
-              isLocked: false,
-              explanation: 'Kuralları sağlayan uygun öğretmen bulunamadı.',
-              conflictLevel: 'warning',
-              conflictReason: 'Bu tarih ve alana atanabilecek müsait öğretmen bulunamadı.',
-            });
+
+            if (candidateTeachers.length > 0) {
+              // Soft constraint skoruna göre puanla ve sırala
+              const scoredCandidates = shuffle(candidateTeachers).map((t) => {
+                const evalRes = ConstraintEvaluator.evaluateSuitabilityScore(t, ctx, weekNum);
+                return {
+                  teacher: t,
+                  score: evalRes.score,
+                  reasons: evalRes.reasons,
+                };
+              });
+
+              scoredCandidates.sort((a, b) => b.score - a.score);
+              const bestChoice = scoredCandidates[0];
+              const chosenTeacher = bestChoice.teacher;
+
+              const weeklyBefore = weeklyDutyTracker[`${weekNum}_${chosenTeacher.id}`] || 0;
+              const periodBefore = periodDutyTracker[chosenTeacher.id] || 0;
+
+              const explanation = ExplanationGenerator.generate(
+                chosenTeacher,
+                area,
+                dateStr,
+                dayName,
+                bestChoice.reasons,
+                weeklyBefore,
+                periodBefore
+              );
+
+              // Tracker'ları güncelle
+              assignedTodayTracker[dateStr].push(chosenTeacher.id);
+              const teacherWeekKey = `${weekNum}_${chosenTeacher.id}`;
+              weeklyDutyTracker[teacherWeekKey] = weeklyBefore + 1;
+              if (!weeklyTeacherAreaTracker[teacherWeekKey]) weeklyTeacherAreaTracker[teacherWeekKey] = [];
+              weeklyTeacherAreaTracker[teacherWeekKey].push(area.id);
+
+              periodDutyTracker[chosenTeacher.id] = periodBefore + 1;
+              periodDifficultyTracker[chosenTeacher.id] =
+                (periodDifficultyTracker[chosenTeacher.id] || 0) + area.difficultyWeight;
+              lastDutyDateTracker[chosenTeacher.id] = dateStr;
+
+              if (!teacherAreaHistory[chosenTeacher.id]) teacherAreaHistory[chosenTeacher.id] = {};
+              teacherAreaHistory[chosenTeacher.id][area.id] =
+                (teacherAreaHistory[chosenTeacher.id][area.id] || 0) + 1;
+
+              if (!teacherDayHistory[chosenTeacher.id]) teacherDayHistory[chosenTeacher.id] = {};
+              teacherDayHistory[chosenTeacher.id][dayOfWeek] =
+                (teacherDayHistory[chosenTeacher.id][dayOfWeek] || 0) + 1;
+
+              assignments.push({
+                id: generateId(),
+                date: dateStr,
+                dayOfWeek,
+                dayName,
+                areaId: area.id,
+                areaName: area.name,
+                areaBlock: area.block,
+                areaDifficulty: area.difficultyWeight,
+                teacherId: chosenTeacher.id,
+                teacherName: chosenTeacher.name,
+                teacherRole: chosenTeacher.role,
+                isLocked: false,
+                explanation,
+                conflictLevel: 'none',
+              });
+            } else {
+              // Yalnızca 1. slot için boş görev kartı üret, fazla boş görev tekrarlarını engelle
+              if (slotIndex === 0 && existingAssignmentsForArea.length === 0) {
+                assignments.push({
+                  id: generateId(),
+                  date: dateStr,
+                  dayOfWeek,
+                  dayName,
+                  areaId: area.id,
+                  areaName: area.name,
+                  areaBlock: area.block,
+                  areaDifficulty: area.difficultyWeight,
+                  teacherId: null,
+                  teacherName: 'Atanmadı (Boş Görev)',
+                  teacherRole: 'Öğretmen',
+                  isLocked: false,
+                  explanation: 'Kuralları sağlayan uygun öğretmen bulunamadı.',
+                  conflictLevel: 'warning',
+                  conflictReason: 'Bu tarih ve alana atanabilecek müsait öğretmen bulunamadı.',
+                });
+              }
+              break;
+            }
           }
         }
       }

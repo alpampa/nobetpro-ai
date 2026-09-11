@@ -75,6 +75,8 @@ export class ConstraintEvaluator {
       return { allowed: false, reason: 'Özel Eğitim öğretmenleri genel nöbet alanlarına atanmaz (kendi sınıflarında nöbet tutar).' };
     }
 
+    const isSpecialBlockAreaOrTeacher = isAnaokuluArea || isAnaokuluTeacher || isOzelEgitimArea || isOzelEgitimTeacher;
+
     // 3. Muafiyet kontrolü
     if (ctx.hardRules.preventOnExempt) {
       const activeExemption = teacher.exemptions?.find((e) => e.active);
@@ -108,12 +110,8 @@ export class ConstraintEvaluator {
     }
 
     // 6.1. Aynı HAFTA içinde aynı nöbet alanına 2. kez verilmesini engelleme (Çift Nöbet Alan Rotasyonu)
-    if (ctx.weeklyTeacherAreaTracker) {
-      const weekNumStr = ctx.dateStr; // Handled per weekNum
-      const assignedAreasInWeek = Object.entries(ctx.weeklyTeacherAreaTracker)
-        .filter(([key]) => key.endsWith(`_${teacher.id}`))
-        .flatMap(([, areas]) => areas);
-      // Check if teacher has already been assigned to this exact area THIS WEEK
+    // DİKKAT: Anaokulu ve Özel Eğitim alanlarında tek nöbet yeri olduğundan bu kural bu bloklar için uygulanmaz.
+    if (ctx.weeklyTeacherAreaTracker && !isSpecialBlockAreaOrTeacher) {
       const currentWeekKey = Object.keys(ctx.weeklyTeacherAreaTracker).find((k) => k.endsWith(`_${teacher.id}`));
       if (currentWeekKey && ctx.weeklyTeacherAreaTracker[currentWeekKey]?.includes(ctx.area.id)) {
         return {
@@ -134,7 +132,8 @@ export class ConstraintEvaluator {
     }
 
     // 8. Ardışık gün kuralı (En az dinlenme günü)
-    if (ctx.hardRules.preventConsecutiveDays && ctx.lastDutyDateTracker[teacher.id]) {
+    // DİKKAT: Anaokulu ve Özel Eğitim öğretmenleri öğretmen sayısı azlığından zorunlu ardışık gün nöbeti tutarlar.
+    if (ctx.hardRules.preventConsecutiveDays && ctx.lastDutyDateTracker[teacher.id] && !isSpecialBlockAreaOrTeacher) {
       const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
       const currDate = new Date(ctx.dateStr + 'T00:00:00');
       const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -159,13 +158,28 @@ export class ConstraintEvaluator {
     let score = 100;
     const reasons: string[] = [];
 
+    const isSpecialBlockTeacher =
+      teacher.fixedBlock === 'Okul Öncesi' ||
+      teacher.fixedBlock === 'Anaokulu' ||
+      teacher.fixedBlock === 'Özel Eğitim' ||
+      teacher.branch.toLowerCase().includes('anasınıfı') ||
+      teacher.branch.toLowerCase().includes('okul öncesi') ||
+      teacher.branch.toLowerCase().includes('anaokulu') ||
+      teacher.branch.toLowerCase().includes('özel eğitim');
+
     // 1. Haftalık Nöbet Yükü Cezası
     const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
-    if (currentWeekCount >= teacher.weeklyLimit) {
-      score -= 50 * (currentWeekCount - teacher.weeklyLimit + 1);
+    if (!isSpecialBlockTeacher) {
+      if (currentWeekCount >= teacher.weeklyLimit) {
+        score -= 50 * (currentWeekCount - teacher.weeklyLimit + 1);
+      } else {
+        score += 25;
+        reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');
+      }
     } else {
-      score += 25;
-      reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');
+      // Anaokulu ve Özel Eğitim için blok içi haftalık nöbet adalet dengesi
+      score -= currentWeekCount * 45;
+      reasons.push(`Blok içi adil nöbet dönüşümü (Bu hafta ${currentWeekCount} nöbet tuttu)`);
     }
 
     // 2. Dönemlik Toplam Nöbet Dengesi
@@ -177,12 +191,14 @@ export class ConstraintEvaluator {
     score -= periodDifficulty * (ctx.softRules.balanceDifficultyWeight || 5);
 
     // 4. Alan Rotasyonu & Aylık Bazda Nöbet Yerlerini Eşitleme
-    const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
-    if (timesAtThisArea > 0) {
-      score -= timesAtThisArea * 35; // Bu alanda daha önce nöbet tutmuşsa ceza verilerek tutmadığı alanlara yönlendirilir
-    } else {
-      score += 30; // Bu alanda henüz nöbet tutmamışsa yüksek ödül (Aylık alan eşitleme)
-      reasons.push(`${ctx.area.name} alanında bu dönem henüz nöbet tutmamış (Alan eşitleme önceliği)`);
+    if (!isSpecialBlockTeacher) {
+      const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
+      if (timesAtThisArea > 0) {
+        score -= timesAtThisArea * 35;
+      } else {
+        score += 30;
+        reasons.push(`${ctx.area.name} alanında bu dönem henüz nöbet tutmamış (Alan eşitleme önceliği)`);
+      }
     }
 
     // 4.5. Günleri Sabitleme / Tutarlılık Önceliği (Ders programına göre gün tutarlılığı)
