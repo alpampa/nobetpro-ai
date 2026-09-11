@@ -1,4 +1,4 @@
-﻿import {
+import {
   DutyPlan,
   DutyAssignment,
   Teacher,
@@ -38,6 +38,7 @@ export class AssignmentOptimizer {
     const lastDutyDateTracker: Record<string, string> = {};
     const assignedTodayTracker: Record<string, string[]> = {};
     const weeklyDutyTracker: Record<string, number> = {};
+    const weeklyTeacherAreaTracker: Record<string, string[]> = {};
     const periodDutyTracker: Record<string, number> = {};
     const periodDifficultyTracker: Record<string, number> = {};
     const teacherAreaHistory: Record<string, Record<string, number>> = {};
@@ -64,8 +65,11 @@ export class AssignmentOptimizer {
           if (!assignedTodayTracker[locked.date]) assignedTodayTracker[locked.date] = [];
           assignedTodayTracker[locked.date].push(locked.teacherId);
 
-          weeklyDutyTracker[`${weekNum}_${locked.teacherId}`] =
-            (weeklyDutyTracker[`${weekNum}_${locked.teacherId}`] || 0) + 1;
+          const weekKey = `${weekNum}_${locked.teacherId}`;
+          weeklyDutyTracker[weekKey] = (weeklyDutyTracker[weekKey] || 0) + 1;
+          if (!weeklyTeacherAreaTracker[weekKey]) weeklyTeacherAreaTracker[weekKey] = [];
+          weeklyTeacherAreaTracker[weekKey].push(locked.areaId);
+
           periodDutyTracker[locked.teacherId] =
             (periodDutyTracker[locked.teacherId] || 0) + 1;
           periodDifficultyTracker[locked.teacherId] =
@@ -142,6 +146,7 @@ export class AssignmentOptimizer {
             lastDutyDateTracker,
             assignedTodayTracker,
             weeklyDutyTracker,
+            weeklyTeacherAreaTracker,
             periodDutyTracker,
             periodDifficultyTracker,
             teacherAreaHistory,
@@ -184,7 +189,11 @@ export class AssignmentOptimizer {
 
             // Tracker'ları güncelle
             assignedTodayTracker[dateStr].push(chosenTeacher.id);
-            weeklyDutyTracker[`${weekNum}_${chosenTeacher.id}`] = weeklyBefore + 1;
+            const teacherWeekKey = `${weekNum}_${chosenTeacher.id}`;
+            weeklyDutyTracker[teacherWeekKey] = weeklyBefore + 1;
+            if (!weeklyTeacherAreaTracker[teacherWeekKey]) weeklyTeacherAreaTracker[teacherWeekKey] = [];
+            weeklyTeacherAreaTracker[teacherWeekKey].push(area.id);
+
             periodDutyTracker[chosenTeacher.id] = periodBefore + 1;
             periodDifficultyTracker[chosenTeacher.id] =
               (periodDifficultyTracker[chosenTeacher.id] || 0) + area.difficultyWeight;

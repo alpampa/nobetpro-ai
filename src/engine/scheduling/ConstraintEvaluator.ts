@@ -9,6 +9,7 @@ export interface EvaluatorContext {
   lastDutyDateTracker: Record<string, string>; // teacherId -> YYYY-MM-DD
   assignedTodayTracker: Record<string, string[]>; // dateStr -> teacherId[]
   weeklyDutyTracker: Record<string, number>; // "weekNum_teacherId" -> count
+  weeklyTeacherAreaTracker?: Record<string, string[]>; // "weekNum_teacherId" -> areaId[]
   periodDutyTracker: Record<string, number>; // teacherId -> count in this plan
   periodDifficultyTracker: Record<string, number>; // teacherId -> total difficulty in this plan
   teacherAreaHistory: Record<string, Record<string, number>>; // teacherId -> areaId -> count
@@ -106,6 +107,22 @@ export class ConstraintEvaluator {
       return { allowed: false, reason: 'Öğretmen aynı gün başka bir alanda zaten görevli.' };
     }
 
+    // 6.1. Aynı HAFTA içinde aynı nöbet alanına 2. kez verilmesini engelleme (Çift Nöbet Alan Rotasyonu)
+    if (ctx.weeklyTeacherAreaTracker) {
+      const weekNumStr = ctx.dateStr; // Handled per weekNum
+      const assignedAreasInWeek = Object.entries(ctx.weeklyTeacherAreaTracker)
+        .filter(([key]) => key.endsWith(`_${teacher.id}`))
+        .flatMap(([, areas]) => areas);
+      // Check if teacher has already been assigned to this exact area THIS WEEK
+      const currentWeekKey = Object.keys(ctx.weeklyTeacherAreaTracker).find((k) => k.endsWith(`_${teacher.id}`));
+      if (currentWeekKey && ctx.weeklyTeacherAreaTracker[currentWeekKey]?.includes(ctx.area.id)) {
+        return {
+          allowed: false,
+          reason: `Aynı hafta içinde aynı alanda ('${ctx.area.name}') ikinci kez görev verilemez. Her seferinde farklı bir nöbet alanına yazılmalıdır.`,
+        };
+      }
+    }
+
     // 7. Sabit Blok / Konum uyumu
     if (ctx.hardRules.enforceFixedBlockOnly && teacher.fixedBlock) {
       if (teacher.fixedBlock !== ctx.area.block) {
@@ -142,12 +159,12 @@ export class ConstraintEvaluator {
     let score = 100;
     const reasons: string[] = [];
 
-    // 1. Haftalık Nöbet Yükü Cezası (Haftalık limiti aşmamak en büyük öncelik)
+    // 1. Haftalık Nöbet Yükü Cezası
     const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
     if (currentWeekCount >= teacher.weeklyLimit) {
       score -= 50 * (currentWeekCount - teacher.weeklyLimit + 1);
     } else {
-      score += 25; // Henüz haftalık nöbeti yoksa ödüllendir
+      score += 25;
       reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');
     }
 
@@ -159,13 +176,21 @@ export class ConstraintEvaluator {
     const periodDifficulty = ctx.periodDifficultyTracker[teacher.id] || 0;
     score -= periodDifficulty * (ctx.softRules.balanceDifficultyWeight || 5);
 
-    // 4. Alan Rotasyonu (Aynı alana üst üste atanmama)
+    // 4. Alan Rotasyonu & Aylık Bazda Nöbet Yerlerini Eşitleme
     const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
     if (timesAtThisArea > 0) {
-      score -= timesAtThisArea * (ctx.softRules.balanceAreaRotationWeight || 5) * 3;
+      score -= timesAtThisArea * 35; // Bu alanda daha önce nöbet tutmuşsa ceza verilerek tutmadığı alanlara yönlendirilir
     } else {
-      score += 15;
-      reasons.push(`${ctx.area.name} alanında bu dönem henüz nöbet tutmamış`);
+      score += 30; // Bu alanda henüz nöbet tutmamışsa yüksek ödül (Aylık alan eşitleme)
+      reasons.push(`${ctx.area.name} alanında bu dönem henüz nöbet tutmamış (Alan eşitleme önceliği)`);
+    }
+
+    // 4.5. Günleri Sabitleme / Tutarlılık Önceliği (Ders programına göre gün tutarlılığı)
+    const dayHistory = ctx.teacherDayHistory[teacher.id] || {};
+    const previousDutiesOnThisDay = dayHistory[ctx.dayOfWeek] || 0;
+    if (previousDutiesOnThisDay > 0) {
+      score += 15; // Öğretmenin daha önce görev aldığı sabit gün ise gün tutarlılığı için ödüllendir
+      reasons.push(`Sabit gün uyumu (${previousDutiesOnThisDay}. kez aynı gün)`);
     }
 
     // 5. Gün Dağılımı (Cuma & Pazartesi adaleti)
