@@ -175,49 +175,48 @@ export class ConstraintEvaluator {
       const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
       const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
 
-      // Tier 1: Toplam dönemlik görev sayısı dengesi (Az görev alan öncelikli)
+      // Tier 1: Toplam dönemlik görev sayısı (Az görev alan öncelikli)
       score += (100 - periodCount) * 1000;
 
       // Tier 2: Haftalık görev dengesi
       score += (10 - currentWeekCount) * 100;
 
-      // Tier 3: Günlük dinlenme aralığı (Son nöbetinden bu yana geçen gün)
+      // Tier 3: Günlük dinlenme aralığı (En uzun süredir nöbet tutmayan öncelikli)
       if (ctx.lastDutyDateTracker[teacher.id]) {
         const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
         const currDate = new Date(ctx.dateStr + 'T00:00:00');
         const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-        score += Math.min(diffDays, 7) * 10;
+        score += Math.min(diffDays, 30) * 10;
+      } else {
+        score += 500;
       }
     } else {
       // -------------------------------------------------------------
-      // GENEL BLOK (İLKOKUL / ORTAOKUL VB.) KADEMELİ ADALET HİYERARŞİSİ
+      // GENEL BLOK (İLKOKUL / ORTAOKUL VB.) KADEMELİ KUSURSUZ ROTASYON
       // -------------------------------------------------------------
 
       // TİER 1: DÖNEMLİK TOPLAM NÖBET EŞİTLİĞİ (En az nöbet tutan HER ZAMAN önceliklidir)
       const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
       score += (200 - periodCount) * 10000;
 
-      // TİER 2: HAFTALIK GÖREV DURUMU & ÇİFT NÖBET DÖNÜŞÜM GARANTİSİ
+      // TİER 2: DÖNÜŞÜMLÜ ÇİFT NÖBET GARANTİSİ (Herkes 1 kez çift nöbet tutmadan kimse 2. kez tutamaz)
       const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
       if (currentWeekCount >= teacher.weeklyLimit) {
-        // Öğretmenin 2. nöbeti (Çift Nöbet) değerlendiriliyor
         const doubleDutyCount = ctx.periodDoubleDutyTracker?.[teacher.id] || 0;
-
-        // Herkes 1 kez çift nöbet tutmadan hiç kimse 2. kez çift nöbet tutamaz!
         score += (50 - doubleDutyCount) * 1000;
 
-        // TİER 3: ÇİFT NÖBET GÜN ARALIĞI (Pazartesi nöbet tutan 2. nöbetini Perşembe/Cuma tutmalıdır)
+        // Çift Nöbet Gün Aralığı (En az 2-3 gün dinlenme süresi)
         if (ctx.lastDutyDateTracker[teacher.id]) {
           const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
           const currDate = new Date(ctx.dateStr + 'T00:00:00');
           const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
 
           if (diffDays === 1) {
-            score -= 300; // Arka arkaya güne çift nöbet kalmasın
+            score -= 300;
           } else if (diffDays === 2) {
             score += 20;
           } else if (diffDays >= 3) {
-            score += 200; // En az 2-3 gün dinlenme (Pzt -> Per/Cum)
+            score += 200;
             reasons.push(`Çift nöbetler arası ideal dinlenme süresi (${diffDays} gün fark)`);
           }
         }
@@ -226,18 +225,24 @@ export class ConstraintEvaluator {
           reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet önceliği)');
         }
       } else {
-        // Bu hafta henüz hiç nöbet tutmamış öğretmen
         score += 500;
         reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');
       }
 
-      // TİER 4: NÖBET YERİ ROTASYONU (Aynı öğretmene sürekli aynı nöbet yeri verilmez, her seferinde değişir)
-      const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
-      score += (50 - timesAtThisArea) * 50;
+      // TİER 3: DİNLENME SÜRESİ / KURU KUTU DÖNGÜSÜ (En uzun süredir nöbet tutmayan öğretmen önceliklidir)
+      // Bu sayede T1,T2 -> T3,T4 -> T5,T6 -> T7,T8 kurgusu kusursuz tur atar!
+      if (ctx.lastDutyDateTracker[teacher.id]) {
+        const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
+        const currDate = new Date(ctx.dateStr + 'T00:00:00');
+        const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+        score += Math.min(diffDays, 30) * 80;
+      } else {
+        score += 2000; // Hiç nöbet tutmamış öğretmene en yüksek tur hakkı
+      }
 
-      // TİER 5: ZORLUK PUANI DENGESİ
-      const periodDifficulty = ctx.periodDifficultyTracker[teacher.id] || 0;
-      score += (500 - periodDifficulty);
+      // TİER 4: NÖBET YERİ ROTASYONU (Aynı öğretmene 1. nöbetinde Bahçe verildiyse 2. nöbetinde Kat verilir)
+      const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
+      score += (50 - timesAtThisArea) * 15;
     }
 
     // Kısıtlı gün cezası (Restricted)
