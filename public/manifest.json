@@ -1,0 +1,17 @@
+{
+  "short_name": "NöbetPro AI",
+  "name": "NöbetPro AI — Okul Nöbet Asistanı ve Çizelge Yönetimi",
+  "description": "MEB Standartlarında Akıllı Kısıt Tabanlı Nöbet Planlama ve Çizelgeleme Yazılımı",
+  "icons": [
+    {
+      "src": "/vite.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "display": "standalone",
+  "orientation": "portrait"
+}

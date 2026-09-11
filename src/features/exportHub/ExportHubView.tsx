@@ -11,7 +11,7 @@ import {
   Mail,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { DutyPlan, SchoolProfile, Teacher, DutyArea } from '../../types';
+import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -24,6 +24,7 @@ interface ExportHubViewProps {
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
+  calendar?: CalendarEvent[];
 }
 
 export const ExportHubView: React.FC<ExportHubViewProps> = ({
@@ -31,6 +32,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   plan,
   teachers,
   areas,
+  calendar = [],
 }) => {
   if (!plan) {
     return (
@@ -52,10 +54,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     const headerRow = ['Tarih', 'Gün', ...areas.map((a) => `${a.name} (${a.block})`)];
     const dataRows = uniqueDates.map((dStr) => {
       const dayName = getDayNameTR(dStr);
+      const mebHoliday = calendar.find(
+        (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+      );
       const row = [formatDateTR(dStr), dayName];
       areas.forEach((area) => {
-        const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
-        row.push(assignment?.teacherName || '-');
+        if (mebHoliday) {
+          row.push(`MEB RESMİ TATİL (${mebHoliday.title})`);
+        } else {
+          const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
+          row.push(assignment?.teacherName || '-');
+        }
       });
       return row;
     });
@@ -173,6 +182,26 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 {uniqueDates.map((dStr, idx) => {
                   const dayName = getDayNameTR(dStr);
                   const isWeekend = dayName === 'Cumartesi' || dayName === 'Pazar';
+                  const mebHoliday = calendar.find(
+                    (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+                  );
+
+                  if (mebHoliday) {
+                    return (
+                      <tr key={dStr} className="bg-slate-100 font-bold text-rose-800">
+                        <td className="border border-black py-1 px-1">{idx + 1}</td>
+                        <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
+                        <td className="border border-black py-1 px-1">{dayName}</td>
+                        <td
+                          colSpan={areas.length}
+                          className="border border-black py-1 px-1 text-center font-extrabold text-[8pt] uppercase tracking-wide text-rose-800"
+                        >
+                          🏛️ MEB RESMİ TATİL — {mebHoliday.title.toUpperCase()} (NÖBET VERİLMEZ)
+                        </td>
+                      </tr>
+                    );
+                  }
+
                   return (
                     <tr key={dStr} className={isWeekend ? 'bg-slate-100 text-rose-700' : ''}>
                       <td className="border border-black py-1 px-1">{idx + 1}</td>

@@ -1,4 +1,4 @@
-﻿import { Teacher, DutyArea, SchoolProfile, CalendarEvent } from '../types';
+import { Teacher, DutyArea, SchoolProfile, CalendarEvent } from '../types';
 
 export function migrateLegacyBackup(legacyJson: any): {
   school?: Partial<SchoolProfile>;
@@ -27,7 +27,7 @@ export function migrateLegacyBackup(legacyJson: any): {
 
   if (Array.isArray(legacyJson.personel)) {
     legacyJson.personel.forEach((p: any, idx: number) => {
-      const kapali: string[] = Array.isArray(p.kapaliGunler) ? p.kapaliGunler : [];
+      const kapali: string[] = Array.isArray(p.kapaliGunler) ? p.kapaliGunler.map(String) : [];
       const availability: Record<number, 'available' | 'unavailable' | 'restricted'> = {
         1: kapali.includes('1') ? 'unavailable' : 'available',
         2: kapali.includes('2') ? 'unavailable' : 'available',

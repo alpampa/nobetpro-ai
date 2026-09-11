@@ -27,6 +27,7 @@ import {
   DutyArea,
   HardConstraints,
   SchoolProfile,
+  CalendarEvent,
 } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -42,9 +43,13 @@ interface DutyPlansViewProps {
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
+  calendar?: CalendarEvent[];
+  savedPlans?: DutyPlan[];
   hardRules: HardConstraints;
   onOpenScheduler: () => void;
   onUpdatePlan: (plan: DutyPlan) => void;
+  onSelectPlanFromArchive?: (planId: string) => void;
+  onArchivePlan?: (planId: string) => void;
   onNavigateToExport: () => void;
 }
 
@@ -54,14 +59,19 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   plan,
   teachers,
   areas,
+  calendar = [],
+  savedPlans = [],
   hardRules,
   onOpenScheduler,
   onUpdatePlan,
+  onSelectPlanFromArchive,
+  onArchivePlan,
   onNavigateToExport,
 }) => {
   const [activeViewTab, setActiveViewTab] = useState<ViewTab>('week');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [explanationAssignment, setExplanationAssignment] = useState<DutyAssignment | null>(null);
+  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
 
   // Düzenleme Modalı State'i
   const [editingAssignment, setEditingAssignment] = useState<DutyAssignment | null>(null);
@@ -217,6 +227,14 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           <Button
+            onClick={() => setIsArchiveModalOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<Filter className="w-4 h-4 text-indigo-600" />}
+          >
+            Plan Arşivi ({savedPlans.length})
+          </Button>
+          <Button
             onClick={onNavigateToExport}
             variant="outline"
             size="sm"
@@ -330,6 +348,28 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                     </td>
 
                     {weekDates.map((dStr) => {
+                      const mebHoliday = calendar.find(
+                        (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+                      );
+
+                      if (mebHoliday) {
+                        return (
+                          <td key={dStr} className="p-2 border-r border-slate-100 last:border-r-0 bg-rose-50/40 align-middle">
+                            <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50 text-center">
+                              <span className="text-[10px] font-extrabold text-rose-700 block uppercase tracking-wider">
+                                🏛️ MEB RESMİ TATİL
+                              </span>
+                              <span className="text-[11px] font-bold text-rose-900 block truncate mt-0.5">
+                                {mebHoliday.title}
+                              </span>
+                              <span className="text-[10px] text-rose-600 italic block mt-0.5">
+                                Nöbet Verilmez
+                              </span>
+                            </div>
+                          </td>
+                        );
+                      }
+
                       const assignment = plan.assignments.find(
                         (a) => a.date === dStr && a.areaId === area.id
                       );
@@ -671,6 +711,105 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </div>
         </Modal>
       )}
+
+      {/* Plan Archive Modal */}
+      <Modal
+        isOpen={isArchiveModalOpen}
+        onClose={() => setIsArchiveModalOpen(false)}
+        title="Geçmiş Çizelgeler & Arşiv Merkezi"
+        description="Önceki aylara veya dönemlere ait nöbet çizelgelerini görüntüleyin, geri çağırarak tekrar düzenleyin."
+        maxWidth="lg"
+      >
+        <div className="space-y-4">
+          <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
+            {savedPlans.length === 0 ? (
+              <p className="text-xs text-slate-400 py-6 text-center">
+                Henüz kayıtlı başka bir çizelge bulunmuyor.
+              </p>
+            ) : (
+              savedPlans.map((p) => {
+                const isActive = plan?.id === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                      isActive
+                        ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-200'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">{p.title}</span>
+                        <Badge
+                          variant={
+                            p.status === 'published'
+                              ? 'success'
+                              : p.status === 'archived'
+                              ? 'neutral'
+                              : 'warning'
+                          }
+                          size="sm"
+                        >
+                          {p.status === 'published'
+                            ? 'Yayında'
+                            : p.status === 'archived'
+                            ? 'Arşivlendi'
+                            : 'Taslak'}
+                        </Badge>
+                        {isActive && (
+                          <Badge variant="brand" size="sm">
+                            Aktif Ekran
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="text-xs text-slate-500 mt-1 flex items-center gap-3">
+                        <span>
+                          📅 {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
+                        </span>
+                        <span>• {p.academicYear || '2025-2026'} ({p.semester || '2. Dönem'})</span>
+                        <span className="font-bold text-indigo-600">
+                          • Skoru: %{p.fairnessScore?.overallScore || 94}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {!isActive && onSelectPlanFromArchive && (
+                        <Button
+                          onClick={() => {
+                            onSelectPlanFromArchive(p.id);
+                            setIsArchiveModalOpen(false);
+                          }}
+                          variant="outline"
+                          size="sm"
+                        >
+                          Geri Çağır & Düzenle
+                        </Button>
+                      )}
+                      {onArchivePlan && (
+                        <button
+                          onClick={() => onArchivePlan(p.id)}
+                          className="text-xs text-slate-400 hover:text-rose-600 underline font-semibold px-1"
+                        >
+                          {p.status === 'archived' ? 'Arşivden Çıkar' : 'Arşive Kaldır'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="text-right pt-3 border-t border-slate-100">
+            <Button onClick={() => setIsArchiveModalOpen(false)} variant="primary" size="sm">
+              Kapat
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

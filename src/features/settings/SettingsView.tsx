@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Settings,
   School,
@@ -16,6 +16,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { formatDateLongTR } from '../../lib/utils';
+import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 
 interface SettingsViewProps {
   school: SchoolProfile;
@@ -36,6 +37,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [formData, setFormData] = useState<SchoolProfile>({ ...school });
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [activeSignatureModal, setActiveSignatureModal] = useState<'mudur' | 'mudurYrd' | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -198,15 +200,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div className="flex items-center justify-between pt-1">
-                <label className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer">
-                  <span>{formData.mudurImza ? 'İmzayı Değiştir' : '+ Dijital İmza Görseli Yükle'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleSignatureUpload(e, 'mudur')}
-                    className="hidden"
-                  />
-                </label>
+                <button
+                  type="button"
+                  onClick={() => setActiveSignatureModal('mudur')}
+                  className="text-[11px] font-bold text-indigo-600 hover:underline flex items-center gap-1"
+                >
+                  <span>✏️ Ekranda Çiz / Görsel Yükle</span>
+                </button>
                 {formData.mudurImza && (
                   <div className="flex items-center gap-2">
                     <img src={formData.mudurImza} alt="İmza" className="h-8 max-w-[80px] object-contain border p-0.5 rounded bg-white" />
@@ -241,15 +241,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div className="flex items-center justify-between pt-1">
-                <label className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer">
-                  <span>{formData.mudurYrdImza ? 'İmzayı Değiştir' : '+ Dijital İmza Görseli Yükle'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleSignatureUpload(e, 'mudurYrd')}
-                    className="hidden"
-                  />
-                </label>
+                <button
+                  type="button"
+                  onClick={() => setActiveSignatureModal('mudurYrd')}
+                  className="text-[11px] font-bold text-indigo-600 hover:underline flex items-center gap-1"
+                >
+                  <span>✏️ Ekranda Çiz / Görsel Yükle</span>
+                </button>
                 {formData.mudurYrdImza && (
                   <div className="flex items-center gap-2">
                     <img src={formData.mudurYrdImza} alt="İmza" className="h-8 max-w-[80px] object-contain border p-0.5 rounded bg-white" />
@@ -347,6 +345,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      {/* Signature Canvas Modal */}
+      {activeSignatureModal && (
+        <SignatureCanvasModal
+          isOpen={!!activeSignatureModal}
+          onClose={() => setActiveSignatureModal(null)}
+          title={
+            activeSignatureModal === 'mudur'
+              ? `${formData.mudurAdi || 'Okul Müdürü'} Dijital İmza`
+              : `${formData.mudurYrdAdi || 'Müdür Yardımcısı'} Dijital İmza`
+          }
+          initialSignature={
+            activeSignatureModal === 'mudur' ? formData.mudurImza : formData.mudurYrdImza
+          }
+          onSave={(base64) => {
+            if (activeSignatureModal === 'mudur') {
+              setFormData((prev) => ({ ...prev, mudurImza: base64 }));
+            } else {
+              setFormData((prev) => ({ ...prev, mudurYrdImza: base64 }));
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sidebar, NavTabId } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -183,9 +183,40 @@ export const App: React.FC = () => {
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}
+                calendar={state.calendar}
+                savedPlans={state.savedPlans}
                 hardRules={state.rules.hard}
                 onOpenScheduler={() => setIsSchedulerOpen(true)}
-                onUpdatePlan={(updated) => setState((prev) => ({ ...prev, currentPlan: updated }))}
+                onUpdatePlan={(updated) =>
+                  setState((prev) => {
+                    const savedIdx = prev.savedPlans.findIndex((p) => p.id === updated.id);
+                    const newSaved = [...prev.savedPlans];
+                    if (savedIdx >= 0) {
+                      newSaved[savedIdx] = updated;
+                    } else {
+                      newSaved.unshift(updated);
+                    }
+                    return { ...prev, currentPlan: updated, savedPlans: newSaved };
+                  })
+                }
+                onSelectPlanFromArchive={(planId) => {
+                  const target = state.savedPlans.find((p) => p.id === planId);
+                  if (target) {
+                    setState((prev) => ({ ...prev, currentPlan: target }));
+                  }
+                }}
+                onArchivePlan={(planId) => {
+                  setState((prev) => {
+                    const updatedPlans = prev.savedPlans.map((p) =>
+                      p.id === planId ? { ...p, status: 'archived' as const, isArchived: true } : p
+                    );
+                    const updatedCurrent =
+                      prev.currentPlan?.id === planId
+                        ? { ...prev.currentPlan, status: 'archived' as const, isArchived: true }
+                        : prev.currentPlan;
+                    return { ...prev, savedPlans: updatedPlans, currentPlan: updatedCurrent };
+                  });
+                }}
                 onNavigateToExport={() => setActiveTab('exportHub')}
               />
             )}
@@ -272,6 +303,7 @@ export const App: React.FC = () => {
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}
+                calendar={state.calendar}
               />
             )}
 

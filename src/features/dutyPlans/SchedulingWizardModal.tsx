@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
 import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignment } from '../../types';
 import { Modal } from '../../components/ui/Modal';
@@ -43,6 +43,9 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const nextMonthStart = new Date(today.getFullYear(), today.getMonth() + 1, 1);
   const nextMonthEnd = new Date(today.getFullYear(), today.getMonth() + 2, 0);
 
+  const [academicYear, setAcademicYear] = useState<string>('2025-2026');
+  const [semester, setSemester] = useState<'1. Dönem' | '2. Dönem'>('2. Dönem');
+
   const [title, setTitle] = useState(
     `${nextMonthStart.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${nextMonthStart.getFullYear()} NÖBET ÇİZELGESİ`
   );
@@ -56,11 +59,14 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const lockedCount = existingAssignments?.filter((a) => a.isLocked).length || 0;
 
   // Hazır dönem seçenekleri
-  const applyRange = (a: Date, b: Date) => {
+  const applyRange = (a: Date, b: Date, label?: string) => {
     const s = toLocalDateStr(a);
     const e = toLocalDateStr(b);
     setStartDate(s);
     setEndDate(e);
+    if (label) {
+      setTitle(`${label.toUpperCase()} NÖBET ÇİZELGESİ`);
+    }
   };
   const monthPresets: { label: string; from: Date; to: Date }[] = [
     {
@@ -122,6 +128,9 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           rules
         );
 
+        newPlan.academicYear = academicYear;
+        newPlan.semester = semester;
+
         onPlanGenerated(newPlan);
         setIsGenerating(false);
         onClose();
@@ -180,6 +189,36 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
         {/* Step 1: Tarih Aralığı */}
         {step === 1 && (
           <div className="space-y-4 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Eğitim-Öğretim Yılı
+                </label>
+                <select
+                  value={academicYear}
+                  onChange={(e) => setAcademicYear(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none bg-white"
+                >
+                  <option value="2025-2026">2025 - 2026 Eğitim Yılı</option>
+                  <option value="2026-2027">2026 - 2027 Eğitim Yılı</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Dönem
+                </label>
+                <select
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value as any)}
+                  className="w-full px-3.5 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none bg-white"
+                >
+                  <option value="1. Dönem">1. Dönem (Güz)</option>
+                  <option value="2. Dönem">2. Dönem (Bahar)</option>
+                </select>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
                 Çizelge Başlığı
@@ -192,22 +231,24 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
               />
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-bold uppercase text-slate-400">Hazır Dönem:</span>
-              {monthPresets.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => applyRange(p.from, p.to)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
-                    startDate === toLocalDateStr(p.from) && endDate === toLocalDateStr(p.to)
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold uppercase text-slate-400 block">Hızlı Dönem / Ay Seçimi:</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                {monthPresets.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => applyRange(p.from, p.to, p.label)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                      startDate === toLocalDateStr(p.from) && endDate === toLocalDateStr(p.to)
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

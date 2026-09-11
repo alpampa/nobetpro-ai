@@ -2,11 +2,27 @@ import { CalendarEvent, DutyRuleConfig, SchoolProfile } from '../types';
 
 export const MEB_2026_HOLIDAYS: CalendarEvent[] = [
   {
+    id: 'meb-2026-1-ocak',
+    title: 'Yılbaşı Tatili (1 Ocak)',
+    startDate: '2026-01-01',
+    endDate: '2026-01-01',
+    type: 'holiday',
+    isNoDutyDay: true,
+  },
+  {
     id: 'meb-2026-somestr',
     title: 'Yarıyıl Tatili (Sömestr)',
     startDate: '2026-01-19',
     endDate: '2026-01-30',
     type: 'semester',
+    isNoDutyDay: true,
+  },
+  {
+    id: 'meb-2026-ramazan',
+    title: 'Ramazan Bayramı Tatili',
+    startDate: '2026-03-20',
+    endDate: '2026-03-22',
+    type: 'holiday',
     isNoDutyDay: true,
   },
   {
@@ -58,11 +74,27 @@ export const MEB_2026_HOLIDAYS: CalendarEvent[] = [
     isNoDutyDay: true,
   },
   {
+    id: 'meb-2026-30-agustos',
+    title: '30 Ağustos Zafer Bayramı',
+    startDate: '2026-08-30',
+    endDate: '2026-08-30',
+    type: 'holiday',
+    isNoDutyDay: true,
+  },
+  {
     id: 'meb-2026-29-ekim',
     title: '29 Ekim Cumhuriyet Bayramı',
     startDate: '2026-10-29',
     endDate: '2026-10-29',
     type: 'holiday',
+    isNoDutyDay: true,
+  },
+  {
+    id: 'meb-2026-ara-tatil-1',
+    title: 'Birinci Dönem Ara Tatili',
+    startDate: '2026-11-09',
+    endDate: '2026-11-13',
+    type: 'midterm',
     isNoDutyDay: true,
   },
 ];

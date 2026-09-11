@@ -39,21 +39,21 @@ export function getInitialState(): AppState {
       const parsed = JSON.parse(saved);
       return {
         school: parsed.school || DEMO_SCHOOL,
-        teachers: (parsed.teachers || DEMO_TEACHERS).map((t: Teacher) => ({
+        teachers: (parsed.teachers !== undefined ? parsed.teachers : DEMO_TEACHERS).map((t: Teacher) => ({
           ...t,
           email: t.email || generateTeacherEmail(t.name),
         })),
-        areas: parsed.areas || DEMO_AREAS,
-        calendar: parsed.calendar || MEB_2026_HOLIDAYS,
-        rules: parsed.rules || DEFAULT_RULES,
-        currentPlan: parsed.currentPlan || null,
+        areas: parsed.areas !== undefined ? parsed.areas : DEMO_AREAS,
+        calendar: parsed.calendar !== undefined ? parsed.calendar : MEB_2026_HOLIDAYS,
+        rules: { ...DEFAULT_RULES, ...(parsed.rules || {}) },
+        currentPlan: parsed.currentPlan !== undefined ? parsed.currentPlan : null,
         savedPlans: parsed.savedPlans || [],
         auditLogs: parsed.auditLogs || [],
         notifications: parsed.notifications || [
           {
             id: 'notif-welcome',
             title: 'NÖBETPRO AI Sistemine Hoş Geldiniz',
-            message: 'Okulunuz için akıllı nöbet planlama altyapısı hazır. 30 öğretmen ve 8 nöbet alanı yüklendi.',
+            message: 'Okulunuz için akıllı nöbet planlama altyapısı hazır.',
             timestamp: new Date().toISOString(),
             type: 'info',
             read: false,
@@ -61,7 +61,7 @@ export function getInitialState(): AppState {
         ],
         acknowledgments: parsed.acknowledgments || [],
         currentUserRole: parsed.currentUserRole || 'principal',
-        currentTeacherId: parsed.currentTeacherId || DEMO_TEACHERS[3].id, // Filiz YOKUŞ
+        currentTeacherId: parsed.currentTeacherId,
       };
     } catch (e) {
       console.error('Storage parse error:', e);

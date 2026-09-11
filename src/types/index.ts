@@ -177,8 +177,11 @@ export interface DutyPlan {
   title: string;
   startDate: string;
   endDate: string;
+  academicYear?: string;
+  semester?: '1. Dönem' | '2. Dönem';
   includeWeekends: boolean;
   status: 'draft' | 'published' | 'archived';
+  isArchived?: boolean;
   assignments: DutyAssignment[];
   fairnessScore: FairnessScoreResult;
   versions: DutyPlanVersion[];

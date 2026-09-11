@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   CalendarCheck,
   Plus,
@@ -87,6 +87,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
             Yeni Tatil / Özel Gün Ekle
           </Button>
         </div>
+      </div>
+
+      {/* MEB Bakanlık Resmi Takvim Özeti */}
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-red-700 via-rose-800 to-amber-700 text-white shadow-md space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 font-black text-sm uppercase tracking-wider">
+            <span>🏛️ T.C. Millî Eğitim Bakanlığı Resmî Çalışma Takvimi</span>
+          </div>
+          <Badge variant="neutral" size="sm">
+            MEB Resmi Kısıt
+          </Badge>
+        </div>
+        <p className="text-xs text-rose-100 leading-relaxed">
+          Millî Eğitim Bakanlığı resmî çalışma takviminde yer alan yarıyıl tatilleri (Sömestr), ara tatiller ve millî/resmî bayramlarda nöbet planlama motoru **otomatik olarak nöbet yazmaz**. Çizelgelerde bu günler "MEB RESMİ TATİL" olarak işaretlenir.
+        </p>
       </div>
 
       {/* Events List */}
