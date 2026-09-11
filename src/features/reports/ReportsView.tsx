@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   BarChart3,
   Scale,
@@ -17,7 +17,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getWeekNumber } from '../../lib/utils';
+import { formatDateTR, getWeekNumber, getDutyVicePrincipalName } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
 interface ReportsViewProps {
@@ -61,7 +61,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
   };
 
-  // Öğretmen bazlı istatistikler (Adalet raporu)
+  // Öğretmen bazlı istatistikler (Adalet raporu - Müdür Yardımcıları en üstte)
   const teacherStats = teachers
     .filter((t) => t.active)
     .map((t) => {
@@ -81,7 +81,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         areaCounts,
       };
     })
-    .sort((a, b) => b.dutyCount - a.dutyCount || b.totalDifficulty - a.totalDifficulty);
+    .sort((a, b) => {
+      // İdareci / Müdür Yardımcısı en üstte gözüksün
+      if (a.teacher.role === 'Müdür Yardımcısı' && b.teacher.role !== 'Müdür Yardımcısı') return -1;
+      if (a.teacher.role !== 'Müdür Yardımcısı' && b.teacher.role === 'Müdür Yardımcısı') return 1;
+      return b.dutyCount - a.dutyCount || b.totalDifficulty - a.totalDifficulty;
+    });
 
   // Alan bazlı istatistikler
   const areaStats = areas.map((area) => {
@@ -94,8 +99,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   });
 
   // --- MEB Ek Ders Puantaj Hesaplama ---
-  // Kural: Bir takvim haftasında en az 1 nöbet tutan öğretmene o hafta için
-  // "puantajHours" (varsayılan 3) saat ek ders ücreti ödenir.
   interface PuantajRow {
     teacher: Teacher;
     weeklyDuties: Record<string, number>;
@@ -122,7 +125,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ekDersHours: dutyWeeks * puantajHours,
       };
     })
-    .sort((a, b) => a.teacher.name.localeCompare(b.teacher.name, 'tr'));
+    .sort((a, b) => {
+      // İdareci / Müdür Yardımcısı en üstte gözüksün
+      if (a.teacher.role === 'Müdür Yardımcısı' && b.teacher.role !== 'Müdür Yardımcısı') return -1;
+      if (a.teacher.role !== 'Müdür Yardımcısı' && b.teacher.role === 'Müdür Yardımcısı') return 1;
+      return a.teacher.name.localeCompare(b.teacher.name, 'tr');
+    });
 
   const totalEkDers = puantajRows.reduce((s, r) => s + r.ekDersHours, 0);
   const totalDutyTeachers = puantajRows.filter((r) => r.totalDuties > 0).length;
@@ -217,6 +225,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       </div>
 
+      {/* Nöbetçi Müdür Yardımcısı (İdari Sorumlu) Banner */}
+      <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg">
+            👔
+          </div>
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">
+              Sorumlu Nöbetçi Müdür Yardımcısı
+            </span>
+            <span className="text-sm font-extrabold text-indigo-950 block">
+              {getDutyVicePrincipalName(plan.startDate, teachers, plan.assignments, school?.mudurYrdAdi)}
+            </span>
+          </div>
+        </div>
+        <Badge variant="brand" size="sm">
+          Nöbet İdare & Denetim Başı
+        </Badge>
+      </div>
+
       {reportMode === 'adalet' ? (
         <>
           {/* Adalet Skoru KPI Kartı */}
@@ -283,7 +311,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <tr>
                       <th className="p-3">No</th>
                       <th className="p-3">Öğretmen Adı</th>
+                      <th className="p-3">Rol</th>
                       <th className="p-3">Branş</th>
+                      <th className="p-3">Sınıf / Şube</th>
                       <th className="p-3 text-center">Bu Planda Nöbet</th>
                       <th className="p-3 text-center">Toplam Zorluk Puanı</th>
                       <th className="p-3 text-center">Cuma Nöbeti</th>
@@ -293,11 +323,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                     {teacherStats.map((st, idx) => {
                       const topArea = Object.entries(st.areaCounts).sort((a, b) => b[1] - a[1])[0];
+                      const isVp = st.teacher.role === 'Müdür Yardımcısı';
                       return (
-                        <tr key={st.teacher.id} className="hover:bg-slate-50 transition-colors">
+                        <tr key={st.teacher.id} className={`hover:bg-slate-50 transition-colors ${isVp ? 'bg-indigo-50/40 font-semibold' : ''}`}>
                           <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
-                          <td className="p-3 font-bold text-slate-900">{st.teacher.name}</td>
+                          <td className="p-3 font-bold text-slate-900 flex items-center gap-1.5">
+                            {isVp && <span>👔</span>}
+                            <span>{st.teacher.name}</span>
+                          </td>
+                          <td className="p-3">
+                            <Badge variant={isVp ? 'brand' : 'neutral'} size="sm">
+                              {st.teacher.role}
+                            </Badge>
+                          </td>
                           <td className="p-3 text-slate-500">{st.teacher.branch}</td>
+                          <td className="p-3 font-medium text-slate-700">{st.teacher.sinifSube || '-'}</td>
                           <td className="p-3 text-center font-black text-slate-900">
                             {st.dutyCount}
                           </td>
@@ -388,7 +428,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <tr>
                       <th className="p-3">No</th>
                       <th className="p-3">Ad Soyad</th>
+                      <th className="p-3">Rol</th>
                       <th className="p-3">Branş</th>
+                      <th className="p-3">Sınıf / Şube</th>
                       <th className="p-3 text-center">Nöbetli Hafta</th>
                       <th className="p-3 text-center">Toplam Nöbet Günü</th>
                       <th className="p-3 text-center">Hafta Başı (Saat)</th>
@@ -397,18 +439,30 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                    {puantajRows.map((r, idx) => (
-                      <tr key={r.teacher.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
-                        <td className="p-3 font-bold text-slate-900">{r.teacher.name}</td>
-                        <td className="p-3 text-slate-500">{r.teacher.branch}</td>
-                        <td className="p-3 text-center font-black text-slate-900">{r.dutyWeeks}</td>
-                        <td className="p-3 text-center font-semibold">{r.totalDuties}</td>
-                        <td className="p-3 text-center text-slate-500">{puantajHours}</td>
-                        <td className="p-3 text-center font-black text-emerald-700">{r.ekDersHours}</td>
-                        <td className="p-3" />
-                      </tr>
-                    ))}
+                    {puantajRows.map((r, idx) => {
+                      const isVp = r.teacher.role === 'Müdür Yardımcısı';
+                      return (
+                        <tr key={r.teacher.id} className={`hover:bg-slate-50 transition-colors ${isVp ? 'bg-indigo-50/40 font-semibold' : ''}`}>
+                          <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
+                          <td className="p-3 font-bold text-slate-900 flex items-center gap-1.5">
+                            {isVp && <span>👔</span>}
+                            <span>{r.teacher.name}</span>
+                          </td>
+                          <td className="p-3">
+                            <Badge variant={isVp ? 'brand' : 'neutral'} size="sm">
+                              {r.teacher.role}
+                            </Badge>
+                          </td>
+                          <td className="p-3 text-slate-500">{r.teacher.branch}</td>
+                          <td className="p-3 font-medium text-slate-700">{r.teacher.sinifSube || '-'}</td>
+                          <td className="p-3 text-center font-black text-slate-900">{r.dutyWeeks}</td>
+                          <td className="p-3 text-center font-semibold">{r.totalDuties}</td>
+                          <td className="p-3 text-center text-slate-500">{puantajHours}</td>
+                          <td className="p-3 text-center font-black text-emerald-700">{r.ekDersHours}</td>
+                          <td className="p-3" />
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -157,7 +157,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
       {/* Profile Tab */}
       {activeSubTab === 'profile' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Ad Soyad</label>
               <input
@@ -174,6 +174,16 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                 value={formData.branch}
                 onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
                 className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Sınıf / Şube</label>
+              <input
+                type="text"
+                placeholder="Örn: 9/A, 10/B, Anasınıfı-A"
+                value={formData.sinifSube || ''}
+                onChange={(e) => setFormData({ ...formData, sinifSube: e.target.value })}
+                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium"
               />
             </div>
           </div>

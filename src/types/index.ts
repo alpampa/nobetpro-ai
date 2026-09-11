@@ -40,6 +40,7 @@ export interface Teacher {
   role: 'Öğretmen' | 'Müdür Yardımcısı';
   phone?: string;
   email?: string;
+  sinifSube?: string; // e.g. "9/A", "10/B", "Anaokulu-A", "Özel Eğitim 1"
   active: boolean;
   fixedBlock?: string; // e.g. "İlkokul", "A Blok"
   weeklyLimit: number; // default 1

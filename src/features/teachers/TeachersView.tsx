@@ -57,7 +57,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const filteredTeachers = teachers.filter((t) => {
     const matchesSearch =
       t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.branch.toLowerCase().includes(searchQuery.toLowerCase());
+      t.branch.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (t.sinifSube && t.sinifSube.toLowerCase().includes(searchQuery.toLowerCase()));
 
     const matchesRole = roleFilter === 'all' || t.role === roleFilter;
 
@@ -117,10 +118,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   // Excel Şablon İndirme
   const downloadExcelTemplate = () => {
     const data = [
-      ['Ad Soyad', 'E-posta', 'Branş', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
-      ['Ahmet Yılmaz', 'ahmet.yilmaz@meb.k12.tr', 'Matematik', 'Öğretmen', 'İlkokul', 1],
-      ['Ayşe Kaya', 'ayse.kaya@meb.k12.tr', 'İngilizce', 'Öğretmen', 'İlkokul', 1],
-      ['Funda Fidan', 'funda.fidan@meb.k12.tr', 'Müdür Yardımcısı', 'Müdür Yardımcısı', 'İdare', 2],
+      ['Ad Soyad', 'E-posta', 'Branş', 'Sınıf / Şube', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
+      ['Ahmet Yılmaz', 'ahmet.yilmaz@meb.k12.tr', 'Matematik', '9/A', 'Öğretmen', 'İlkokul', 1],
+      ['Ayşe Kaya', 'ayse.kaya@meb.k12.tr', 'İngilizce', '10/B', 'Öğretmen', 'İlkokul', 1],
+      ['Funda Fidan', 'funda.fidan@meb.k12.tr', 'Müdür Yardımcısı', 'İdare', 'Müdür Yardımcısı', 'İdare', 2],
     ];
     const ws = XLSX.utils.aoa_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -154,6 +155,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             name: teacherName,
             email: teacherEmail,
             branch: r['Branş'] || 'Genel',
+            sinifSube: r['Sınıf / Şube'] || r['Sınıf'] || r['Şube'] || undefined,
             role: r['Rol'] === 'Müdür Yardımcısı' ? 'Müdür Yardımcısı' : 'Öğretmen',
             active: true,
             fixedBlock: r['Sabit Blok'] || undefined,
@@ -320,10 +322,15 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   <th className="py-3.5 px-4">No</th>
                   <th className="py-3.5 px-4">Öğretmen Adı</th>
                   <th className="py-3.5 px-4">Branş</th>
+                  <th className="py-3.5 px-4">Sınıf / Şube</th>
                   <th className="py-3.5 px-4">Rol</th>
                   <th className="py-3.5 px-4 text-center">Sabit Blok</th>
                   <th className="py-3.5 px-4 text-center">Nöbet Sayısı</th>
-                  <th className="py-3.5 px-4 text-center">Zorluk Yükü</th>
+                  <th className="py-3.5 px-4 text-center">
+                    <span className="inline-flex items-center gap-1 cursor-help" title="Zorluk Yükü: Nöbet yerlerinin yoruculuk puanları toplamıdır (Bahçe: 5 Puan, Kat: 2 Puan). Sistem nöbet adaletini sağlarken bu puanları da eşitler.">
+                      Zorluk Yükü ℹ️
+                    </span>
+                  </th>
                   <th className="py-3.5 px-4 text-center">Durum</th>
                   <th className="py-3.5 px-4 text-right">İşlem</th>
                 </tr>
@@ -350,6 +357,15 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                         </div>
                       </td>
                       <td className="py-3.5 px-4">{t.branch}</td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-700">
+                        {t.sinifSube ? (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px] border border-slate-200">
+                            {t.sinifSube}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
                       <td className="py-3.5 px-4">
                         <Badge
                           variant={t.role === 'Müdür Yardımcısı' ? 'brand' : 'neutral'}
@@ -445,6 +461,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </div>
 
                 <div className="space-y-1.5 py-2 border-t border-slate-100 text-xs text-slate-600">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Sınıf / Şube:</span>
+                    <span className="font-semibold text-slate-800">{t.sinifSube || '-'}</span>
+                  </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Sabit Konum:</span>
                     <span className="font-semibold text-slate-800">{t.fixedBlock || 'Tüm Alanlar'}</span>
