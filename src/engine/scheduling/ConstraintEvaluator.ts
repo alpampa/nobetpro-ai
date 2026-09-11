@@ -175,7 +175,7 @@ export class ConstraintEvaluator {
         // Bu öğretmen bu hafta 2. nöbetini (Çift Nöbet) alacak demektir.
         // 1.1. Dönemlik Çift Nöbet Sayısı Dengesi (Tüm öğretmenler 1 kez çift nöbet tutmadan kimse 2. kez çift nöbet tutamaz)
         const doubleDutyCount = ctx.periodDoubleDutyTracker?.[teacher.id] || 0;
-        score -= doubleDutyCount * 500; // Çift nöbet tutmuş olanlara devasa ceza verilerek tutmayanlara sıra verilmesi garanti edilir.
+        score -= doubleDutyCount * 1000; // Çift nöbet tutmuş olanlara devasa ceza verilerek tutmayanlara sıra verilmesi garanti edilir.
 
         // 1.2. Çift Nöbet Gün Aralığı Dengesi (Pazartesi nöbet tutan 2. nöbetini Perşembe/Cuma tutmalıdır, dinlenme süresi verilir)
         if (ctx.lastDutyDateTracker[teacher.id]) {
@@ -184,11 +184,11 @@ export class ConstraintEvaluator {
           const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
 
           if (diffDays === 1) {
-            score -= 200; // Arka arkaya güne çift nöbet kalırsa ağır ceza
+            score -= 400; // Arka arkaya güne çift nöbet kalırsa ağır ceza
           } else if (diffDays === 2) {
-            score -= 20;
+            score -= 50;
           } else if (diffDays >= 3) {
-            score += 80; // En az 3 gün dinlenme (Pzt -> Per/Cum)
+            score += 150; // En az 3 gün dinlenme (Pzt -> Per/Cum)
             reasons.push(`Çift nöbetler arası ideal dinlenme süresi (${diffDays} gün fark)`);
           }
         }
@@ -197,31 +197,39 @@ export class ConstraintEvaluator {
           reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet adalet önceliği)');
         }
       } else {
-        score += 25;
+        score += 50;
         reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');
       }
-    } else {
-      // Anaokulu ve Özel Eğitim için blok içi haftalık nöbet adalet dengesi
-      score -= currentWeekCount * 45;
-      reasons.push(`Blok içi adil nöbet dönüşümü (Bu hafta ${currentWeekCount} nöbet tuttu)`);
-    }
 
-    // 2. Dönemlik Toplam Nöbet Dengesi
-    const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
-    score -= periodCount * (ctx.softRules.balanceTotalDutiesWeight || 5) * 2;
+      // 2. Dönemlik Toplam Nöbet Dengesi (AĞIR CEZA: Az nöbet tutan her zaman önceliklidir!)
+      const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
+      score -= periodCount * 150; // Her nöbet için -150 puan ceza ile toplam nöbet sayıları eşitlenir
 
-    // 3. Toplam Zorluk Puanı Dengesi
-    const periodDifficulty = ctx.periodDifficultyTracker[teacher.id] || 0;
-    score -= periodDifficulty * (ctx.softRules.balanceDifficultyWeight || 5);
+      // 3. Toplam Zorluk Puanı Dengesi
+      const periodDifficulty = ctx.periodDifficultyTracker[teacher.id] || 0;
+      score -= periodDifficulty * 10;
 
-    // 4. Alan Rotasyonu & Aylık Bazda Nöbet Yerlerini Eşitleme
-    if (!isSpecialBlockTeacher) {
+      // 4. Alan Rotasyonu & Eşitleme (Bahçe vs Kat eşitliği)
       const timesAtThisArea = ctx.teacherAreaHistory[teacher.id]?.[ctx.area.id] || 0;
       if (timesAtThisArea > 0) {
-        score -= timesAtThisArea * 35;
+        score -= timesAtThisArea * 90;
       } else {
-        score += 30;
+        score += 60;
         reasons.push(`${ctx.area.name} alanında bu dönem henüz nöbet tutmamış (Alan eşitleme önceliği)`);
+      }
+    } else {
+      // Anaokulu ve Özel Eğitim için mutlak dönüşümlü adalet dengesi
+      const periodCount = ctx.periodDutyTracker[teacher.id] || 0;
+      score -= periodCount * 250;
+
+      score -= currentWeekCount * 80;
+      reasons.push(`Blok içi adil nöbet dönüşümü (Bu hafta ${currentWeekCount} nöbet tuttu)`);
+
+      if (ctx.lastDutyDateTracker[teacher.id]) {
+        const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
+        const currDate = new Date(ctx.dateStr + 'T00:00:00');
+        const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+        score += Math.min(diffDays, 7) * 20;
       }
     }
 
