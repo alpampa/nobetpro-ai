@@ -12,6 +12,7 @@ export interface EvaluatorContext {
   weeklyTeacherAreaTracker?: Record<string, string[]>; // "weekNum_teacherId" -> areaId[]
   periodDutyTracker: Record<string, number>; // teacherId -> count in this plan
   periodDifficultyTracker: Record<string, number>; // teacherId -> total difficulty in this plan
+  periodDoubleDutyTracker?: Record<string, number>; // teacherId -> total double duties in this plan
   teacherAreaHistory: Record<string, Record<string, number>>; // teacherId -> areaId -> count
   teacherDayHistory: Record<string, Record<number, number>>; // teacherId -> dayOfWeek -> count
 }
@@ -167,11 +168,34 @@ export class ConstraintEvaluator {
       teacher.branch.toLowerCase().includes('anaokulu') ||
       teacher.branch.toLowerCase().includes('özel eğitim');
 
-    // 1. Haftalık Nöbet Yükü Cezası
+    // 1. Haftalık Nöbet Yükü Cezası & Dönüşümlü Çift Nöbet Adaleti
     const currentWeekCount = ctx.weeklyDutyTracker[`${weekNum}_${teacher.id}`] || 0;
     if (!isSpecialBlockTeacher) {
       if (currentWeekCount >= teacher.weeklyLimit) {
-        score -= 50 * (currentWeekCount - teacher.weeklyLimit + 1);
+        // Bu öğretmen bu hafta 2. nöbetini (Çift Nöbet) alacak demektir.
+        // 1.1. Dönemlik Çift Nöbet Sayısı Dengesi (Tüm öğretmenler 1 kez çift nöbet tutmadan kimse 2. kez çift nöbet tutamaz)
+        const doubleDutyCount = ctx.periodDoubleDutyTracker?.[teacher.id] || 0;
+        score -= doubleDutyCount * 500; // Çift nöbet tutmuş olanlara devasa ceza verilerek tutmayanlara sıra verilmesi garanti edilir.
+
+        // 1.2. Çift Nöbet Gün Aralığı Dengesi (Pazartesi nöbet tutan 2. nöbetini Perşembe/Cuma tutmalıdır, dinlenme süresi verilir)
+        if (ctx.lastDutyDateTracker[teacher.id]) {
+          const lastDate = new Date(ctx.lastDutyDateTracker[teacher.id] + 'T00:00:00');
+          const currDate = new Date(ctx.dateStr + 'T00:00:00');
+          const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+
+          if (diffDays === 1) {
+            score -= 200; // Arka arkaya güne çift nöbet kalırsa ağır ceza
+          } else if (diffDays === 2) {
+            score -= 20;
+          } else if (diffDays >= 3) {
+            score += 80; // En az 3 gün dinlenme (Pzt -> Per/Cum)
+            reasons.push(`Çift nöbetler arası ideal dinlenme süresi (${diffDays} gün fark)`);
+          }
+        }
+
+        if (doubleDutyCount === 0) {
+          reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet adalet önceliği)');
+        }
       } else {
         score += 25;
         reasons.push('Bu hafta henüz nöbet görevi bulunmuyor');

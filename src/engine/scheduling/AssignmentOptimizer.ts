@@ -41,12 +41,14 @@ export class AssignmentOptimizer {
     const weeklyTeacherAreaTracker: Record<string, string[]> = {};
     const periodDutyTracker: Record<string, number> = {};
     const periodDifficultyTracker: Record<string, number> = {};
+    const periodDoubleDutyTracker: Record<string, number> = {};
     const teacherAreaHistory: Record<string, Record<string, number>> = {};
     const teacherDayHistory: Record<string, Record<number, number>> = {};
 
     teachers.forEach((t) => {
       periodDutyTracker[t.id] = 0;
       periodDifficultyTracker[t.id] = 0;
+      periodDoubleDutyTracker[t.id] = 0;
       teacherAreaHistory[t.id] = {};
       teacherDayHistory[t.id] = {};
       if (t.lastDutyDate) {
@@ -192,6 +194,7 @@ export class AssignmentOptimizer {
               weeklyTeacherAreaTracker,
               periodDutyTracker,
               periodDifficultyTracker,
+              periodDoubleDutyTracker,
               teacherAreaHistory,
               teacherDayHistory,
             };
@@ -219,6 +222,19 @@ export class AssignmentOptimizer {
 
               const weeklyBefore = weeklyDutyTracker[`${weekNum}_${chosenTeacher.id}`] || 0;
               const periodBefore = periodDutyTracker[chosenTeacher.id] || 0;
+
+              const isSpecialBlock =
+                chosenTeacher.fixedBlock === 'Okul Öncesi' ||
+                chosenTeacher.fixedBlock === 'Anaokulu' ||
+                chosenTeacher.fixedBlock === 'Özel Eğitim' ||
+                chosenTeacher.branch.toLowerCase().includes('anasınıfı') ||
+                chosenTeacher.branch.toLowerCase().includes('okul öncesi') ||
+                chosenTeacher.branch.toLowerCase().includes('anaokulu') ||
+                chosenTeacher.branch.toLowerCase().includes('özel eğitim');
+
+              if (!isSpecialBlock && weeklyBefore >= chosenTeacher.weeklyLimit) {
+                periodDoubleDutyTracker[chosenTeacher.id] = (periodDoubleDutyTracker[chosenTeacher.id] || 0) + 1;
+              }
 
               const explanation = ExplanationGenerator.generate(
                 chosenTeacher,
