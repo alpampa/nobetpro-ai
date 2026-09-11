@@ -76,3 +76,31 @@ export function toLocalDateISO(d: Date): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+export function getDutyVicePrincipalName(
+  dateStr: string,
+  teachers: { id: string; name: string; role: string; active: boolean; branch: string }[],
+  planAssignments?: { date: string; teacherRole: string; teacherName: string }[],
+  fallbackVpName?: string
+): string {
+  if (planAssignments) {
+    const assignedVp = planAssignments.find(
+      (a) => a.date === dateStr && a.teacherRole === 'Müdür Yardımcısı' && a.teacherName
+    );
+    if (assignedVp) return assignedVp.teacherName;
+  }
+
+  const activeVPs = teachers.filter(
+    (t) => t.active && (t.role === 'Müdür Yardımcısı' || t.branch.toLowerCase().includes('müdür yardımcısı'))
+  );
+
+  if (activeVPs.length === 1) {
+    return activeVPs[0].name;
+  } else if (activeVPs.length > 1) {
+    const dayIndex = new Date(dateStr + 'T00:00:00').getDay();
+    const idx = Math.abs(dayIndex - 1) % activeVPs.length;
+    return activeVPs[idx].name;
+  }
+
+  return fallbackVpName || 'Müdür Yardımcısı';
+}

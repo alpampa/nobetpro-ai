@@ -34,7 +34,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getDayNameTR } from '../../lib/utils';
+import { formatDateTR, getDayNameTR, getDutyVicePrincipalName } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
 
@@ -56,6 +56,7 @@ interface DutyPlansViewProps {
 export type ViewTab = 'week' | 'day' | 'month' | 'area' | 'teacher';
 
 export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
+  school,
   plan,
   teachers,
   areas,
@@ -337,6 +338,35 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                {/* Nöbetçi Müdür Yardımcısı Satırı */}
+                <tr className="bg-indigo-50/70 border-b-2 border-indigo-200">
+                  <td className="p-3.5 border-r border-indigo-200 bg-indigo-100/50">
+                    <div className="font-extrabold text-indigo-950 text-xs flex items-center gap-1.5">
+                      <span>👔 Nöbetçi Müdür Yrd.</span>
+                    </div>
+                    <div className="text-[10px] text-indigo-700 font-semibold mt-0.5">Yönetim & Denetim</div>
+                  </td>
+                  {weekDates.map((dStr) => {
+                    const mebHoliday = calendar.find((h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay);
+                    if (mebHoliday) {
+                      return (
+                        <td key={dStr} className="p-2 border-r border-indigo-200 text-center text-rose-700 font-bold text-xs bg-rose-50/60 align-middle">
+                          — Resmi Tatil —
+                        </td>
+                      );
+                    }
+                    const vpName = getDutyVicePrincipalName(dStr, teachers, plan?.assignments, school?.mudurYrdAdi);
+                    return (
+                      <td key={dStr} className="p-2 border-r border-indigo-200 text-center align-middle">
+                        <div className="p-2 rounded-xl bg-white border border-indigo-200 shadow-sm">
+                          <span className="font-extrabold text-indigo-950 text-xs block truncate">{vpName}</span>
+                          <span className="text-[10px] text-indigo-600 font-semibold block">Müdür Yardımcısı</span>
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+
                 {areas.map((area) => (
                   <tr key={area.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-3.5 border-r border-slate-100 bg-slate-50/30">
@@ -501,6 +531,26 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Nöbetçi Müdür Yardımcısı Card */}
+          <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg">
+                👔
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 block">
+                  Günün Nöbetçi Müdür Yardımcısı
+                </span>
+                <span className="text-sm font-extrabold text-indigo-950 block">
+                  {getDutyVicePrincipalName(currentDate, teachers, plan?.assignments, school?.mudurYrdAdi)}
+                </span>
+              </div>
+            </div>
+            <Badge variant="brand" size="sm">
+              Nöbet İdare & Denetim
+            </Badge>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

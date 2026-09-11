@@ -16,7 +16,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getDayNameTR } from '../../lib/utils';
+import { formatDateTR, getDayNameTR, getDutyVicePrincipalName } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 
 interface ExportHubViewProps {
@@ -51,13 +51,22 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   // Excel Dışa Aktarımı
   const handleExportExcel = () => {
     // 1. Çizelge Sayfası
-    const headerRow = ['Tarih', 'Gün', ...areas.map((a) => `${a.name} (${a.block})`)];
+    const headerRow = [
+      'Tarih',
+      'Gün',
+      'Nöbetçi Müdür Yardımcısı',
+      ...areas.map((a) => `${a.name} (${a.block})`),
+    ];
     const dataRows = uniqueDates.map((dStr) => {
       const dayName = getDayNameTR(dStr);
       const mebHoliday = calendar.find(
         (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
       );
-      const row = [formatDateTR(dStr), dayName];
+      const vpName = mebHoliday
+        ? 'Resmi Tatil'
+        : getDutyVicePrincipalName(dStr, teachers, plan.assignments, school.mudurYrdAdi);
+
+      const row = [formatDateTR(dStr), dayName, vpName];
       areas.forEach((area) => {
         if (mebHoliday) {
           row.push(`MEB RESMİ TATİL (${mebHoliday.title})`);
@@ -168,8 +177,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               <thead>
                 <tr className="bg-slate-100 font-bold">
                   <th className="border border-black py-1.5 px-1 w-8">No</th>
-                  <th className="border border-black py-1.5 px-1 w-20">Tarih</th>
-                  <th className="border border-black py-1.5 px-1 w-20">Gün</th>
+                  <th className="border border-black py-1.5 px-1 w-16">Tarih</th>
+                  <th className="border border-black py-1.5 px-1 w-16">Gün</th>
+                  <th className="border border-black py-1.5 px-1 bg-slate-200">
+                    <div className="text-[7pt] font-normal">Yönetim</div>
+                    <div>Nöbetçi Md. Yrd.</div>
+                  </th>
                   {areas.map((area) => (
                     <th key={area.id} className="border border-black py-1 px-1">
                       <div className="text-[7pt] font-normal">{area.block}</div>
@@ -185,6 +198,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                   const mebHoliday = calendar.find(
                     (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
                   );
+                  const vpName = getDutyVicePrincipalName(
+                    dStr,
+                    teachers,
+                    plan.assignments,
+                    school.mudurYrdAdi
+                  );
 
                   if (mebHoliday) {
                     return (
@@ -193,7 +212,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
                         <td className="border border-black py-1 px-1">{dayName}</td>
                         <td
-                          colSpan={areas.length}
+                          colSpan={areas.length + 1}
                           className="border border-black py-1 px-1 text-center font-extrabold text-[8pt] uppercase tracking-wide text-rose-800"
                         >
                           🏛️ MEB RESMİ TATİL — {mebHoliday.title.toUpperCase()} (NÖBET VERİLMEZ)
@@ -207,6 +226,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                       <td className="border border-black py-1 px-1">{idx + 1}</td>
                       <td className="border border-black py-1 px-1">{formatDateTR(dStr)}</td>
                       <td className="border border-black py-1 px-1 font-semibold">{dayName}</td>
+                      <td className="border border-black py-1 px-1 font-bold text-[8.5pt] bg-slate-50">
+                        {vpName}
+                      </td>
                       {areas.map((area) => {
                         const assignment = plan.assignments.find(
                           (a) => a.date === dStr && a.areaId === area.id
