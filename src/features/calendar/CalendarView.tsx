@@ -6,14 +6,21 @@ import {
   Sparkles,
   Calendar,
   AlertCircle,
+  GraduationCap,
 } from 'lucide-react';
 import { CalendarEvent } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
-import { generateId, formatDateTR, toLocalDateISO } from '../../lib/utils';
-import { MEB_2026_HOLIDAYS } from '../../lib/constants';
+import {
+  generateId,
+  formatDateTR,
+  toLocalDateISO,
+  getCurrentAcademicYear,
+  getAcademicYearsList,
+} from '../../lib/utils';
+import { getMebHolidaysForAcademicYear } from '../../lib/constants';
 
 interface CalendarViewProps {
   events: CalendarEvent[];
@@ -22,6 +29,8 @@ interface CalendarViewProps {
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEvents }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>(getCurrentAcademicYear());
+
   const [formData, setFormData] = useState<Omit<CalendarEvent, 'id'>>({
     title: '',
     startDate: toLocalDateISO(new Date()),
@@ -29,6 +38,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
     type: 'holiday',
     isNoDutyDay: true,
   });
+
+  const startYear = parseInt(selectedAcademicYear.split('-')[0], 10) || 2026;
+  const endYear = startYear + 1;
 
   const handleSave = () => {
     if (!formData.title) return alert('Lütfen etkinlik / tatil başlığı giriniz.');
@@ -45,14 +57,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
   };
 
   const handleLoadMebHolidays = () => {
-    const existingTitles = new Set(events.map((e) => e.title));
-    const toAdd = MEB_2026_HOLIDAYS.filter((h) => !existingTitles.has(h.title));
+    const mebHolidays = getMebHolidaysForAcademicYear(selectedAcademicYear);
+    const existingKeys = new Set(events.map((e) => `${e.title}_${e.startDate}`));
+    const toAdd = mebHolidays.filter((h) => !existingKeys.has(`${h.title}_${h.startDate}`));
+
     if (toAdd.length === 0) {
-      alert('Tüm MEB 2026 resmî tatilleri zaten takvimde mevcut.');
+      alert(`MEB ${selectedAcademicYear} Eğitim-Öğretim Yılı resmî tatillerinin tamamı zaten takvimde tanımlı.`);
       return;
     }
     onUpdateEvents([...events, ...toAdd]);
-    alert(`${toAdd.length} MEB 2026 tatili takvime eklendi.`);
+    alert(`${toAdd.length} MEB resmî tatili (${selectedAcademicYear}) takvime başarıyla eklendi.`);
   };
 
   return (
@@ -65,19 +79,35 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
             <span>Okul Takvimi & Resmî Tatiller</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Tatil veya nöbet tutulmayacak günler otomatik planlamada dikkate alınır.
+            Aktif eğitim-öğretim yılı kapsamındaki MEB resmî tatilleri otomatik dikkate alınır. Kullanıcılar özel tatil ekleyebilir.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <GraduationCap className="w-4 h-4 text-indigo-600 ml-1.5" />
+            <select
+              value={selectedAcademicYear}
+              onChange={(e) => setSelectedAcademicYear(e.target.value)}
+              className="bg-transparent text-xs font-bold text-slate-800 outline-none pr-2 cursor-pointer"
+            >
+              {getAcademicYearsList().map((y) => (
+                <option key={y} value={y}>
+                  {y} Eğitim Yılı
+                </option>
+              ))}
+            </select>
+          </div>
+
           <Button
             onClick={handleLoadMebHolidays}
             variant="outline"
             size="sm"
             icon={<Sparkles className="w-4 h-4 text-indigo-600" />}
           >
-            MEB 2026 Tatillerini Yükle
+            MEB {selectedAcademicYear} Tatillerini Yükle
           </Button>
+
           <Button
             onClick={() => setIsModalOpen(true)}
             variant="primary"
@@ -93,14 +123,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
       <div className="p-4 rounded-2xl bg-gradient-to-r from-red-700 via-rose-800 to-amber-700 text-white shadow-md space-y-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-black text-sm uppercase tracking-wider">
-            <span>🏛️ T.C. Millî Eğitim Bakanlığı Resmî Çalışma Takvimi</span>
+            <span>🏛️ T.C. Millî Eğitim Bakanlığı {selectedAcademicYear} Çalışma Takvimi</span>
           </div>
           <Badge variant="neutral" size="sm">
-            MEB Resmi Kısıt
+            01.09.{startYear} — 30.06.{endYear}
           </Badge>
         </div>
         <p className="text-xs text-rose-100 leading-relaxed">
-          Millî Eğitim Bakanlığı resmî çalışma takviminde yer alan yarıyıl tatilleri (Sömestr), ara tatiller ve millî/resmî bayramlarda nöbet planlama motoru **otomatik olarak nöbet yazmaz**. Çizelgelerde bu günler "MEB RESMİ TATİL" olarak işaretlenir.
+          Aktif eğitim-öğretim yılı (**1 Eylül {startYear} — 30 Haziran {endYear}**) kapsındaki yarıyıl tatili (Sömestr), ara tatiller ve millî/resmî bayramlarda nöbet planlama motoru **otomatik olarak nöbet yazmaz**. Çizelgelerde bu günler "MEB RESMİ TATİL" olarak işaretlenir. Kullanıcı olarak harici tatil durumlarını da dilediğiniz gibi ekleyip çıkarabilirsiniz.
         </p>
       </div>
 
