@@ -278,6 +278,35 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   };
 
   // ---- JOKER NÖBETİ: hafta bazında elle seçim ----
+  // Birim izolasyonu gereği joker yalnızca kendi birimi kadro fazlası veriyorsa uygulanabilir.
+  const blockKeyOfTeacherLocal = (t: Teacher): string => {
+    if (
+      t.fixedBlock === 'Okul Öncesi' ||
+      t.fixedBlock === 'Anaokulu' ||
+      t.branch.toLowerCase().includes('anasınıfı') ||
+      t.branch.toLowerCase().includes('okul öncesi')
+    )
+      return 'Okul Öncesi';
+    if (t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim'))
+      return 'Özel Eğitim';
+    return 'İlkokul';
+  };
+  const jokerFeasibility = (weekKey: string, teacherId: string) => {
+    const t = teachers.find((x) => x.id === teacherId);
+    if (!t) return { ok: false, reason: 'Öğretmen bulunamadı.', block: '', slots: 0, staff: 0 };
+    const block = blockKeyOfTeacherLocal(t);
+    const blockSlots = plan.assignments.filter((a) => {
+      if (weekKeyOfDate(a.date) !== weekKey) return false;
+      const area = areas.find((x) => x.id === a.areaId);
+      const ab = (area?.block || 'İlkokul') === 'Anaokulu' ? 'Okul Öncesi' : area?.block || 'İlkokul';
+      return ab === block;
+    }).length;
+    const blockStaff = teachers.filter(
+      (x) => x.active && !hasFullWeekExemption(x).exempt && blockKeyOfTeacherLocal(x) === block
+    ).length;
+    return { ok: blockStaff - 1 >= blockSlots, reason: '', block, slots: blockSlots, staff: blockStaff };
+  };
+
   const handleSetJoker = (weekKey: string, teacherId: string) => {
     if (!requireUnlocked()) return;
     const nextJoker = { ...(plan.jokerByWeek || {}) };
@@ -285,12 +314,21 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       delete nextJoker[weekKey];
     } else {
       const t = teachers.find((x) => x.id === teacherId);
-      if (t) {
-        const ok = confirm(
-          `${t.name} bu haftanın jokeri (destek/dinlenme) olarak belirlenecek.\n\nJoker öğretmen o hafta normal nöbete yazılmaz. Onaylıyor musunuz?`
+      if (!t) return;
+      // BİRİM İZOLASYONU: joker ayrıldığında birimin yuvaları boşta kalmamalı
+      const feasible = jokerFeasibility(weekKey, teacherId);
+      if (!feasible.ok) {
+        alert(
+          `Bu hafta joker uygulanamaz.\n\n${feasible.block} biriminde bu hafta ${feasible.slots} nöbet yuvası var ve ${feasible.staff} öğretmen bulunuyor.\n\n` +
+            `Birim kendi içinde nöbet tuttuğu için ${t.name} joker (dinlenme) olursa bir nöbet yuvası boş kalır — bu kabul edilemez.\n\n` +
+            `Çözüm: o hafta bir alanı "Ortak Alan" yapın veya nöbetçi sayısını azaltın.`
         );
-        if (!ok) return;
+        return;
       }
+      const ok = confirm(
+        `${t.name} bu haftanın jokeri (destek/dinlenme) olarak belirlenecek.\n\nJoker öğretmen o hafta normal nöbete yazılmaz. Onaylıyor musunuz?`
+      );
+      if (!ok) return;
       nextJoker[weekKey] = teacherId;
     }
     onUpdatePlan({ ...plan, jokerByWeek: nextJoker });

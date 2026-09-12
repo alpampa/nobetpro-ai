@@ -133,7 +133,6 @@ export class ConstraintSolver {
     const activeAreas = areas.filter(
       (a) => !options.selectedAreaIds || options.selectedAreaIds.includes(a.id)
     );
-    const validTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
 
     const isPreTeacher = (t: Teacher) =>
       t.fixedBlock === 'Okul Öncesi' ||
@@ -143,6 +142,14 @@ export class ConstraintSolver {
     const isSpcTeacher = (t: Teacher) =>
       t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
     const blockOf = (area: DutyArea) => area.block || 'İlkokul';
+
+    // --- NÖBET ATAMA HAVUZU ---
+    // KURAL: Müdür yardımcılarına NORMAL NÖBET yazılamaz. Onlar ayrı "Nöbetçi Müdür
+    // Yardımcısı" satırında takip edilir; yalnızca "İdare" bloğunda tanımlı bir alan varsa
+    // oraya atanırlar.
+    const eligibleTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
+    const validTeachers = eligibleTeachers.filter((t) => t.role !== 'Müdür Yardımcısı');
+    const vpTeachers = eligibleTeachers.filter((t) => t.role === 'Müdür Yardımcısı');
 
     // --- Günleri üret (tatil ve hafta sonu filtresiyle) ---
     interface DayInfo {
@@ -254,20 +261,41 @@ export class ConstraintSolver {
     validTeachers.forEach((t) => {
       jokerCount[t.id] = 0;
     });
+
+    // BİRİM İZOLASYONU gereği joker yalnızca KENDİ BİRİMİ boşta kalırsa uygulanabilir:
+    // o hafta o birimin yuva sayısı, birimdeki öğretmen sayısından az olmalı (1 kişilik pay).
+    const blockKeyOfTeacher = (t: Teacher): string => {
+      if (isPreTeacher(t)) return 'Okul Öncesi';
+      if (isSpcTeacher(t)) return 'Özel Eğitim';
+      return 'İlkokul';
+    };
+    const blockKeyOfArea = (area: DutyArea): string => {
+      const b = blockOf(area);
+      return b === 'Anaokulu' ? 'Okul Öncesi' : b;
+    };
+    const jokerIsFeasible = (t: Teacher, wk: string): boolean => {
+      const weekSlotCount = slots.filter((s) => s.weekKey === wk).length;
+      if (validTeachers.length - 1 < 1 || weekSlotCount > validTeachers.length - 1) return false;
+      const block = blockKeyOfTeacher(t);
+      const blockStaff = validTeachers.filter((x) => blockKeyOfTeacher(x) === block).length;
+      const blockSlots = slots.filter(
+        (s) => s.weekKey === wk && blockKeyOfArea(s.area) === block
+      ).length;
+      // Joker ayrıldığında o birimin yuvalarını kalan kadro tek nöbetle doldurabilmeli
+      return blockStaff - 1 >= blockSlots;
+    };
+
     if (options.applyJoker) {
       Array.from(new Set(slots.map((s) => s.weekKey)))
         .sort()
         .forEach((wk) => {
-        const weekSlotCount = slots.filter((s) => s.weekKey === wk).length;
-        // Joker ayrıldığında haftayı doldurabilecek yeterli öğretmen kalmalı
-        if (validTeachers.length - 1 < 1 || weekSlotCount > validTeachers.length - 1) return;
         const pool = [...validTeachers].sort(
           (a, b) =>
             (jokerCount[a.id] || 0) - (jokerCount[b.id] || 0) ||
             (periodCount[b.id] || 0) - (periodCount[a.id] || 0) ||
             a.name.localeCompare(b.name, 'tr')
         );
-        const pick = pool[0];
+        const pick = pool.find((c) => jokerIsFeasible(c, wk));
         if (!pick) return;
         jokerByWeek[wk] = pick.id;
         jokerCount[pick.id] = (jokerCount[pick.id] || 0) + 1;
@@ -281,8 +309,8 @@ export class ConstraintSolver {
         if (!t) return;
         const weekSlotCount = slots.filter((s) => s.weekKey === wk).length;
         if (weekSlotCount === 0) return;
-        // Joker ayrıldığında haftayı doldurabilecek yeterli öğretmen kalmalı
-        if (validTeachers.length - 1 < 1 || weekSlotCount > validTeachers.length - 1) return;
+        // Birim izolasyonu: joker ayrıldığında birim boşta kalmamalı
+        if (!jokerIsFeasible(t, wk)) return;
         const previous = jokerByWeek[wk];
         if (previous === teacherId) return;
         if (previous) jokerCount[previous] = Math.max(0, (jokerCount[previous] || 0) - 1);
@@ -381,17 +409,12 @@ export class ConstraintSolver {
           return true; // General İlkokul block
         };
 
-        // ORTAK ALAN: kademe/blok izolasyonu uygulanmaz (her uygun öğretmen nöbet tutabilir)
-        // ORTAK ALAN / KAPASİTE TAŞMASI DESTEĞİ: blok izolasyonu esnetilir
-        if (!slot.area.isShared && !opts?.ignoreBlock && !isMatchingBlock(t, slot)) {
-          return false; // KESİNLİKLE BLOK DIŞI ATAMA YAPILAMAZ!
-        }
-        if (opts?.ignoreBlock && !opts?.ignoreProtectedArea) {
-          // Güvenlik: korumalı alanlara yalnızca ilgili personel girebilir
-          const bb = blockOf(slot.area);
-          if (bb === 'İdare') return false;
-          if (bb === 'Özel Eğitim' && !isSpcTeacher(t)) return false;
-          if ((bb === 'Okul Öncesi' || bb === 'Anaokulu') && !isPreTeacher(t)) return false;
+        // BİRİM (KADEME) İZOLASYONU — KESİN KURAL: Her birim kendi içinde nöbet tutar.
+        // İlkokul / Okul Öncesi / Özel Eğitim / İdare arasında öğretmen geçişi YAPILAMAZ;
+        // hiçbir faz (limit/boşluk/joker esnetmesi) blok dışına atama yapamaz.
+        // Tek istisna: yöneticinin "Ortak Alan" olarak işaretlediği alanlar (bkz. DutyArea.isShared).
+        if (!slot.area.isShared && !isMatchingBlock(t, slot)) {
+          return false;
         }
 
         // Kesin Dönerli Rotasyon (A-B-A-B): Bir öğretmen üst üste aynı alanda/türde nöbet tutamaz!
@@ -465,6 +488,19 @@ export class ConstraintSolver {
         if (days.length === 0) return 99;
         return Math.min(...days.map((d) => Math.abs(d - slot.dayOfWeek)));
       };
+
+      // FAZ 0A — İDARE ALANI: yalnızca müdür yardımcıları atanır (normal nöbet alanı değildir)
+      weekSlots.forEach((slot) => {
+        if (blockOf(slot.area) !== 'İdare' || slotTeacher[slot.key]) return;
+        const pick = vpTeachers.find(
+          (t) =>
+            !dayTaken[`${t.id}|${slot.dateStr}`] &&
+            !t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)
+        );
+        if (!pick) return;
+        assign(pick, slot);
+        fixedAreaSlots.add(slot.key);
+      });
 
       // FAZ 0 — SABİT NÖBET YERİ: alana kalıcı atanmış öğretmen doğrudan yazılır
       weekSlots.forEach((slot) => {
@@ -568,14 +604,12 @@ export class ConstraintSolver {
         assign(candidates[0], slot);
       });
 
-      // FAZ 2B — KAPASİTE TAŞMASI DESTEĞİ (ADALET 1. KURAL): kendi haftalık limiti içinde,
-      // kotası dolmamış öğretmenler başka bloktaki taşan yuvaları devralır.
+      // FAZ 2B — KENDİ BİRİMİ İÇİNDE DESTEK: kotası dolmamış öğretmenler aynı birimdeki
+      // (blok içi) taşan yuvaları devralır. Blok dışına çıkılamaz (birim izolasyonu).
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
-          const candidates = validTeachers.filter((t) =>
-            canAssign(t, slot, { ignoreBlock: true })
-          );
+          const candidates = validTeachers.filter((t) => canAssign(t, slot));
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) =>
@@ -587,12 +621,12 @@ export class ConstraintSolver {
           borrowedSlots.add(slot.key);
         });
 
-      // FAZ 3 — BOŞ YUVA BIRAKMA: blok içinde haftalık limit esnetilir (HARD CONSTRAINTS KESİNLİKLE KORUNUR)
+      // FAZ 3 — BOŞ YUVA BIRAKMA: birim içinde haftalık limit esnetilir (BİRİM İZOLASYONU KORUNUR)
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
           const candidates = validTeachers.filter((t) =>
-            canAssign(t, slot, { ignoreLimit: true, ignoreBlock: true, ignoreJoker: true })
+            canAssign(t, slot, { ignoreLimit: true, ignoreJoker: true })
           );
           if (candidates.length === 0) return;
           candidates.sort(
@@ -607,14 +641,13 @@ export class ConstraintSolver {
         });
 
       // FAZ 4 — SON ÇARE (BOŞ YUVA KESİNLİKLE BIRAKILMAZ):
-      // Gün aralığı tercihi de esnetilir; yalnızca Pazartesi+Cuma yasağı ve korumalı alanlar korunur.
+      // Gün aralığı tercihi esnetilir; birim izolasyonu ve Pazartesi+Cuma yasağı korunur.
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
           const candidates = validTeachers.filter((t) =>
             canAssign(t, slot, {
               ignoreLimit: true,
-              ignoreBlock: true,
               ignoreJoker: true,
               ignoreGap: true,
             })
@@ -630,17 +663,14 @@ export class ConstraintSolver {
           forcedSlots.add(slot.key);
         });
 
-      // FAZ 5 — MUTLAK SON ÇARE (KORUMALI ALAN DESTEĞİ): O blokta yeterli kadro yoksa
-      // (ör. 2 okul öncesi öğretmeni / haftada 5 yuva) diğer öğretmenler destek olur.
-      // Hiçbir yuva boş bırakılmaz; atama "zorunlu destek" olarak işaretlenir.
+      // FAZ 5 — SON TAMAMLAMA: birim içinde limit + dinlenme tercihi tamamen esnetilir.
+      // Birim izolasyonu KORUNUR; hiçbir yuva boş bırakılmaz.
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
           const candidates = validTeachers.filter((t) =>
             canAssign(t, slot, {
               ignoreLimit: true,
-              ignoreBlock: true,
-              ignoreProtectedArea: true,
               ignoreJoker: true,
               ignoreGap: true,
             })
@@ -654,7 +684,6 @@ export class ConstraintSolver {
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
-          borrowedSlots.add(slot.key);
         });
     });
 
@@ -758,11 +787,11 @@ export class ConstraintSolver {
 
       const aArea = areas.find((x) => x.id === a.areaId);
       const sharedA = !!aArea?.isShared;
-      // Ortak alanlarda ve kapasite taşması dengelemesinde blok esnetilir; korumalı alanlar hariç
+      // BİRİM İZOLASYONU: dengeleme sırasında da öğretmen yalnızca kendi birimine devredilir.
+      // Ortak alanlar yönetici tarafından işaretlendiği için istisnadır.
       if (!sharedA) {
         if (aBlock === 'İdare') return false;
-        if (aBlock === 'Özel Eğitim' && !isSpcTeacher(t)) return false;
-        if ((aBlock === 'Okul Öncesi' || aBlock === 'Anaokulu') && !isPreTeacher(t)) return false;
+        if (!isMatchingBlock(t, aBlock)) return false;
       }
       // Dengeleme sırasında kimse haftada 2'yi geçmez
       if ((counts[t.id] || 0) >= Math.max(2, Math.min(2, t.weeklyLimit))) return false;
@@ -823,13 +852,54 @@ export class ConstraintSolver {
     assignments.forEach((a) => {
       if (a.teacherId) return;
       if (a.manuallyCleared) return; // Elle boşaltılan yuva kasıtlı olarak boş kalır
-      const cands = validTeachers.filter((t) => {
+      const area = areas.find((x) => x.id === a.areaId);
+      const aBlock = (area?.block || 'İlkokul') as string;
+      const isMatchingBlock = (teacher: Teacher, b: string): boolean => {
+        if (b === 'İdare') return teacher.role === 'Müdür Yardımcısı';
+        if (teacher.role === 'Müdür Yardımcısı') return false;
+        if (b === 'Özel Eğitim') return isSpcTeacher(teacher);
+        if (isSpcTeacher(teacher)) return false;
+        if (b === 'Okul Öncesi' || b === 'Anaokulu') return isPreTeacher(teacher);
+        if (isPreTeacher(teacher)) return false;
+        return true;
+      };
+      const pool = aBlock === 'İdare' ? vpTeachers : validTeachers;
+      // Aday sırası: önce tüm dinlenme/gün kurallarını sağlayanlar, sonra yalnızca
+      // Pazartesi+Cuma yasağını sağlayanlar. Pazartesi+Cuma yasağı HİÇBİR durumda esnetilmez.
+      const baseCands = pool.filter((t) => {
         if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
         if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+        if (!area?.isShared && !isMatchingBlock(t, aBlock)) return false;
         if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
-        return true;
+        // Pazartesi + Cuma birlikte verilemez (kesin yasak)
+        const hasMonFriConflict = assignments.some((x) => {
+          if (x.teacherId !== t.id || x.date === a.date) return false;
+          const dt = new Date(x.date + 'T00:00:00');
+          const sameWeek = `${dt.getFullYear()}-${getWeekNumber(dt)}` === `${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`;
+          if (!sameWeek) return false;
+          return Math.min(x.dayOfWeek, a.dayOfWeek) === 1 && Math.max(x.dayOfWeek, a.dayOfWeek) === 5;
+        });
+        return !hasMonFriConflict;
       });
+      // Dinlenme aralığını sağlayan adaylar öncelikli
+      const respectsRest = (t: Teacher) =>
+        !assignments.some((x) => {
+          if (x.teacherId !== t.id) return false;
+          const diff = Math.abs(
+            Math.round(
+              (new Date(a.date + 'T00:00:00').getTime() -
+                new Date(x.date + 'T00:00:00').getTime()) /
+                86400000
+            )
+          );
+          return diff < requiredGap;
+        });
+      const ordered = [
+        ...baseCands.filter(respectsRest),
+        ...baseCands.filter((t) => !respectsRest(t)),
+      ];
+      const cands = ordered;
       if (cands.length === 0) return;
       cands.sort((x, y) => (periodCount[x.id] || 0) - (periodCount[y.id] || 0));
       const pick = cands[0];

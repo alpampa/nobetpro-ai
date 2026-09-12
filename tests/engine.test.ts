@@ -373,25 +373,38 @@ const planA = generate('2026-10-05', '2026-10-09', false);
   }
   details.push('(v/not) minDaysBetweenDuties motor içinde ConstraintSolver tarafından okunmuyor; yalnızca sabit diffDays<=1 kontrolü var.');
 
-  // (vi) Blok uyumu: genel alanlara kapasite desteği SERBEST; Özel Eğitim ve İdare KORUMALIDIR
-  const GENERAL_BLOCKS = ['İlkokul', 'Ortaokul', 'Lise', 'Kampüs'];
+  // (vi) BİRİM İZOLASYONU (KESİN KURAL): Her birim kendi içinde nöbet tutar.
+  // Hiçbir öğretmen kendi birimi dışındaki bir alana yazılamaz; müdür yardımcılarına normal
+  // nöbet yazılamaz. Yalnızca "Ortak Alan" işaretli alanlar istisnadır.
   const blockViol: string[] = [];
   f.filter((a) => !isForced(a)).forEach((a) => {
     const t = teacherById(a.teacherId);
     if (!t) return;
     const areaBlk = a.areaBlock || 'İlkokul';
-    // Özel Eğitim sınıfına yalnızca özel eğitim, İdare'ye yalnızca müdür yardımcısı girebilir
-    if (areaBlk === 'Özel Eğitim') {
-      const ok = t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
-      if (!ok) blockViol.push(`${a.date} ${t.name} -> ÖZEL EĞİTİM (korumalı alan)`);
-    } else if (areaBlk === 'İdare') {
-      if (t.role !== 'Müdür Yardımcısı') blockViol.push(`${a.date} ${t.name} -> İDARE (korumalı alan)`);
-    } else if (GENERAL_BLOCKS.includes(areaBlk)) {
-      // Genel alan: sabit blok dışı destek adalet için serbesttir (sadece bilgi amaçlı sayılır)
+    const areaObj = areaById(a.areaId);
+    if (areaBlk === 'İdare') {
+      if (t.role !== 'Müdür Yardımcısı') blockViol.push(`${a.date} ${t.name} -> İDARE`);
+      return;
+    }
+    if (t.role === 'Müdür Yardımcısı') {
+      blockViol.push(`${a.date} ${t.name} -> ${areaBlk} (müdür yardımcısına normal nöbet yazılamaz)`);
+      return;
+    }
+    if (areaObj?.isShared) return; // Ortak Alan: yönetici tarafından izin verilmiş paylaşım
+    const isPre =
+      t.fixedBlock === 'Okul Öncesi' ||
+      t.fixedBlock === 'Anaokulu' ||
+      t.branch.toLowerCase().includes('anasınıfı') ||
+      t.branch.toLowerCase().includes('okul öncesi');
+    const isSpc = t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
+    const teacherBlk = isPre ? 'Okul Öncesi' : isSpc ? 'Özel Eğitim' : 'İlkokul';
+    const areaNormalized = areaBlk === 'Anaokulu' ? 'Okul Öncesi' : areaBlk;
+    if (teacherBlk !== areaNormalized) {
+      blockViol.push(`${a.date} ${t.name} (${teacherBlk}) -> ${areaNormalized}`);
     }
   });
-  if (blockViol.length) { pass = false; details.push(`(vi) FAIL - Korumalı alan ihlali: ${blockViol.length} -> ${blockViol.join(', ')}`); }
-  else details.push('(vi) PASS - Özel Eğitim ve İdare alanları korumalı; genel alanlarda adalet amaçlı blok dışı destek serbest.');
+  if (blockViol.length) { pass = false; details.push(`(vi) FAIL - Birim izolasyonu ihlali: ${blockViol.length} -> ${blockViol.slice(0, 5).join(', ')}`); }
+  else details.push('(vi) PASS - Birim izolasyonu sağlandı: her öğretmen yalnızca kendi biriminde, müdür yardımcılarına normal nöbet yazılmadı.');
 
   // (vii) weeklyLimit (hafta bazında, getWeekNumber ile)
   // NOT: Boş yuva bırakmamak için yapılan "zorunlu ek görev" atamaları limit dışıdır ve ihlal sayılmaz.

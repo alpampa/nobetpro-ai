@@ -12,6 +12,7 @@ export type ViolationCategory =
   | 'staffing'
   | 'exemption'
   | 'balance'
+  | 'unit'
   | 'cell';
 
 export interface PlanViolation {
@@ -109,6 +110,21 @@ export class ViolationEngine {
       calendar.some((h) => h.isNoDutyDay && date >= h.startDate && date <= h.endDate);
 
     const guard = hardRules;
+    const areaById = new Map(areas.map((a) => [a.id, a]));
+
+    /** Bir bloğun bir haftadaki gerçek nöbet yuvası sayısı (tatil günleri düşülmüş). */
+    const blockSlotsInWeek = (weekKey: string, block: string): number =>
+      assignments.filter((a) => {
+        if (this.weekKeyOf(a.date) !== weekKey) return false;
+        const area = areaById.get(a.areaId);
+        return !!area && this.blockOfArea(area) === block;
+      }).length;
+
+    /** Bir blokta nöbet tutabilecek (idari görevi olmayan) uygun öğretmen sayısı. */
+    const blockStaffCount = (block: string): number =>
+      eligible.filter(
+        (t) => t.role !== 'Müdür Yardımcısı' && this.blockOfTeacher(t) === block
+      ).length;
 
     // ------------------------------------------------------------------
     // 1) BOŞ YUVA / ELLE BOŞALTILAN HÜCRE
@@ -143,7 +159,6 @@ export class ViolationEngine {
     // ------------------------------------------------------------------
     // 1b) SABİT NÖBET YERİ — alana kalıcı atanmış öğretmen kontrolü
     // ------------------------------------------------------------------
-    const areaById = new Map(areas.map((a) => [a.id, a]));
     assignments.forEach((a) => {
       const area = areaById.get(a.areaId);
       if (!area?.fixedTeacherId) return;
@@ -164,6 +179,59 @@ export class ViolationEngine {
     });
 
     // ------------------------------------------------------------------
+    // 1c) BİRİM İZOLASYONU + İDARİ GÖREV KURALLARI
+    //     • Müdür yardımcısına NORMAL nöbet yazılamaz.
+    //     • Her birim kendi içinde nöbet tutar (kademeler arası geçiş yok).
+    // ------------------------------------------------------------------
+    const unitMatches = (t: Teacher, block: string): boolean => {
+      if (block === 'İdare') return t.role === 'Müdür Yardımcısı';
+      if (t.role === 'Müdür Yardımcısı') return false;
+      const teacherBlock = this.blockOfTeacher(t);
+      if (block === 'Özel Eğitim') return teacherBlock === 'Özel Eğitim';
+      if (teacherBlock === 'Özel Eğitim') return false;
+      if (block === 'Okul Öncesi' || block === 'Anaokulu') return teacherBlock === 'Okul Öncesi';
+      if (teacherBlock === 'Okul Öncesi') return false;
+      return true;
+    };
+
+    assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const t = teachers.find((x) => x.id === a.teacherId);
+      if (!t) return;
+      const area = areaById.get(a.areaId);
+      if (!area) return;
+      const areaBlock = this.blockOfArea(area);
+
+      if (t.role === 'Müdür Yardımcısı' && areaBlock !== 'İdare') {
+        violations.push({
+          id: `vp-duty-${a.id}`,
+          severity: 'critical',
+          category: 'unit',
+          title: 'Müdür yardımcısına normal nöbet yazılmış',
+          detail: `${t.name} (Müdür Yardımcısı) — ${getDayNameTR(a.date)} ${a.areaName} normal nöbet alanına atanmış. Müdür yardımcıları yalnızca "Nöbetçi Müdür Yardımcısı" olarak görevlidir.`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName, teacherName: t.name },
+          suggestion:
+            'Bu hücreyi bir öğretmene devredin. Müdür yardımcıları normal nöbet yuvasına yazılmaz; günlük idari nöbetleri ayrı satırda takip edilir.',
+        });
+        return;
+      }
+
+      if (!area.isShared && !unitMatches(t, areaBlock)) {
+        const teacherBlock = this.blockOfTeacher(t);
+        violations.push({
+          id: `unit-duty-${a.id}`,
+          severity: 'critical',
+          category: 'unit',
+          title: 'Birim dışı nöbet ataması',
+          detail: `${t.name} (${teacherBlock} birimi) — ${getDayNameTR(a.date)} ${a.areaName} (${areaBlock} birimi) nöbetine yazılmış. Her birim kendi içinde nöbet tutar.`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName, teacherName: t.name },
+          suggestion:
+            'Nöbeti aynı birimden bir öğretmene devredin. Kademeler arası paylaşım isteniyorsa alanı "Ortak Alan" olarak işaretleyin.',
+        });
+      }
+    });
+
+    // ------------------------------------------------------------------
     // 2) HAFTALIK KAPSAMA — her öğretmen her hafta en az 1 nöbet
     // ------------------------------------------------------------------
     const weekKeySet = Array.from(new Set(assignments.map((a) => this.weekKeyOf(a.date)))).sort();
@@ -175,20 +243,23 @@ export class ViolationEngine {
       );
     });
     /** Nöbet tutabilecek (idari görevi olmayan) uygun öğretmen sayısı */
-    const assignableStaff = eligible.filter((t) => t.role !== 'Müdür Yardımcısı').length;
+    const blockStaff: Record<string, number> = {};
+    eligible.forEach((t) => {
+      if (t.role === 'Müdür Yardımcısı') return;
+      const b = this.blockOfTeacher(t);
+      blockStaff[b] = (blockStaff[b] || 0) + 1;
+    });
+    const assignableStaff = Object.values(blockStaff).reduce((s, v) => s + v, 0);
     /**
-     * O hafta çift nöbet kaçınılmaz mı?
-     * Toplam nöbet yuvası, nöbet tutabilecek öğretmen sayısını aşıyorsa (ör. 2 kişilik anasınıfı
-     * kadrosu 5 nöbeti karşılayamaz) çift nöbet kadro zorunluluğudur; ihlal sayılmaz.
+     * O hafta ilgili birimde çift nöbet kaçınılmaz mı?
+     * Birim izolasyonu gereği yuva sayısı o birimin öğretmen sayısını aşıyorsa çift nöbet
+     * kadro zorunluluğudur (ör. 2 okul öncesi öğretmeni / 5 anasınıfı nöbeti).
      */
     const weekNeedsDoubles = (block: string, weekKey: string): boolean => {
       if (block === 'İdare') return false;
-      if (assignableStaff === 0) return false;
-      const totalSlots = areas
-        .filter((a) => this.blockOfArea(a) !== 'İdare')
-        .reduce((s, a) => s + Math.max(1, a.requiredTeachers || 1), 0) *
-        (weeklyDutyDayCount.get(weekKey) || 0);
-      return totalSlots > assignableStaff;
+      const staff = blockStaff[block] || 0;
+      if (staff === 0) return false;
+      return blockSlotsInWeek(weekKey, block) > staff;
     };
 
     const weeklyDuties: Record<string, Record<string, number>> = {};
@@ -204,6 +275,27 @@ export class ViolationEngine {
         if (t.role === 'Müdür Yardımcısı') return; // İdare nöbeti ayrı satırda takip edilir
         if (jokerByWeek[wk] === t.id) return; // joker o hafta dinlenir
         if ((weeklyDuties[t.id]?.[wk] || 0) === 0) {
+          const block = this.blockOfTeacher(t);
+          const staff = blockStaffCount(block);
+          const slots = blockSlotsInWeek(wk, block);
+
+          // BİRİM İZOLASYONU nedeniyle: o hafta bloktaki nöbet yuvası sayısı öğretmen sayısından
+          // azsa herkese nöbet vermek matematiksel olarak imkânsızdır (tatil/kısa hafta).
+          // Bu durum ihlal değil, kadro/dönem zorunluluğudur ve bilgi olarak raporlanır.
+          if (slots < staff) {
+            violations.push({
+              id: `staffing-coverage-${wk}-${t.id}`,
+              severity: 'info',
+              category: 'staffing',
+              title: 'Kadro/dönem zorunluluğu: bu hafta nöbet verilemedi',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${block} biriminde bu hafta ${slots} nöbet yuvası var ama ${staff} öğretmen bulunuyor. Birim kendi içinde nöbet tuttuğu için en az ${staff - slots} öğretmen nöbet alamaz (tatil/kısa hafta kaynaklı).`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
+              suggestion:
+                'Nöbet dağılımı haftalar arasında dönerli olduğu için bu öğretmen diğer haftalarda görev alacaktır. Kesin çözüm için bu hafta bir alanı "Ortak Alan" yapıp diğer birimden destek alabilir ya da o hafta alan/ nöbetçi sayısını artırabilirsiniz.',
+            });
+            return;
+          }
+
           violations.push({
             id: `coverage-${wk}-${t.id}`,
             severity: 'critical',
@@ -541,6 +633,15 @@ export class ViolationEngine {
             : `${violations.filter((v) => v.category === 'exemption').length} uyarı`,
         ok: violations.filter((v) => v.category === 'exemption').length === 0,
         severity: 'warning',
+      },
+      {
+        label: 'Birim içi nöbet',
+        value:
+          violations.filter((v) => v.category === 'unit').length === 0
+            ? 'Uygun'
+            : `${violations.filter((v) => v.category === 'unit').length} ihlal`,
+        ok: violations.filter((v) => v.category === 'unit').length === 0,
+        severity: 'critical',
       },
       {
         label: 'Kadro zorunlu çift',

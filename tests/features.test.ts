@@ -89,12 +89,12 @@ console.log('================================================================');
 {
   const weekKey = '2026-41';
   const chosen = DEMO_TEACHERS[5];
-  // Joker ayrılabilmesi için haftalık yuva sayısı öğretmen sayısından az olmalı:
-  // 2 alan × 5 gün = 10 yuva / 14 öğretmen → joker mümkün.
-  const twoAreas = [DEMO_AREAS[0].id, DEMO_AREAS[1].id];
+  // Joker ayrılabilmesi için haftalık yuva sayısı birimin öğretmen sayısından az olmalı:
+  // 1 İlkokul alanı × 5 gün = 5 yuva / 9 İlkokul öğretmeni → joker mümkün.
+  const singleArea = [DEMO_AREAS[0].id];
   const plan = generate('2026-10-05', '2026-10-09', {
     applyJoker: true,
-    selectedAreaIds: twoAreas,
+    selectedAreaIds: singleArea,
     preserveJokerByWeek: { [weekKey]: chosen.id },
   });
   const applied = plan.jokerByWeek?.[weekKey];
@@ -497,6 +497,30 @@ console.log('================================================================');
     `33 kişilik kadro uyarı verdi: ${flagged}`,
     `14 kişilik (varsayılan) kadro uyarı vermedi: ${notFlagged}`,
   ]);
+}
+
+// ---------------------------------------------------------------- F15
+{
+  // Birim izolasyonu: her birim kendi kadrosuyla dolduramıyorsa joker UYGULANMAZ
+  // (aksi halde "Atanmadı" boş yuva oluşurdu).
+  const allAreas = DEMO_AREAS.map((a) => a.id);
+  const plan = generate('2026-10-05', '2026-10-09', {
+    applyJoker: true,
+    selectedAreaIds: allAreas,
+  });
+  const jokerWeeks = Object.keys(plan.jokerByWeek || {});
+  const emptySlots = plan.assignments.filter((a) => !a.teacherId).length;
+  const full = plan.assignments.length;
+  record(
+    'F15',
+    'Kadro izin vermiyorsa joker uygulanmaz ama hiçbir yuva boş kalmaz',
+    jokerWeeks.length === 0 && emptySlots === 0 && full === 20,
+    [
+      `Seçilen alan: ${allAreas.length} (4 alan × 5 gün = 20 yuva) / 13 öğretmen`,
+      `Uygulanan joker haftası: ${jokerWeeks.length} (0 olmalı — kadro yetersiz)`,
+      `Boş yuva: ${emptySlots} (0 olmalı) | kart: ${full}`,
+    ]
+  );
 }
 
 const failed = checks.filter((c) => !c.pass);
