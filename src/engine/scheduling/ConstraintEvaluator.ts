@@ -1,4 +1,5 @@
 import { Teacher, DutyArea, HardConstraints, SoftConstraints } from '../../types';
+import { isFirstGradeTeacher } from './DoubleDutyQueueManager';
 
 export interface EvaluatorContext {
   dateStr: string;
@@ -223,6 +224,16 @@ export class ConstraintEvaluator {
 
         if (doubleDutyCount === 0) {
           reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet önceliği)');
+        }
+
+        // 1. SINIF ÖĞRETMENLERİ ÇİFT NÖBET KURALI:
+        // 1. sınıf öğretmenlerine ilk haftadan çift nöbet yazılmaz ve en son çift nöbet verilir.
+        if (isFirstGradeTeacher(teacher)) {
+          if (weekNum === 1) {
+            score -= 500000; // 1. haftada 1. sınıf öğretmenine çift nöbet yazılmasını engeller
+          } else {
+            score -= 100000; // Diğer haftalarda da 1. sınıf öğretmenleri tüm kadro tamamlanana kadar en son çift nöbet alır
+          }
         }
       } else {
         score += 500;
