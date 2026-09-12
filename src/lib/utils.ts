@@ -94,9 +94,57 @@ export function toLocalDateISO(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+export function selectWeeklyVicePrincipal<T extends {
+  id: string;
+  name: string;
+  role: string;
+  active: boolean;
+  branch?: string;
+  totalPastDuties?: number;
+  lastDutyWeekStart?: string;
+  vpRotationOrder?: number;
+}>(vps: T[]): T | undefined {
+  if (vps.length === 0) return undefined;
+  if (vps.length === 1) return vps[0];
+
+  const sorted = [...vps].sort((a, b) => {
+    // 1. totalPastDuties (en az nöbet tutan öncelikli)
+    const dA = a.totalPastDuties || 0;
+    const dB = b.totalPastDuties || 0;
+    if (dA !== dB) return dA - dB;
+
+    // 2. lastDutyWeekStart (en eski haftada nöbet tutan öncelikli)
+    const wA = a.lastDutyWeekStart || '';
+    const wB = b.lastDutyWeekStart || '';
+    if (wA !== wB) {
+      if (!wA) return -1;
+      if (!wB) return 1;
+      return wA.localeCompare(wB);
+    }
+
+    // 3. vpRotationOrder (rotasyon sırası küçük olan öncelikli)
+    const rA = a.vpRotationOrder !== undefined ? a.vpRotationOrder : 999;
+    const rB = b.vpRotationOrder !== undefined ? b.vpRotationOrder : 999;
+    if (rA !== rB) return rA - rB;
+
+    return a.name.localeCompare(b.name);
+  });
+
+  return sorted[0];
+}
+
 export function getDutyVicePrincipalName(
   dateStr: string,
-  teachers: { id: string; name: string; role: string; active: boolean; branch: string }[],
+  teachers: {
+    id: string;
+    name: string;
+    role: string;
+    active: boolean;
+    branch?: string;
+    totalPastDuties?: number;
+    lastDutyWeekStart?: string;
+    vpRotationOrder?: number;
+  }[],
   planAssignments?: { date: string; teacherRole: string; teacherName: string }[],
   fallbackVpName?: string
 ): string {
@@ -108,15 +156,14 @@ export function getDutyVicePrincipalName(
   }
 
   const activeVPs = teachers.filter(
-    (t) => t.active && (t.role === 'Müdür Yardımcısı' || t.branch.toLowerCase().includes('müdür yardımcısı'))
+    (t) => t.active && (t.role === 'Müdür Yardımcısı' || (t.branch || '').toLowerCase().includes('müdür yardımcısı'))
   );
 
   if (activeVPs.length === 1) {
     return activeVPs[0].name;
   } else if (activeVPs.length > 1) {
-    const dayIndex = new Date(dateStr + 'T00:00:00').getDay();
-    const idx = Math.abs(dayIndex - 1) % activeVPs.length;
-    return activeVPs[idx].name;
+    const selected = selectWeeklyVicePrincipal(activeVPs);
+    return selected ? selected.name : activeVPs[0].name;
   }
 
   return fallbackVpName || 'Müdür Yardımcısı';

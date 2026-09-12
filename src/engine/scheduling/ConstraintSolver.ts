@@ -266,6 +266,38 @@ export class ConstraintSolver {
       });
     }
 
+    // --- ELLE BOŞALTILAN (KİLİTLİ-BOŞ) YUVALAR ---
+    // Yönetici "Hücreyi Temizle" ile bir nöbeti bilerek boşaltıp kilitlediğinde, yeniden
+    // planlamada hiçbir faz bu yuvayı doldurmaz. Eşleşme önce slotId ile, yoksa tarih+alan
+    // sırasıyla yapılır (çoklu nöbetçili alanlarda da doğru eşleşsin diye tüketim sayacı).
+    const clearedSlotKeys = new Set<string>();
+    {
+      const preserved = options.preserveLockedAssignments || [];
+      const cleared = preserved.filter((la) => la.isLocked && la.manuallyCleared);
+      const consumed = new Set<string>();
+      cleared.forEach((la) => {
+        if (la.slotId) {
+          const exact = slots.find((s) => s.key === la.slotId && !consumed.has(s.key));
+          if (exact) {
+            consumed.add(exact.key);
+            clearedSlotKeys.add(exact.key);
+            return;
+          }
+        }
+        const match = slots.find(
+          (s) =>
+            s.dateStr === la.date &&
+            s.area.id === la.areaId &&
+            !consumed.has(s.key) &&
+            !slotTeacher[s.key]
+        );
+        if (match) {
+          consumed.add(match.key);
+          clearedSlotKeys.add(match.key);
+        }
+      });
+    }
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
@@ -289,6 +321,7 @@ export class ConstraintSolver {
         }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
+        if (clearedSlotKeys.has(slot.key)) return false; // Elle boşaltılan yuva doldurulamaz
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
         if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
         // JOKER: o hafta normal nöbete yazılmaz (son çare fazları hariç)
@@ -372,6 +405,7 @@ export class ConstraintSolver {
       };
 
       const assign = (t: Teacher, slot: Slot) => {
+        if (clearedSlotKeys.has(slot.key)) return; // Elle boşaltılan yuva korunur
         slotTeacher[slot.key] = t;
         weekCount[t.id] = (weekCount[t.id] || 0) + 1;
         periodCount[t.id] = (periodCount[t.id] || 0) + 1;
@@ -591,6 +625,7 @@ export class ConstraintSolver {
       if (t) {
         return {
           id: generateId(),
+          slotId: slot.key,
           date: slot.dateStr,
           dayOfWeek: slot.dayOfWeek,
           dayName: getDayNameTR(slot.dateStr),
@@ -610,8 +645,29 @@ export class ConstraintSolver {
           conflictLevel: 'none',
         };
       }
+      if (clearedSlotKeys.has(slot.key)) {
+        return {
+          id: generateId(),
+          slotId: slot.key,
+          date: slot.dateStr,
+          dayOfWeek: slot.dayOfWeek,
+          dayName: getDayNameTR(slot.dateStr),
+          areaId: slot.area.id,
+          areaName: slot.area.name,
+          areaBlock: slot.area.block,
+          areaDifficulty: slot.area.difficultyWeight || 1,
+          teacherId: null,
+          teacherName: '',
+          teacherRole: 'Öğretmen',
+          isLocked: true,
+          manuallyCleared: true,
+          explanation: 'Hücreyi Temizle: Bu nöbet yönetici tarafından elle boşaltıldı ve kilitlendi.',
+          conflictLevel: 'none',
+        };
+      }
       return {
         id: generateId(),
+        slotId: slot.key,
         date: slot.dateStr,
         dayOfWeek: slot.dayOfWeek,
         dayName: getDayNameTR(slot.dateStr),
@@ -725,6 +781,7 @@ export class ConstraintSolver {
     // öğretmene zorunlu destek görevi olarak verilir.
     assignments.forEach((a) => {
       if (a.teacherId) return;
+      if (a.manuallyCleared) return; // Elle boşaltılan yuva kasıtlı olarak boş kalır
       const cands = validTeachers.filter((t) => {
         if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
@@ -745,6 +802,110 @@ export class ConstraintSolver {
       periodCount[pick.id] = (periodCount[pick.id] || 0) + 1;
     });
 
+    // --- FAZ 6 — KAPSAMA ONARIMI (ADALET 1. KURAL) ---
+    // Haftalık kapsama fazı sert kısıtlar (blok, gün aralığı, izin, joker) yüzünden bir
+    // öğretmeni boşta bırakırsa, o hafta 2+ nöbeti olan bir öğretmenden tek nöbet devralınır.
+    // Böylece "her öğretmen her hafta en az 1 nöbet" kuralı ihlal edilmeden uygulanır.
+    {
+      const weekKeyOf = (d: string) => {
+        const dt = new Date(d + 'T00:00:00');
+        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+      };
+      const matchingBlock = (t: Teacher, b: string): boolean => {
+        if (b === 'İdare') return t.role === 'Müdür Yardımcısı';
+        if (t.role === 'Müdür Yardımcısı') return false;
+        if (b === 'Özel Eğitim') return isSpcTeacher(t);
+        if (isSpcTeacher(t)) return false;
+        if (b === 'Okul Öncesi' || b === 'Anaokulu') return isPreTeacher(t);
+        if (isPreTeacher(t)) return false;
+        return true;
+      };
+      const datesByTeacher: Record<string, string[]> = {};
+      assignments.forEach((a) => {
+        if (!a.teacherId) return;
+        if (!datesByTeacher[a.teacherId]) datesByTeacher[a.teacherId] = [];
+        datesByTeacher[a.teacherId].push(a.date);
+      });
+
+      // Alıcı aday, donörün yuvasını sert kısıtları ihlal etmeden devralabilir mi?
+      const canTakeSlot = (t: Teacher, a: DutyAssignment): boolean => {
+        if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
+        if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
+        if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+        if (jokerByWeek[weekKeyOf(a.date)] === t.id) return false;
+        const hasHistory = (datesByTeacher[t.id] || []).length > 0;
+        if (hasHistory && t.doubleDutyExempt) return false;
+
+        const area = areas.find((x) => x.id === a.areaId);
+        if (!area) return false;
+        const b = blockOf(area);
+        if (b === 'İdare') return false; // İdare nöbeti ayrı satırda takip edilir
+        if (!area.isShared && !matchingBlock(t, b)) return false;
+        if (!area.isShared && (b === 'Özel Eğitim') !== isSpcTeacher(t)) return false;
+        if (!area.isShared && (b === 'Okul Öncesi' || b === 'Anaokulu') !== isPreTeacher(t)) return false;
+
+        const targetMs = new Date(a.date + 'T00:00:00').getTime();
+        for (const d of datesByTeacher[t.id] || []) {
+          if (d === a.date) return false; // aynı gün iki nöbet olmaz
+          const dayDiff = Math.abs(Math.round((targetMs - new Date(d + 'T00:00:00').getTime()) / 86400000));
+          if (dayDiff < requiredGap) return false; // ardışık gün / haftalar arası aralık
+          if (weekKeyOf(d) === weekKeyOf(a.date)) {
+            const dd = new Date(d + 'T00:00:00').getDay();
+            if (Math.min(dd, a.dayOfWeek) === 1 && Math.max(dd, a.dayOfWeek) === 5) return false; // Pzt+Cuma yasak
+          }
+        }
+        return true;
+      };
+
+      Array.from(new Set(assignments.map((x) => weekKeyOf(x.date))))
+        .sort()
+        .forEach((wk) => {
+          const weekAssignments = assignments.filter((x) => weekKeyOf(x.date) === wk);
+          const weekCounts: Record<string, number> = {};
+          weekAssignments.forEach((x) => {
+            if (x.teacherId) weekCounts[x.teacherId] = (weekCounts[x.teacherId] || 0) + 1;
+          });
+
+          // Önce blok içi kadro eşleşen öğretmenler ele alınır (İlkokul kadrosu vb.)
+          const missing = validTeachers.filter((t) => !weekCounts[t.id]);
+          if (missing.length === 0) return;
+
+          const usedDonorSlots = new Set<string>();
+          missing.forEach((t) => {
+            const donor = weekAssignments
+              .filter(
+                (x) =>
+                  !!x.teacherId &&
+                  !x.isLocked &&
+                  !x.manuallyCleared &&
+                  !usedDonorSlots.has(x.id) &&
+                  (weekCounts[x.teacherId as string] || 0) >= 2
+              )
+              .sort((a, b) => (b.areaDifficulty || 1) - (a.areaDifficulty || 1))
+              .find((x) => canTakeSlot(t, x));
+            if (!donor) return;
+
+            const donorId = donor.teacherId as string;
+            const donorName = donor.teacherName;
+            donor.teacherId = t.id;
+            donor.teacherName = t.name;
+            donor.teacherRole = t.role;
+            donor.conflictLevel = 'none';
+            donor.conflictReason = undefined;
+            donor.explanation = `Haftalık kapsama onarımı: ${donorName} ikinci nöbeti, bu hafta nöbeti olmayan ${t.name} için adalet gereği devredildi.`;
+
+            usedDonorSlots.add(donor.id);
+            weekCounts[donorId] = (weekCounts[donorId] || 0) - 1;
+            weekCounts[t.id] = (weekCounts[t.id] || 0) + 1;
+            if (!datesByTeacher[t.id]) datesByTeacher[t.id] = [];
+            datesByTeacher[t.id].push(donor.date);
+            const donorDates = datesByTeacher[donorId] || [];
+            const idx = donorDates.indexOf(donor.date);
+            if (idx >= 0) donorDates.splice(idx, 1);
+          });
+        });
+    }
+
     // --- Kilitli görevleri koru (yeniden planlamada manuel kilitler kaybolmasın) ---
     if (options.preserveLockedAssignments && options.preserveLockedAssignments.length > 0) {
       const weekKeyOfDate = (d: string) => {
@@ -756,6 +917,7 @@ export class ConstraintSolver {
         .forEach((la) => {
           const target = assignments.find((x) => x.date === la.date && x.areaId === la.areaId);
           if (!target) return;
+          if (target.manuallyCleared) return; // Elle boşaltılan yuva kilitli görevle bile doldurulmaz
           const wk = weekKeyOfDate(la.date);
           assignments.forEach((x) => {
             if (

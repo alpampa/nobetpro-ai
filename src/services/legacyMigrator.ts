@@ -56,6 +56,8 @@ export function migrateLegacyBackup(legacyJson: any): {
         dutyAreaHistory: {},
         lastAssignedAreaId: undefined,
         lastAssignedAreaType: undefined,
+        lastDutyWeekStart: undefined,
+        vpRotationOrder: idx + 1,
       });
     });
   }

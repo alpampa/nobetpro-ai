@@ -75,6 +75,7 @@ export const SubstitutionsView: React.FC<SubstitutionsViewProps> = ({
             teacherRole: teacher.role,
             isSubstitute: true,
             isLocked: true,
+            manuallyCleared: false,
             conflictLevel: 'none' as const,
             conflictReason: undefined,
             explanation: `Minimum Disruption Ataması: %${matchScore} uygunluk skoru ile yedek atandı (${reasons.join(', ')}).`,

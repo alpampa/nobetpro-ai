@@ -6,9 +6,10 @@ import {
   CalendarEvent,
   DutyRuleConfig,
 } from '../../types';
-import { ConstraintSolver, PlanGenerationOptions } from './ConstraintSolver';
+import { ConstraintSolver, PlanGenerationOptions, computePlanSignature } from './ConstraintSolver';
 
 export type { PlanGenerationOptions };
+export { computePlanSignature };
 
 export class AssignmentOptimizer {
   static generatePlan(
@@ -19,5 +20,16 @@ export class AssignmentOptimizer {
     rules: DutyRuleConfig
   ): DutyPlan {
     return ConstraintSolver.solve(options, teachers, areas, calendar, rules);
+  }
+
+  static generateAlternativePlan(
+    options: PlanGenerationOptions,
+    teachers: Teacher[],
+    areas: DutyArea[],
+    calendar: CalendarEvent[],
+    rules: DutyRuleConfig,
+    excludedSignatures?: string[]
+  ): DutyPlan {
+    return ConstraintSolver.solveAlternative(options, teachers, areas, calendar, rules, excludedSignatures);
   }
 }

@@ -25,6 +25,7 @@ interface SettingsViewProps {
   onExportBackup: () => void;
   onImportBackup: (content: string) => void;
   onResetToDemo: () => void;
+  onSaveAsFactoryBaseline?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -34,6 +35,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportBackup,
   onImportBackup,
   onResetToDemo,
+  onSaveAsFactoryBaseline,
 }) => {
   const [formData, setFormData] = useState<SchoolProfile>({ ...school });
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -314,9 +316,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               Yedekten Geri Yükle (Eski veya Yeni JSON)
             </Button>
+            {onSaveAsFactoryBaseline && (
+              <Button
+                onClick={() => {
+                  onSaveAsFactoryBaseline();
+                  alert('Mevcut veri girişleriniz (öğretmenler, alanlar, okul ayarları) yeni varsayılan Fabrika Ayarları olarak kaydedildi.');
+                }}
+                variant="primary"
+                size="sm"
+                icon={<CheckCircle2 className="w-4 h-4 text-emerald-300" />}
+              >
+                Mevcut Verileri Fabrika Ayarı Yap
+              </Button>
+            )}
             <Button
               onClick={() => {
-                if (confirm('Tüm sistem sıfırlanıp fabrika demo verisine dönülecek. Emin misiniz?')) {
+                if (confirm('Tüm veriler tanımladığınız varsayılan Fabrika Ayarlarınıza sıfırlanacak. Emin misiniz?')) {
                   onResetToDemo();
                 }
               }}
@@ -324,11 +339,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               size="sm"
               icon={<RotateCcw className="w-4 h-4" />}
             >
-              Demo Verilerine Sıfırla
+              Fabrika Ayarlarına Sıfırla
             </Button>
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            💡 Sistem, eski NöbetAsistan (NobetAsistan_Yedek_*.json) dosyalarını otomatik olarak algılar ve kayıpsız dönüştürür.
+            💡 Girdiğiniz veya içe aktardığınız veriler otomatik olarak varsayılan fabrika ayarınız kabul edilir. İsterseniz yukarıdaki buton ile mevcut durumu dilediğiniz an Fabrika Ayarı olarak kitleyebilirsiniz.
           </p>
         </CardContent>
       </Card>

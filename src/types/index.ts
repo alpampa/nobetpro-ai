@@ -170,6 +170,8 @@ export interface DutyAssignment {
   teacherName: string;
   teacherRole: 'Öğretmen' | 'Müdür Yardımcısı';
   isLocked: boolean;
+  /** Yönetici bu hücreyi elle boşalttı: yeniden planlamada boş ve kilitli kalır. */
+  manuallyCleared?: boolean;
   isSubstitute?: boolean;
   explanation?: string; // "Neden bu öğretmen atandı?"
   conflictLevel: 'none' | 'warning' | 'critical';

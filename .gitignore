@@ -76,3 +76,4 @@ tests/engine.test.cjs
 tests/fairness.analysis.cjs
 .tmp-import/
 tests/empty-diag.cjs
+tests/coverage-diag.cjs

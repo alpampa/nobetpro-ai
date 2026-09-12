@@ -159,15 +159,15 @@ export const MEB_HOLIDAYS_ACADEMIC_YEARS: string[] = Object.keys(MEB_HOLIDAYS_TA
 export const MEB_2026_HOLIDAYS: CalendarEvent[] = getMebHolidaysForAcademicYear('2026-2027');
 
 export const DEFAULT_SCHOOL_PROFILE: SchoolProfile = {
-  id: 'school-demo-1',
+  id: 'school-default-1',
   il: 'İstanbul',
   ilce: 'Üsküdar',
-  okulAdi: 'Zeynep Kamil İlkokulu',
+  okulAdi: 'Okul Adı',
   okulTuru: 'İlkokul',
   ogretimSekli: 'Normal Öğretim',
-  mudurAdi: 'Recep KIZILIRMAK',
+  mudurAdi: 'Okul Müdürü',
   mudurUnvan: 'Okul Müdürü',
-  mudurYrdAdi: 'Funda FİDAN',
+  mudurYrdAdi: 'Müdür Yardımcısı',
   mudurYrdUnvan: 'Müdür Yardımcısı',
 };
 

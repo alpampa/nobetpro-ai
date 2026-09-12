@@ -18,6 +18,8 @@ import {
   saveState,
   applyPlanToState,
   resetToDemo,
+  resetToFactoryDefaults,
+  saveAsFactoryDefaults,
   exportBackup,
   importBackup,
   AppState,
@@ -101,13 +103,11 @@ export const App: React.FC = () => {
       ...state.notifications,
     ];
 
-    const appliedState = applyPlanToState(newPlan, state);
+    newPlan.status = 'draft';
 
     setState((prev) => ({
       ...prev,
-      teachers: appliedState.teachers,
       currentPlan: newPlan,
-      savedPlans: appliedState.savedPlans,
       auditLogs: updatedLogs,
       notifications: updatedNotifs,
     }));
@@ -274,8 +274,7 @@ export const App: React.FC = () => {
             notifications={state.notifications}
             onOpenScheduler={() => setIsSchedulerOpen(true)}
             onResetDemo={() => {
-              resetToDemo();
-              setState(getInitialState());
+              setState((prev) => resetToFactoryDefaults(prev));
             }}
             onMarkNotificationRead={handleMarkNotificationRead}
             onDeleteNotification={handleDeleteNotification}
@@ -312,6 +311,9 @@ export const App: React.FC = () => {
                 onOpenScheduler={() => setIsSchedulerOpen(true)}
                 onUpdatePlan={(updated) =>
                   setState((prev) => {
+                    if (updated.status === 'published') {
+                      return applyPlanToState(updated, prev);
+                    }
                     const savedIdx = prev.savedPlans.findIndex((p) => p.id === updated.id);
                     const newSaved = [...prev.savedPlans];
                     if (savedIdx >= 0) {
@@ -447,7 +449,8 @@ export const App: React.FC = () => {
                 onUpdateSchool={(updated) => setState((prev) => ({ ...prev, school: updated }))}
                 onExportBackup={() => exportBackup(state)}
                 onImportBackup={(content) => setState((prev) => importBackup(content, prev))}
-                onResetToDemo={() => setState(resetToDemo())}
+                onResetToDemo={() => setState((prev) => resetToFactoryDefaults(prev))}
+                onSaveAsFactoryBaseline={() => setState((prev) => saveAsFactoryDefaults(prev))}
               />
             )}
           </div>

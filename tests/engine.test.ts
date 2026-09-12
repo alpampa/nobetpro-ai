@@ -522,6 +522,73 @@ const planA = generate('2026-10-05', '2026-10-09', false);
   ]);
 }
 
+// ===================================================================
+// SENARYO K: "Hücreyi Temizle" - elle boşaltılan yuva yeniden planlamada korunur
+// ===================================================================
+{
+  const start = '2026-10-12';
+  const end = '2026-10-16';
+  const basePlan = generate(start, end, false);
+  const target = filled(basePlan).find((a) => !!a.teacherId);
+  let details: string[] = [];
+  let pass = false;
+
+  if (!target) {
+    details = ['Temel planda dolu kart yok; senaryo test edilemedi.'];
+  } else {
+    // Yönetici bu hücreyi elle boşalttı varsayımı
+    const cleared: DutyAssignment = {
+      ...target,
+      teacherId: null,
+      teacherName: '',
+      teacherRole: 'Öğretmen',
+      isLocked: true,
+      manuallyCleared: true,
+      conflictLevel: 'none',
+      conflictReason: undefined,
+      explanation: 'Hücreyi Temizle: Bu nöbet yönetici tarafından elle boşaltıldı ve kilitlendi.',
+    };
+
+    const nextPlan = AssignmentOptimizer.generatePlan(
+      {
+        title: `${start}__${end}__cleared`,
+        startDate: start,
+        endDate: end,
+        includeWeekends: false,
+        preserveLockedAssignments: [cleared],
+      },
+      DEMO_TEACHERS,
+      DEMO_AREAS,
+      MEB_2026_HOLIDAYS,
+      DEFAULT_RULES
+    );
+
+    const sameSlots = nextPlan.assignments.filter(
+      (a) => a.date === target.date && a.areaId === target.areaId
+    );
+    const preserved = sameSlots.find((a) => a.manuallyCleared);
+    const staysEmpty = !!preserved && !preserved.teacherId;
+    const staysLocked = !!preserved && preserved.isLocked === true;
+    const teacherNotReassigned = nextPlan.assignments.every(
+      (a) => !(a.date === target.date && a.teacherId === target.teacherId)
+    );
+    const otherEmpties = empty(nextPlan).filter((a) => !a.manuallyCleared).length;
+
+    pass = staysEmpty && staysLocked && teacherNotReassigned && otherEmpties === 0;
+    details = [
+      `Boşaltılan hücre: ${target.date} ${target.dayName} / ${target.areaName} (eski nöbetçi: ${target.teacherName})`,
+      `Yeni planda aynı yuvada elle boşaltılmış kayıt: ${!!preserved}`,
+      `Yuva boş kaldı: ${staysEmpty} | Kilitli kaldı: ${staysLocked}`,
+      `Eski öğretmen aynı güne yeniden yazılmadı: ${teacherNotReassigned}`,
+      `Kasıtlı olmayan boş yuva: ${otherEmpties} (0 olmalı)`,
+      `Yeni plan kart: ${nextPlan.assignments.length} (dolu ${filled(nextPlan).length}, elle boş ${nextPlan.assignments.filter((a) => a.manuallyCleared).length})`,
+    ];
+    if (!pass) details.push('FAIL nedeni: elle boşaltılan yuva korunmadı veya başka yuva boş kaldı.');
+  }
+
+  record('K', 'Elle boşaltılan (kilitli-boş) yuva yeniden planlamada korunur', pass, details);
+}
+
 // ----------------------------- özet -----------------------------
 const failed = checks.filter((c) => !c.pass);
 log('\n================================================================');
