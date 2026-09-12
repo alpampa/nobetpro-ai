@@ -110,6 +110,8 @@ export interface DutyArea {
   name: string;
   areaType?: 'bahce' | 'kat' | 'ozel';
   description?: string;
+  /** Ortak Alan: farklı kademelerin (blokların) öğretmenleri birlikte nöbet tutabilir */
+  isShared?: boolean;
   requiredTeachers: number; // default 1
   difficultyWeight: number; // 1 (Çok Kolay) - 5 (Çok Zor / Bahçe)
   activeDays: number[];     // [1,2,3,4,5]

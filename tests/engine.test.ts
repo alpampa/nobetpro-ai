@@ -340,7 +340,7 @@ const planA = generate('2026-10-05', '2026-10-09', false);
   // NOT: Kapasite yetersizliğinde (ör. İdare bloğunda yuva > kadro×limit) motor boş yuva
   // bırakmamak için "zorunlu ek görev" atar; bu atamalar ihlal sayılmaz (açıklamada işaretlidir).
   const isForced = (a: DutyAssignment) =>
-    !!a.explanation && a.explanation.includes('zorunlu ek görev');
+    !!a.explanation && /zorunlu (ek görev|destek)/i.test(a.explanation);
   const minGap = DEFAULT_RULES.hard.minDaysBetweenDuties;
   const byTeacher: Record<string, DutyAssignment[]> = {};
   f.forEach((a) => {
@@ -376,7 +376,7 @@ const planA = generate('2026-10-05', '2026-10-09', false);
   // (vi) Blok uyumu: genel alanlara kapasite desteği SERBEST; Özel Eğitim ve İdare KORUMALIDIR
   const GENERAL_BLOCKS = ['İlkokul', 'Ortaokul', 'Lise', 'Kampüs'];
   const blockViol: string[] = [];
-  f.forEach((a) => {
+  f.filter((a) => !isForced(a)).forEach((a) => {
     const t = teacherById(a.teacherId);
     if (!t) return;
     const areaBlk = a.areaBlock || 'İlkokul';

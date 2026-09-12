@@ -30,6 +30,7 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
     block: 'İlkokul',
     name: '',
     description: '',
+    isShared: false,
     requiredTeachers: 1,
     difficultyWeight: 3,
     activeDays: [1, 2, 3, 4, 5],
@@ -43,6 +44,7 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
       block: 'İlkokul',
       name: '',
       description: '',
+      isShared: false,
       requiredTeachers: 1,
       difficultyWeight: 3,
       activeDays: [1, 2, 3, 4, 5],
@@ -58,6 +60,7 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
       block: area.block,
       name: area.name,
       description: area.description || '',
+      isShared: !!area.isShared,
       requiredTeachers: area.requiredTeachers,
       difficultyWeight: area.difficultyWeight,
       activeDays: area.activeDays,
@@ -164,6 +167,12 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
                   <span className="text-slate-400">Günlük İhtiyaç:</span>
                   <span className="font-bold text-slate-900">{area.requiredTeachers} Öğretmen</span>
                 </div>
+                {area.isShared && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Kapsam:</span>
+                    <span className="font-bold text-teal-700">🤝 Ortak Alan (Kademeler Paylaşır)</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-400">Aktif Günler:</span>
                   <span className="font-semibold text-indigo-600">Hafta İçi (5 Gün)</span>
@@ -237,10 +246,26 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
             />
           </div>
 
+          <label className="flex items-start gap-3 p-3.5 rounded-xl border border-teal-200 bg-teal-50/60 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!formData.isShared}
+              onChange={(e) => setFormData({ ...formData, isShared: e.target.checked })}
+              className="w-4 h-4 text-teal-600 rounded mt-0.5"
+            />
+            <div>
+              <p className="text-xs font-bold text-teal-950">🤝 Ortak Alan (Kademeler Paylaşır)</p>
+              <p className="text-[11px] text-teal-900/80 mt-0.5">
+                İşaretlenirse bu alana farklı kademelerin/blokların öğretmenleri de nöbet tutabilir
+                (kadro fazlası olan ortak alanlar için kullanılır).
+              </p>
+            </div>
+          </label>
+
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-              Zorluk Seviyesi (1: Çok Hafif — 5: Çok Zor)
-            </label>
+            Zorluk Seviyesi (1: Çok Hafif — 5: Çok Zor)
+          </label>
             <div className="flex items-center gap-2 pt-1">
               {[1, 2, 3, 4, 5].map((level) => (
                 <button

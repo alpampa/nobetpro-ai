@@ -285,6 +285,7 @@ export class ConstraintSolver {
           allowPreBorrow?: boolean;
           ignoreJoker?: boolean;
           ignoreAreaRotation?: boolean;
+          ignoreProtectedArea?: boolean;
         }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
@@ -320,8 +321,17 @@ export class ConstraintSolver {
           return true; // General İlkokul block
         };
 
-        if (!isMatchingBlock(t, slot)) {
+        // ORTAK ALAN: kademe/blok izolasyonu uygulanmaz (her uygun öğretmen nöbet tutabilir)
+        // ORTAK ALAN / KAPASİTE TAŞMASI DESTEĞİ: blok izolasyonu esnetilir
+        if (!slot.area.isShared && !opts?.ignoreBlock && !isMatchingBlock(t, slot)) {
           return false; // KESİNLİKLE BLOK DIŞI ATAMA YAPILAMAZ!
+        }
+        if (opts?.ignoreBlock && !opts?.ignoreProtectedArea) {
+          // Güvenlik: korumalı alanlara yalnızca ilgili personel girebilir
+          const bb = blockOf(slot.area);
+          if (bb === 'İdare') return false;
+          if (bb === 'Özel Eğitim' && !isSpcTeacher(t)) return false;
+          if ((bb === 'Okul Öncesi' || bb === 'Anaokulu') && !isPreTeacher(t)) return false;
         }
 
         // Kesin Dönerli Rotasyon (A-B-A-B): Bir öğretmen üst üste aynı alanda/türde nöbet tutamaz!
@@ -485,8 +495,26 @@ export class ConstraintSolver {
         assign(candidates[0], slot);
       });
 
+      // FAZ 2B — KAPASİTE TAŞMASI DESTEĞİ (ADALET 1. KURAL): kendi haftalık limiti içinde,
+      // kotası dolmamış öğretmenler başka bloktaki taşan yuvaları devralır.
+      weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .forEach((slot) => {
+          const candidates = validTeachers.filter((t) =>
+            canAssign(t, slot, { ignoreBlock: true })
+          );
+          if (candidates.length === 0) return;
+          candidates.sort(
+            (a, b) =>
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+          );
+          assign(candidates[0], slot);
+          borrowedSlots.add(slot.key);
+        });
+
       // FAZ 3 — BOŞ YUVA BIRAKMA: blok içinde haftalık limit esnetilir (HARD CONSTRAINTS KESİNLİKLE KORUNUR)
-      // FAZ 3 — BOŞ YUVA BIRAKMA: blok içinde haftalık limit esnetilir (joker de esnetilir)
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
@@ -503,6 +531,57 @@ export class ConstraintSolver {
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
+        });
+
+      // FAZ 4 — SON ÇARE (BOŞ YUVA KESİNLİKLE BIRAKILMAZ):
+      // Gün aralığı tercihi de esnetilir; yalnızca Pazartesi+Cuma yasağı ve korumalı alanlar korunur.
+      weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .forEach((slot) => {
+          const candidates = validTeachers.filter((t) =>
+            canAssign(t, slot, {
+              ignoreLimit: true,
+              ignoreBlock: true,
+              ignoreJoker: true,
+              ignoreGap: true,
+            })
+          );
+          if (candidates.length === 0) return;
+          candidates.sort(
+            (a, b) =>
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+          );
+          assign(candidates[0], slot);
+          forcedSlots.add(slot.key);
+        });
+
+      // FAZ 5 — MUTLAK SON ÇARE (KORUMALI ALAN DESTEĞİ): O blokta yeterli kadro yoksa
+      // (ör. 2 okul öncesi öğretmeni / haftada 5 yuva) diğer öğretmenler destek olur.
+      // Hiçbir yuva boş bırakılmaz; atama "zorunlu destek" olarak işaretlenir.
+      weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .forEach((slot) => {
+          const candidates = validTeachers.filter((t) =>
+            canAssign(t, slot, {
+              ignoreLimit: true,
+              ignoreBlock: true,
+              ignoreProtectedArea: true,
+              ignoreJoker: true,
+              ignoreGap: true,
+            })
+          );
+          if (candidates.length === 0) return;
+          candidates.sort(
+            (a, b) =>
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+          );
+          assign(candidates[0], slot);
+          forcedSlots.add(slot.key);
+          borrowedSlots.add(slot.key);
         });
     });
 
@@ -580,7 +659,14 @@ export class ConstraintSolver {
         return true;
       };
 
-      if (!isMatchingBlock(t, aBlock)) return false;
+      const aArea = areas.find((x) => x.id === a.areaId);
+      const sharedA = !!aArea?.isShared;
+      // Ortak alanlarda ve kapasite taşması dengelemesinde blok esnetilir; korumalı alanlar hariç
+      if (!sharedA) {
+        if (aBlock === 'İdare') return false;
+        if (aBlock === 'Özel Eğitim' && !isSpcTeacher(t)) return false;
+        if ((aBlock === 'Okul Öncesi' || aBlock === 'Anaokulu') && !isPreTeacher(t)) return false;
+      }
       // Dengeleme sırasında kimse haftada 2'yi geçmez
       if ((counts[t.id] || 0) >= Math.max(2, Math.min(2, t.weeklyLimit))) return false;
       if (list.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
@@ -632,6 +718,31 @@ export class ConstraintSolver {
         target.conflictReason = undefined;
         target.explanation = `Adalet dengelemesi: haftalık nöbet yükü eşitlendiği için ${lo.name} görevlendirildi.`;
       }
+    });
+
+    // --- SON GÜVENLİK SÜPÜRMESİ: HİÇBİR YUVA BOŞ KALMAZ ---
+    // Fazlar sonrası boş kalan yuvalar (nadiren kadro/izin kombinasyonu) en az yüklü uygun
+    // öğretmene zorunlu destek görevi olarak verilir.
+    assignments.forEach((a) => {
+      if (a.teacherId) return;
+      const cands = validTeachers.filter((t) => {
+        if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
+        if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
+        if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+        if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
+        return true;
+      });
+      if (cands.length === 0) return;
+      cands.sort((x, y) => (periodCount[x.id] || 0) - (periodCount[y.id] || 0));
+      const pick = cands[0];
+      a.teacherId = pick.id;
+      a.teacherName = pick.name;
+      a.teacherRole = pick.role;
+      a.conflictLevel = 'none';
+      a.conflictReason = undefined;
+      a.explanation =
+        'Boş yuva kapatıldı: kadro yetersizliği nedeniyle zorunlu destek ataması yapıldı.';
+      periodCount[pick.id] = (periodCount[pick.id] || 0) + 1;
     });
 
     // --- Kilitli görevleri koru (yeniden planlamada manuel kilitler kaybolmasın) ---
