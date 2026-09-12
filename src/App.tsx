@@ -58,11 +58,14 @@ export const App: React.FC = () => {
       ...state.auditLogs,
     ];
 
+    const now = new Date();
+    const formattedTime = now.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
     const updatedNotifs = [
       {
         id: generateId(),
         title: 'Yeni Nöbet Planı Hazır',
-        message: `${newPlan.title} başarıyla oluşturuldu. İnceleyip yayına alabilirsiniz.`,
+        message: `${formattedTime} — ${newPlan.title} başarıyla oluşturuldu. İnceleyip onaylayabilirsiniz.`,
         timestamp: new Date().toISOString(),
         type: 'success' as const,
         read: false,
@@ -261,6 +264,16 @@ export const App: React.FC = () => {
                         : prev.currentPlan;
                     return { ...prev, savedPlans: updatedPlans, currentPlan: updatedCurrent };
                   });
+                }}
+                onDeletePlan={(planId) => {
+                  setState((prev) => {
+                    const newSaved = prev.savedPlans.filter((p) => p.id !== planId);
+                    const newCurrent = prev.currentPlan?.id === planId ? (newSaved[0] || null) : prev.currentPlan;
+                    return { ...prev, savedPlans: newSaved, currentPlan: newCurrent };
+                  });
+                }}
+                onClearAllPlans={() => {
+                  setState((prev) => ({ ...prev, savedPlans: [], currentPlan: null }));
                 }}
                 onNavigateToExport={() => setActiveTab('exportHub')}
               />

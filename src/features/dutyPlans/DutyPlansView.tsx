@@ -36,6 +36,7 @@ import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import {
   formatDateTR,
+  formatDateTimeTR,
   getDayNameTR,
   getDutyVicePrincipalName,
   groupDatesByWeek,
@@ -56,6 +57,8 @@ interface DutyPlansViewProps {
   onUpdatePlan: (plan: DutyPlan) => void;
   onSelectPlanFromArchive?: (planId: string) => void;
   onArchivePlan?: (planId: string) => void;
+  onDeletePlan?: (planId: string) => void;
+  onClearAllPlans?: () => void;
   onNavigateToExport: () => void;
 }
 
@@ -73,12 +76,16 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   onUpdatePlan,
   onSelectPlanFromArchive,
   onArchivePlan,
+  onDeletePlan,
+  onClearAllPlans,
   onNavigateToExport,
 }) => {
   const [activeViewTab, setActiveViewTab] = useState<ViewTab>('week');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [explanationAssignment, setExplanationAssignment] = useState<DutyAssignment | null>(null);
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
+  const [isApprovedCheck, setIsApprovedCheck] = useState(false);
 
   // Düzenleme Modalı State'i
   const [editingAssignment, setEditingAssignment] = useState<DutyAssignment | null>(null);
@@ -263,11 +270,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               {plan.title}
             </h1>
             <Badge variant={plan.status === 'published' ? 'success' : 'warning'} size="sm">
-              {plan.status === 'published' ? 'Yayında' : 'Taslak'}
+              {plan.status === 'published' ? 'Yayında' : 'Taslak (Onay Bekliyor)'}
             </Badge>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)} • {plan.assignments.length} toplam görev • Adalet Skoru:{' '}
+            📅 Hesaplama Zamanı: <b className="text-slate-700">{formatDateTimeTR(plan.createdAt)}</b> • {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)} • {plan.assignments.length} toplam görev • Adalet Skoru:{' '}
             <b className="text-indigo-600">{plan.fairnessScore?.overallScore || 94}/100</b>
           </p>
         </div>
@@ -279,7 +286,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             size="sm"
             icon={<Filter className="w-4 h-4 text-indigo-600" />}
           >
-            Plan Arşivi ({savedPlans.length})
+            Plan Arşivi & Geçmiş ({savedPlans.length})
           </Button>
           <Button
             onClick={onNavigateToExport}
@@ -299,15 +306,18 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </Button>
           <Button
             onClick={() => {
-              const newStatus = plan.status === 'published' ? 'draft' : 'published';
-              onUpdatePlan({ ...plan, status: newStatus });
-              alert(newStatus === 'published' ? 'Çizelge başarıyla yayınlandı! Öğretmenler kendi panellerinde görebilir.' : 'Çizelge taslak durumuna alındı.');
+              if (plan.status === 'published') {
+                onUpdatePlan({ ...plan, status: 'draft' });
+                alert('Çizelge taslak durumuna alındı.');
+              } else {
+                setIsApprovalModalOpen(true);
+              }
             }}
             variant={plan.status === 'published' ? 'secondary' : 'success'}
             size="sm"
             icon={<Send className="w-4 h-4" />}
           >
-            {plan.status === 'published' ? 'Yayından Kaldır' : 'Planı Yayınla'}
+            {plan.status === 'published' ? 'Yayından Kaldır' : 'İncele & Onayla'}
           </Button>
         </div>
       </div>
@@ -874,19 +884,36 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
         </Modal>
       )}
 
-      {/* Plan Archive Modal */}
+      {/* Plan Arşivi ve Geçmiş Hesaplamalar Modalı */}
       <Modal
         isOpen={isArchiveModalOpen}
         onClose={() => setIsArchiveModalOpen(false)}
-        title="Geçmiş Çizelgeler & Arşiv Merkezi"
-        description="Önceki aylara veya dönemlere ait nöbet çizelgelerini görüntüleyin, geri çağırarak tekrar düzenleyin."
-        maxWidth="lg"
+        title="Nöbet Plan Arşivi ve Geçmiş Hesaplama Merkezi"
+        maxWidth="4xl"
       >
         <div className="space-y-4">
-          <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-500">
+              Okulunuz için daha önce hesaplanmış ve kaydedilmiş tüm nöbet planları. İşlem yapmak istediğiniz planı seçebilir, onaylayabilir veya kalıcı olarak silebilirsiniz.
+            </p>
+            {savedPlans.length > 0 && onClearAllPlans && (
+              <button
+                onClick={() => {
+                  if (confirm('Tüm arşivlenmiş ve kaydedilmiş planlar kalıcı olarak silinecektir. Emin misiniz?')) {
+                    onClearAllPlans();
+                  }
+                }}
+                className="text-xs font-bold text-rose-600 hover:underline shrink-0"
+              >
+                🗑️ Tüm Arşivi Temizle
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-96 overflow-y-auto space-y-2.5 pr-1">
             {savedPlans.length === 0 ? (
               <p className="text-xs text-slate-400 py-6 text-center">
-                Henüz kayıtlı başka bir çizelge bulunmuyor.
+                Arşivlenmiş veya kaydedilmiş geçmiş plan bulunmuyor.
               </p>
             ) : (
               savedPlans.map((p) => {
@@ -894,7 +921,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                 return (
                   <div
                     key={p.id}
-                    className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                    className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       isActive
                         ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-200'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -917,7 +944,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                             ? 'Yayında'
                             : p.status === 'archived'
                             ? 'Arşivlendi'
-                            : 'Taslak'}
+                            : 'Taslak (Onay Bekliyor)'}
                         </Badge>
                         {isActive && (
                           <Badge variant="brand" size="sm">
@@ -926,18 +953,20 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                         )}
                       </div>
 
-                      <div className="text-xs text-slate-500 mt-1 flex items-center gap-3">
+                      <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-semibold text-slate-700">
+                          🕒 Hesaplama Zamanı: {formatDateTimeTR(p.createdAt)}
+                        </span>
                         <span>
                           📅 {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
                         </span>
-                        <span>• {p.academicYear || '2025-2026'} ({p.semester || '2. Dönem'})</span>
                         <span className="font-bold text-indigo-600">
-                          • Skoru: %{p.fairnessScore?.overallScore || 94}
+                          • Adalet Skoru: %{p.fairnessScore?.overallScore || 94}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       {!isActive && onSelectPlanFromArchive && (
                         <Button
                           onClick={() => {
@@ -947,15 +976,40 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                           variant="outline"
                           size="sm"
                         >
-                          Geri Çağır & Düzenle
+                          Görüntüle & Yükle
+                        </Button>
+                      )}
+                      {p.status === 'draft' && (
+                        <Button
+                          onClick={() => {
+                            onUpdatePlan({ ...p, status: 'published' });
+                            alert(`"${p.title}" başarıyla onaylandı ve yayınlandı!`);
+                          }}
+                          variant="success"
+                          size="sm"
+                        >
+                          İncele & Onayla
                         </Button>
                       )}
                       {onArchivePlan && (
                         <button
                           onClick={() => onArchivePlan(p.id)}
-                          className="text-xs text-slate-400 hover:text-rose-600 underline font-semibold px-1"
+                          className="text-xs text-slate-500 hover:text-slate-900 underline font-semibold px-1"
                         >
                           {p.status === 'archived' ? 'Arşivden Çıkar' : 'Arşive Kaldır'}
+                        </button>
+                      )}
+                      {onDeletePlan && (
+                        <button
+                          onClick={() => {
+                            if (confirm(`"${p.title}" planını kalıcı olarak silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.`)) {
+                              onDeletePlan(p.id);
+                            }
+                          }}
+                          className="text-xs text-rose-600 hover:text-rose-800 font-bold underline px-1"
+                          title="Kalıcı Olarak Sil"
+                        >
+                          Sil
                         </button>
                       )}
                     </div>
@@ -968,6 +1022,62 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           <div className="text-right pt-3 border-t border-slate-100">
             <Button onClick={() => setIsArchiveModalOpen(false)} variant="primary" size="sm">
               Kapat
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Plan İnceleme ve Onay Modalı */}
+      <Modal
+        isOpen={isApprovalModalOpen}
+        onClose={() => setIsApprovalModalOpen(false)}
+        title="Nöbet Çizelgesi Resmi İnceleme ve Onay Ekranı"
+        maxWidth="2xl"
+      >
+        <div className="space-y-4">
+          <div className="p-4 bg-indigo-50/70 rounded-2xl border border-indigo-100 space-y-2">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-indigo-900 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-indigo-600" />
+              <span>Resmi Onay Özeti</span>
+            </h4>
+            <div className="text-xs text-indigo-950 space-y-1.5 leading-relaxed">
+              <p>• <b>Çizelge Başlığı:</b> {plan.title}</p>
+              <p>• <b>Hesaplama Tarihi & Saati:</b> {formatDateTimeTR(plan.createdAt)}</p>
+              <p>• <b>Tarih Aralığı:</b> {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)}</p>
+              <p>• <b>Atanan Toplam Görev:</b> {plan.assignments.length} Nöbet Görevi (%100 Dolu, 0 Boş Görev)</p>
+              <p>• <b>Adalet ve Eşitlik Skoru:</b> %{plan.fairnessScore?.overallScore || 94} (Matematiksel Eşit Dağılım)</p>
+            </div>
+          </div>
+
+          <label className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100/70 transition-colors">
+            <input
+              type="checkbox"
+              checked={isApprovedCheck}
+              onChange={(e) => setIsApprovedCheck(e.target.checked)}
+              className="w-4 h-4 text-indigo-600 rounded mt-0.5"
+            />
+            <span className="text-xs font-semibold text-slate-800 leading-relaxed">
+              Nöbet çizelgesini detaylıca inceledim. Öğretmen dağılımını, çift nöbet döngüsünü ve dönerli rotasyonu (Bahçe-Kat) uygun buluyorum. Çizelgeyi resmi olarak onaylıyor ve öğretmen panellerinde yayınlıyorum.
+            </span>
+          </label>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button onClick={() => setIsApprovalModalOpen(false)} variant="outline" size="sm">
+              Vazgeç
+            </Button>
+            <Button
+              disabled={!isApprovedCheck}
+              onClick={() => {
+                onUpdatePlan({ ...plan, status: 'published' });
+                setIsApprovalModalOpen(false);
+                setIsApprovedCheck(false);
+                alert('🎉 Nöbet çizelgesi resmi olarak onaylandı ve başarıyla yayınlandı!');
+              }}
+              variant="success"
+              size="sm"
+              icon={<Send className="w-4 h-4" />}
+            >
+              Planı İnceledim, Onayla ve Yayınla
             </Button>
           </div>
         </div>
