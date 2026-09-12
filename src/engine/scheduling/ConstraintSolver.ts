@@ -32,9 +32,327 @@ interface RequiredSlot {
 
 export class ConstraintSolver {
   /**
-   * Solve scheduling problem using Recursive Backtracking with Strict A-B-A-B Area Rotation & Automatic Validation Gatekeeper
+   * HAFTALIK KAPSAMA & ADALET MOTORU (v2)
+   *
+   * Kurallar:
+   *  1) Her uygun öğretmen her hafta EN AZ 1 nöbet alır (yeterli uygun yuva varsa).
+   *  2) Haftalık limit (weeklyLimit) kesin üst sınırdır; fazla yuvalar sırayla dağıtılır.
+   *  3) Çift nöbetler arası en az minDaysBetweenDuties+1 gün boşluk; Pazartesi+Cuma yasak.
+   *  4) İkinci nöbet Cuma olmak zorunda değil — gün çiftleri serbesttir.
+   *  5) Adalet: dönem nöbet sayısı, toplam zorluk, gün ve alan dağılımı dengelenir.
+   *  6) Deterministik: aynı girdi → aynı çizelge.
    */
   public static solve(
+    options: PlanGenerationOptions,
+    teachers: Teacher[],
+    areas: DutyArea[],
+    calendar: CalendarEvent[],
+    rules: DutyRuleConfig
+  ): DutyPlan {
+    return ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+  }
+
+  private static solveWeekly(
+    options: PlanGenerationOptions,
+    teachers: Teacher[],
+    areas: DutyArea[],
+    calendar: CalendarEvent[],
+    rules: DutyRuleConfig
+  ): DutyPlan {
+    const activeAreas = areas.filter(
+      (a) => !options.selectedAreaIds || options.selectedAreaIds.includes(a.id)
+    );
+    const validTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
+
+    const isPreTeacher = (t: Teacher) =>
+      t.fixedBlock === 'Okul Öncesi' ||
+      t.fixedBlock === 'Anaokulu' ||
+      t.branch.toLowerCase().includes('anasınıfı') ||
+      t.branch.toLowerCase().includes('okul öncesi');
+    const isSpcTeacher = (t: Teacher) =>
+      t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
+    const blockOf = (area: DutyArea) => area.block || 'İlkokul';
+
+    // --- Günleri üret (tatil ve hafta sonu filtresiyle) ---
+    interface DayInfo {
+      dateStr: string;
+      dayOfWeek: number;
+      weekKey: string;
+    }
+    const days: DayInfo[] = [];
+    const curr = new Date(options.startDate + 'T00:00:00');
+    const end = new Date(options.endDate + 'T00:00:00');
+    while (curr <= end) {
+      const dateStr = toLocalDateISO(curr);
+      const dayOfWeek = curr.getDay();
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const holiday = calendar.find(
+        (h) => dateStr >= h.startDate && dateStr <= h.endDate && h.isNoDutyDay
+      );
+      const isOff = !!holiday || (isWeekend && !options.includeWeekends);
+      if (!isOff) {
+        days.push({
+          dateStr,
+          dayOfWeek,
+          weekKey: `${curr.getFullYear()}-${getWeekNumber(curr)}`,
+        });
+      }
+      curr.setDate(curr.getDate() + 1);
+    }
+
+    // --- Yuvaları üret ---
+    interface Slot {
+      key: string;
+      dateStr: string;
+      dayOfWeek: number;
+      weekKey: string;
+      area: DutyArea;
+    }
+    const slots: Slot[] = [];
+    days.forEach((d) => {
+      activeAreas.forEach((area) => {
+        const weekendOverride =
+          options.includeWeekends && (d.dayOfWeek === 0 || d.dayOfWeek === 6);
+        const allowed =
+          weekendOverride || !area.activeDays || area.activeDays.includes(d.dayOfWeek);
+        if (!allowed) return;
+        const required = Math.max(1, area.requiredTeachers || 1);
+        for (let k = 0; k < required; k++) {
+          slots.push({
+            key: `${d.dateStr}|${area.id}|${k}`,
+            dateStr: d.dateStr,
+            dayOfWeek: d.dayOfWeek,
+            weekKey: d.weekKey,
+            area,
+          });
+        }
+      });
+    });
+
+    // --- Takip yapıları ---
+    const slotTeacher: Record<string, Teacher | undefined> = {};
+    const periodCount: Record<string, number> = {};
+    const periodDifficulty: Record<string, number> = {};
+    const areaCount: Record<string, Record<string, number>> = {};
+    const dayHistory: Record<string, Record<number, number>> = {};
+    const lastDutyDate: Record<string, string> = {};
+    validTeachers.forEach((t) => {
+      periodCount[t.id] = 0;
+      periodDifficulty[t.id] = 0;
+      areaCount[t.id] = {};
+      dayHistory[t.id] = {};
+    });
+
+    const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
+
+    // --- Hafta hafta ata ---
+    const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
+    weekKeys.forEach((wk) => {
+      const weekSlots = slots.filter((s) => s.weekKey === wk);
+      const weekCount: Record<string, number> = {};
+      const weekDays: Record<string, number[]> = {};
+      const dayTaken: Record<string, boolean> = {};
+
+      const canAssign = (t: Teacher, slot: Slot): boolean => {
+        if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
+        if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
+        if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
+        if ((weekCount[t.id] || 0) >= t.weeklyLimit) return false;
+        if (dayTaken[`${t.id}|${slot.dateStr}`]) return false;
+
+        const b = blockOf(slot.area);
+        if (b === 'İdare') {
+          if (t.role !== 'Müdür Yardımcısı') return false;
+        } else if (t.role === 'Müdür Yardımcısı') {
+          return false;
+        }
+        if (b === 'Özel Eğitim' && !isSpcTeacher(t)) return false;
+        if ((b === 'Okul Öncesi' || b === 'Anaokulu') && !isPreTeacher(t)) return false;
+        if (
+          (isPreTeacher(t) || isSpcTeacher(t)) &&
+          b !== 'Özel Eğitim' &&
+          b !== 'Okul Öncesi' &&
+          b !== 'Anaokulu'
+        ) {
+          return false;
+        }
+
+        // Aynı hafta gün kuralları (Pzt+Cuma yasak, en az bir gün boşluk)
+        for (const d of weekDays[t.id] || []) {
+          const minD = Math.min(d, slot.dayOfWeek);
+          const maxD = Math.max(d, slot.dayOfWeek);
+          if (minD === 1 && maxD === 5) return false;
+          if (maxD - minD < requiredGap) return false;
+        }
+        return true;
+      };
+
+      const assign = (t: Teacher, slot: Slot) => {
+        slotTeacher[slot.key] = t;
+        weekCount[t.id] = (weekCount[t.id] || 0) + 1;
+        periodCount[t.id] = (periodCount[t.id] || 0) + 1;
+        periodDifficulty[t.id] = (periodDifficulty[t.id] || 0) + (slot.area.difficultyWeight || 1);
+        areaCount[t.id][slot.area.id] = (areaCount[t.id][slot.area.id] || 0) + 1;
+        dayHistory[t.id][slot.dayOfWeek] = (dayHistory[t.id][slot.dayOfWeek] || 0) + 1;
+        if (!weekDays[t.id]) weekDays[t.id] = [];
+        weekDays[t.id].push(slot.dayOfWeek);
+        dayTaken[`${t.id}|${slot.dateStr}`] = true;
+        lastDutyDate[t.id] = slot.dateStr;
+      };
+
+      const slotScoreFor = (t: Teacher, slot: Slot) => {
+        const timesArea = areaCount[t.id]?.[slot.area.id] || 0;
+        const timesDay = dayHistory[t.id]?.[slot.dayOfWeek] || 0;
+        // Zorluga göre adalet: zorluk yükü düşük olan öğretmen zor alana öncelik verilir
+        const avgDifficulty = validTeachers.length
+          ? Object.values(periodDifficulty).reduce((a, b) => a + b, 0) / validTeachers.length
+          : 0;
+        const difficultyBias =
+          (periodDifficulty[t.id] || 0) < avgDifficulty ? (slot.area.difficultyWeight || 1) * 8 : 0;
+        return difficultyBias - timesArea * 120 - timesDay * 60;
+      };
+
+      // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver
+      const coverageOrder = [...validTeachers].sort(
+        (a, b) =>
+          (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+          (periodDifficulty[a.id] || 0) - (periodDifficulty[b.id] || 0) ||
+          a.name.localeCompare(b.name, 'tr')
+      );
+
+      coverageOrder.forEach((t) => {
+        if ((weekCount[t.id] || 0) > 0) return;
+        const candidates = weekSlots.filter((s) => !slotTeacher[s.key] && canAssign(t, s));
+        if (candidates.length === 0) return;
+        candidates.sort(
+          (x, y) =>
+            slotScoreFor(t, y) - slotScoreFor(t, x) ||
+            (y.area.difficultyWeight || 1) - (x.area.difficultyWeight || 1)
+        );
+        assign(t, candidates[0]);
+      });
+
+      // FAZ 2 — KALAN YUVALAR: çift nöbet (haftalık limit izin verdiğince), en az yüklüye
+      const openSlots = weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .sort((a, b) => (b.area.difficultyWeight || 1) - (a.area.difficultyWeight || 1));
+
+      openSlots.forEach((slot) => {
+        const candidates = validTeachers.filter((t) => canAssign(t, slot));
+        if (candidates.length === 0) return;
+        candidates.sort(
+          (a, b) =>
+            (weekCount[a.id] || 0) - (weekCount[b.id] || 0) ||
+            (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+            slotScoreFor(b, slot) - slotScoreFor(a, slot)
+        );
+        assign(candidates[0], slot);
+      });
+    });
+
+    // --- Atamaları oluştur (yuva sırası korunur; boş yuvalar işaretlenir) ---
+    const assignments: DutyAssignment[] = slots.map((slot) => {
+      const t = slotTeacher[slot.key];
+      if (t) {
+        return {
+          id: generateId(),
+          date: slot.dateStr,
+          dayOfWeek: slot.dayOfWeek,
+          dayName: getDayNameTR(slot.dateStr),
+          areaId: slot.area.id,
+          areaName: slot.area.name,
+          areaBlock: slot.area.block,
+          areaDifficulty: slot.area.difficultyWeight || 1,
+          teacherId: t.id,
+          teacherName: t.name,
+          teacherRole: t.role,
+          isLocked: false,
+          explanation: `${slot.area.name} nöbeti; haftalık kapsama ve zorluk/gün adaleti dengesiyle atandı.`,
+          conflictLevel: 'none',
+        };
+      }
+      return {
+        id: generateId(),
+        date: slot.dateStr,
+        dayOfWeek: slot.dayOfWeek,
+        dayName: getDayNameTR(slot.dateStr),
+        areaId: slot.area.id,
+        areaName: slot.area.name,
+        areaBlock: slot.area.block,
+        areaDifficulty: slot.area.difficultyWeight || 1,
+        teacherId: null,
+        teacherName: 'Atanmadı (Boş Görev)',
+        teacherRole: 'Öğretmen',
+        isLocked: false,
+        conflictLevel: 'warning',
+        conflictReason: 'Bu yuva için uygun aday bulunamadı (kadro/limit/muafiyet kısıtları).',
+      };
+    });
+
+    // --- Kilitli görevleri koru (yeniden planlamada manuel kilitler kaybolmasın) ---
+    if (options.preserveLockedAssignments && options.preserveLockedAssignments.length > 0) {
+      const weekKeyOfDate = (d: string) => {
+        const dt = new Date(d + 'T00:00:00');
+        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+      };
+      options.preserveLockedAssignments
+        .filter((la) => la.isLocked && la.teacherId)
+        .forEach((la) => {
+          const target = assignments.find((x) => x.date === la.date && x.areaId === la.areaId);
+          if (!target) return;
+          const wk = weekKeyOfDate(la.date);
+          assignments.forEach((x) => {
+            if (
+              x.id !== target.id &&
+              x.teacherId === la.teacherId &&
+              weekKeyOfDate(x.date) === wk
+            ) {
+              x.teacherId = null;
+              x.teacherName = 'Atanmadı (Boş Görev)';
+              x.conflictLevel = 'warning';
+              x.conflictReason = 'Kilitli görev korunduğu için boşaltıldı.';
+            }
+          });
+          target.teacherId = la.teacherId;
+          target.teacherName = la.teacherName;
+          target.teacherRole = la.teacherRole;
+          target.isLocked = true;
+          target.explanation = la.explanation || 'Kilitli görev korundu.';
+          target.conflictLevel = 'none';
+          target.conflictReason = undefined;
+        });
+    }
+
+    const fairnessScore = FairnessCalculator.calculate(assignments, teachers, areas);
+
+    return {
+      id: generateId(),
+      title: options.title,
+      startDate: options.startDate,
+      endDate: options.endDate,
+      includeWeekends: options.includeWeekends,
+      status: 'draft',
+      assignments,
+      fairnessScore,
+      versions: [
+        {
+          version: 1,
+          timestamp: new Date().toISOString(),
+          note: 'Haftalık Kapsama & Adalet Motoru (v2): her öğretmen haftada 1, gün çiftleri serbest.',
+          assignments: [...assignments],
+          fairnessScore,
+        },
+      ],
+      currentVersion: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Eski kısıt-tabanlı geri izlemeli çözücü (yedek / referans).
+   */
+  private static solveLegacy(
     options: PlanGenerationOptions,
     teachers: Teacher[],
     areas: DutyArea[],
@@ -282,10 +600,10 @@ export class ConstraintSolver {
           }
         }
 
-        // KESİNLİKLE YASAK ÇİFT NÖBET GÜN KOMBİNASYONLARI (AYNI HAFTA İÇİNDE):
-        // 1) Pazartesi (1) ve Cuma (5) ÇİFT NÖBETİ KESİNLİKLE YASAKTIR!
-        // 2) Ardışık gün nöbetleri KESİNLİKLE YASAKTIR! (En az 1 veya 2 gün aralık olmalıdır)
-        if (!isSpecialBlock) {
+        // KESİNLİKLE YASAK ÇİFT NÖBET GÜN KOMBİNASYONLARI (AYNI HAFTA İÇİNDE) — TÜM BLOKLARDA:
+        // 1) Pazartesi (1) ve Cuma (5) çift nöbeti YASAK
+        // 2) Ardışık gün (en az minDaysBetweenDuties boşluk) YASAK
+        {
           const existingDaysInWeek = teacherWeeklyDays[teacher.id]?.[slot.weekNum] || [];
           if (existingDaysInWeek.length > 0) {
             const currentDay = slot.dayOfWeek;
@@ -372,34 +690,15 @@ export class ConstraintSolver {
             const existingDaysA = teacherWeeklyDays[a.id]?.[slot.weekNum] || [];
             const existingDaysB = teacherWeeklyDays[b.id]?.[slot.weekNum] || [];
 
-            const getDayPairScore = (firstDay: number, currentDay: number, week: number) => {
+            const getDayPairScore = (firstDay: number, currentDay: number, _week: number) => {
               const minD = Math.min(firstDay, currentDay);
               const maxD = Math.max(firstDay, currentDay);
 
-              if (minD === 1 && maxD === 5) return -1000; // Pzt-Cum FORBIDDEN
-              if (maxD - minD <= 1) return -1000; // Consecutive FORBIDDEN
+              // Yasaklar dışında gün çifti SERBESTTİR (ikinci nöbet Cuma olmak zorunda değil).
+              if (minD === 1 && maxD === 5) return -1000; // Pzt-Cum YASAK
+              if (maxD - minD <= 1) return -1000; // Ardışık gün YASAK
 
-              const weekMod = week % 3;
-              if (weekMod === 1) {
-                if (minD === 2 && maxD === 5) return 150; // Sal-Cum
-                if (minD === 1 && maxD === 4) return 140; // Pzt-Prş
-                if (minD === 1 && maxD === 3) return 110; // Pzt-Çrş
-                if (minD === 2 && maxD === 4) return 110; // Sal-Prş
-                if (minD === 3 && maxD === 5) return 110; // Çrş-Cum
-              } else if (weekMod === 2) {
-                if (minD === 1 && maxD === 3) return 150; // Pzt-Çrş
-                if (minD === 2 && maxD === 4) return 140; // Sal-Prş
-                if (minD === 1 && maxD === 4) return 110; // Pzt-Prş
-                if (minD === 2 && maxD === 5) return 110; // Sal-Cum
-                if (minD === 3 && maxD === 5) return 110; // Çrş-Cum
-              } else {
-                if (minD === 3 && maxD === 5) return 150; // Çrş-Cum
-                if (minD === 1 && maxD === 4) return 140; // Pzt-Prş
-                if (minD === 2 && maxD === 5) return 110; // Sal-Cum
-                if (minD === 1 && maxD === 3) return 110; // Pzt-Çrş
-                if (minD === 2 && maxD === 4) return 110; // Sal-Prş
-              }
-              return 50;
+              return 60; // Tüm geçerli gün çiftleri eşit değerdedir
             };
 
             let bonusA = 0;
@@ -564,6 +863,97 @@ export class ConstraintSolver {
             conflictReason: 'Bu tarih ve alan için hiçbir uygun aday bulunamadı.',
           });
         }
+      });
+
+      // --- KAPSAMA & ADALET ONARIMI ---
+      // Amaç: her uygun öğretmen her hafta EN AZ 1 nöbet alsın ve nöbet yükü dengelensin.
+      // Yöntem: o hafta nöbeti olmayan öğretmene, aynı hafta 2+ nöbeti olan (dönem yükü en yüksek)
+      // bir öğretmenin görevini devretmek. Kurallar (muafiyet, izin, müsaitlik, Pzt+Cuma, ardışık gün,
+      // blok izolasyonu, haftalık limit) devir sırasında yeniden kontrol edilir.
+      const weekKeyOf = (d: string) => {
+        const dt = new Date(d + 'T00:00:00');
+        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+      };
+      const repairGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
+      const areaByIdLocal = new Map(areas.map((a) => [a.id, a]));
+      const allWeekKeys = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();
+
+      allWeekKeys.forEach((wk) => {
+        const weekAssignments = assignments.filter((a) => weekKeyOf(a.date) === wk);
+        const weekCount: Record<string, number> = {};
+        weekAssignments.forEach((a) => {
+          if (a.teacherId) weekCount[a.teacherId] = (weekCount[a.teacherId] || 0) + 1;
+        });
+
+        const canTake = (t: Teacher, a: DutyAssignment): boolean => {
+          if (!t.active || t.id === a.teacherId) return false;
+          if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
+          if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
+          if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+          if ((weekCount[t.id] || 0) >= t.weeklyLimit) return false;
+
+          const area = areaByIdLocal.get(a.areaId);
+          if (!area) return false;
+          const aBlock = area.block || 'İlkokul';
+
+          const isPre = t.fixedBlock === 'Okul Öncesi' || t.fixedBlock === 'Anaokulu' ||
+            t.branch.toLowerCase().includes('anasınıfı') || t.branch.toLowerCase().includes('okul öncesi');
+          const isSpc = t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
+
+          if (aBlock === 'İdare') {
+            if (t.role !== 'Müdür Yardımcısı') return false;
+          } else if (t.role === 'Müdür Yardımcısı') {
+            return false;
+          }
+          if (aBlock === 'Özel Eğitim' && !isSpc) return false;
+          if ((aBlock === 'Okul Öncesi' || aBlock === 'Anaokulu') && !isPre) return false;
+          if ((isPre || isSpc) && aBlock !== 'Özel Eğitim' && aBlock !== 'Okul Öncesi' && aBlock !== 'Anaokulu') {
+            return false;
+          }
+
+          // Aynı hafta gün kuralları
+          const existingDays = weekAssignments
+            .filter((x) => x.teacherId === t.id)
+            .map((x) => x.dayOfWeek);
+          for (const d of existingDays) {
+            const minD = Math.min(d, a.dayOfWeek);
+            const maxD = Math.max(d, a.dayOfWeek);
+            if (minD === 1 && maxD === 5) return false;
+            if (maxD - minD < repairGap) return false;
+          }
+
+          return true;
+        };
+
+        const dutyLess = validTeachers.filter((t) => !weekCount[t.id]);
+
+        dutyLess.forEach((tl) => {
+          // Donör: bu hafta 2+ nöbeti olan, kilitsiz ve devredilebilir görevi olan öğretmen
+          const donorAssignments = weekAssignments
+            .filter(
+              (a) =>
+                !!a.teacherId &&
+                !a.isLocked &&
+                (weekCount[a.teacherId] || 0) >= 2 &&
+                canTake(tl, a)
+            )
+            .sort(
+              (x, y) =>
+                (periodDutyTracker[y.teacherId!] || 0) - (periodDutyTracker[x.teacherId!] || 0)
+            );
+
+          const donor = donorAssignments[0];
+          if (!donor) return;
+
+          weekCount[donor.teacherId!] = (weekCount[donor.teacherId!] || 1) - 1;
+          weekCount[tl.id] = (weekCount[tl.id] || 0) + 1;
+          donor.teacherId = tl.id;
+          donor.teacherName = tl.name;
+          donor.teacherRole = tl.role;
+          donor.conflictLevel = 'none';
+          donor.conflictReason = undefined;
+          donor.explanation = `Haftalık kapsama & adalet onarımı: bu hafta nöbeti olmayan ${tl.name} görevlendirildi.`;
+        });
       });
 
       const fairnessScore = FairnessCalculator.calculate(assignments, teachers, areas);
