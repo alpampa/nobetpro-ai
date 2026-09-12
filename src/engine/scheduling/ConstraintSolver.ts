@@ -228,6 +228,16 @@ export class ConstraintSolver {
           }
         }
 
+        // Aynı hafta ve haftalar arası ardışık gün ve çakışma kontrolleri
+        if (lastDutyDate[t.id]) {
+          const lastDate = new Date(lastDutyDate[t.id]);
+          const currDate = new Date(slot.dateStr);
+          const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 3600 * 24));
+          if (diffDays <= 1) {
+            return false; // Ardışık gün (Cuma -> Pazartesi dahil veya üst üste günler) KESİNLİKLE YASAK!
+          }
+        }
+
         // Aynı hafta gün kuralları (Pzt+Cuma yasak, en az bir gün boşluk)
         if (!opts?.ignoreGap) {
           for (const d of weekDays[t.id] || []) {
