@@ -325,6 +325,28 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   const rulesSatisfied = weeklyMisses.length === 0 && doubleIssues.length === 0;
 
+  // ---- ÇİFT NÖBET ROZETLERİ ----
+  // Aynı haftada 2+ nöbeti olan öğretmenin HER iki nöbeti de rozetle işaretlenir.
+  const doubleDutyInfo: Record<string, { count: number; index: number }> = {};
+  {
+    const byKey: Record<string, DutyAssignment[]> = {};
+    plan.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const k = `${weekKeyOfDate(a.date)}|${a.teacherId}`;
+      if (!byKey[k]) byKey[k] = [];
+      byKey[k].push(a);
+    });
+    Object.values(byKey).forEach((list) => {
+      if (list.length >= 2) {
+        [...list]
+          .sort((x, y) => x.date.localeCompare(y.date))
+          .forEach((a, i) => {
+            doubleDutyInfo[a.id] = { count: list.length, index: i + 1 };
+          });
+      }
+    });
+  }
+
   const schoolAdminUser = 'Okul Müdürü';
 
   return (
@@ -718,6 +740,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                   <span className="font-bold text-slate-900 text-xs truncate block">
                                     {assignment.teacherName || '— Boş —'}
                                   </span>
+                                  {doubleDutyInfo[assignment.id] && (
+                                    <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-black tracking-wide">
+                                      🔁 ÇİFT NÖBET {doubleDutyInfo[assignment.id].index}/2
+                                    </span>
+                                  )}
                                   {isDoubleDutyInWeek && (
                                     <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-md mt-1">
                                       ⚡ Çift Nöbet (2. Görev)
@@ -828,6 +855,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       Nöbetçi:{' '}
                       <b className="text-indigo-900 font-bold">{assignment.teacherName}</b> (
                       {assignment.teacherRole})
+                      {doubleDutyInfo[assignment.id] && (
+                        <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black">
+                          🔁 ÇİFT NÖBET {doubleDutyInfo[assignment.id].index}/2
+                        </span>
+                      )}
                     </p>
                     {assignment.explanation && (
                       <p className="text-[11px] text-slate-400 mt-1 italic">

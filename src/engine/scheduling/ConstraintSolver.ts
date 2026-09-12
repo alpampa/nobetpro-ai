@@ -145,6 +145,27 @@ export class ConstraintSolver {
 
     const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
 
+    // --- ADALET 1. KURAL: dönem kotası ---
+    // Tüm yuvalar öğretmenlere eşit dağıtılır: öğretmen başına fark en fazla 1 nöbet olur.
+    const quota: Record<string, number> = {};
+    {
+      const denom = Math.max(1, validTeachers.length);
+      const per = Math.floor(slots.length / denom);
+      let rem = slots.length % denom;
+      [...validTeachers]
+        .sort(
+          (a, b) =>
+            (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
+            a.name.localeCompare(b.name, 'tr')
+        )
+        .forEach((t) => {
+          quota[t.id] = per + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem--;
+        });
+    }
+    const remainingQuota = (t: Teacher) => (quota[t.id] || 0) - (periodCount[t.id] || 0);
+    const forcedSlots = new Set<string>();
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
@@ -153,11 +174,15 @@ export class ConstraintSolver {
       const weekDays: Record<string, number[]> = {};
       const dayTaken: Record<string, boolean> = {};
 
-      const canAssign = (t: Teacher, slot: Slot): boolean => {
+      const canAssign = (
+        t: Teacher,
+        slot: Slot,
+        opts?: { ignoreLimit?: boolean; ignoreGap?: boolean }
+      ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
         if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
-        if ((weekCount[t.id] || 0) >= t.weeklyLimit) return false;
+        if (!opts?.ignoreLimit && (weekCount[t.id] || 0) >= t.weeklyLimit) return false;
         if (dayTaken[`${t.id}|${slot.dateStr}`]) return false;
 
         const b = blockOf(slot.area);
@@ -178,11 +203,20 @@ export class ConstraintSolver {
         }
 
         // Aynı hafta gün kuralları (Pzt+Cuma yasak, en az bir gün boşluk)
-        for (const d of weekDays[t.id] || []) {
-          const minD = Math.min(d, slot.dayOfWeek);
-          const maxD = Math.max(d, slot.dayOfWeek);
-          if (minD === 1 && maxD === 5) return false;
-          if (maxD - minD < requiredGap) return false;
+        if (!opts?.ignoreGap) {
+          for (const d of weekDays[t.id] || []) {
+            const minD = Math.min(d, slot.dayOfWeek);
+            const maxD = Math.max(d, slot.dayOfWeek);
+            if (minD === 1 && maxD === 5) return false;
+            if (maxD - minD < requiredGap) return false;
+          }
+        } else {
+          // Son çare: yalnızca Pazartesi+Cuma yasağı korunur
+          for (const d of weekDays[t.id] || []) {
+            const minD = Math.min(d, slot.dayOfWeek);
+            const maxD = Math.max(d, slot.dayOfWeek);
+            if (minD === 1 && maxD === 5) return false;
+          }
         }
         return true;
       };
@@ -212,7 +246,13 @@ export class ConstraintSolver {
         return difficultyBias - timesArea * 120 - timesDay * 60;
       };
 
-      // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver
+      const dayDistanceTo = (t: Teacher, slot: Slot) => {
+        const days = weekDays[t.id] || [];
+        if (days.length === 0) return 99;
+        return Math.min(...days.map((d) => Math.abs(d - slot.dayOfWeek)));
+      };
+
+      // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
       const coverageOrder = [...validTeachers].sort(
         (a, b) =>
           (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
@@ -232,7 +272,7 @@ export class ConstraintSolver {
         assign(t, candidates[0]);
       });
 
-      // FAZ 2 — KALAN YUVALAR: çift nöbet (haftalık limit izin verdiğince), en az yüklüye
+      // FAZ 2 — KALAN YUVALAR: dönem kotası eşit dağıtılır (limit dahilinde)
       const openSlots = weekSlots
         .filter((s) => !slotTeacher[s.key])
         .sort((a, b) => (b.area.difficultyWeight || 1) - (a.area.difficultyWeight || 1));
@@ -242,12 +282,47 @@ export class ConstraintSolver {
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) =>
-            (weekCount[a.id] || 0) - (weekCount[b.id] || 0) ||
+            remainingQuota(b) - remainingQuota(a) ||
+            dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
             (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
             slotScoreFor(b, slot) - slotScoreFor(a, slot)
         );
         assign(candidates[0], slot);
       });
+
+      // FAZ 3 — BOŞ YUVA BIRAKMA: haftalık limit esnetilir (gün aralığı korunur)
+      weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .forEach((slot) => {
+          const candidates = validTeachers.filter((t) => canAssign(t, slot, { ignoreLimit: true }));
+          if (candidates.length === 0) return;
+          candidates.sort(
+            (a, b) =>
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+          );
+          assign(candidates[0], slot);
+          forcedSlots.add(slot.key);
+        });
+
+      // FAZ 4 — SON ÇARE: gün aralığı da esnetilir; yuva asla boş kalmaz
+      weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .forEach((slot) => {
+          const candidates = validTeachers.filter((t) =>
+            canAssign(t, slot, { ignoreLimit: true, ignoreGap: true })
+          );
+          if (candidates.length === 0) return;
+          candidates.sort(
+            (a, b) =>
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+          );
+          assign(candidates[0], slot);
+          forcedSlots.add(slot.key);
+        });
     });
 
     // --- Atamaları oluştur (yuva sırası korunur; boş yuvalar işaretlenir) ---
@@ -267,7 +342,9 @@ export class ConstraintSolver {
           teacherName: t.name,
           teacherRole: t.role,
           isLocked: false,
-          explanation: `${slot.area.name} nöbeti; haftalık kapsama ve zorluk/gün adaleti dengesiyle atandı.`,
+          explanation: forcedSlots.has(slot.key)
+            ? `${slot.area.name} nöbeti; kadro/limit dengesi için zorunlu ek görev olarak atandı.`
+            : `${slot.area.name} nöbeti; haftalık kapsama ve zorluk/gün adaleti dengesiyle atandı.`,
           conflictLevel: 'none',
         };
       }

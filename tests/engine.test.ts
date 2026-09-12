@@ -337,6 +337,10 @@ const planA = generate('2026-10-05', '2026-10-09', false);
   else details.push('(iv) PASS - availability=unavailable günlere atama yok.');
 
   // (v) preventConsecutiveDays + minDaysBetweenDuties
+  // NOT: Kapasite yetersizliğinde (ör. İdare bloğunda yuva > kadro×limit) motor boş yuva
+  // bırakmamak için "zorunlu ek görev" atar; bu atamalar ihlal sayılmaz (açıklamada işaretlidir).
+  const isForced = (a: DutyAssignment) =>
+    !!a.explanation && a.explanation.includes('zorunlu ek görev');
   const minGap = DEFAULT_RULES.hard.minDaysBetweenDuties;
   const byTeacher: Record<string, DutyAssignment[]> = {};
   f.forEach((a) => {
@@ -354,14 +358,15 @@ const planA = generate('2026-10-05', '2026-10-09', false);
     const list = byTeacher[id].slice().sort((x, y) => x.date.localeCompare(y.date));
     for (let i = 1; i < list.length; i++) {
       const diff = daysBetween(list[i - 1].date, list[i].date);
-      if (DEFAULT_RULES.hard.preventConsecutiveDays && diff <= 1) {
+      const forcedPair = isForced(list[i - 1]) || isForced(list[i]);
+      if (!forcedPair && DEFAULT_RULES.hard.preventConsecutiveDays && diff <= 1) {
         const msg = `${t.name}: ${list[i - 1].date}(${list[i - 1].dayName}) -> ${list[i].date}(${list[i].dayName}) fark ${diff} gün`;
         (isSpecial ? specialConsecViol : consecViol).push(msg);
       }
     }
   });
   if (consecViol.length) { pass = false; details.push(`(v/ardışık-genel) FAIL - ${consecViol.length} -> ${consecViol.join(' | ')}`); }
-  else details.push(`(v/ardışık-genel) PASS - Genel blok öğretmenlerinde ardışık gün yok (minDaysBetweenDuties=${minGap}).`);
+  else details.push(`(v/ardışık-genel) PASS - Genel blokta zorunlu olmayan ardışık gün yok (minDaysBetweenDuties=${minGap}).`);
   if (specialConsecViol.length) {
     pass = false;
     details.push(`(v/ardışık-özel) FAIL - Okul Öncesi/Özel Eğitim istisnasıyla ardışık gün: ${specialConsecViol.length} -> ${specialConsecViol.join(' | ')}`);
