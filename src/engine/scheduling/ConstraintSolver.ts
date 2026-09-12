@@ -167,6 +167,9 @@ export class ConstraintSolver {
     const forcedSlots = new Set<string>();
     const borrowedSlots = new Set<string>();
 
+    const lastAssignedAreaId: Record<string, string> = {};
+    const lastAssignedAreaType: Record<string, string> = {};
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
@@ -178,7 +181,7 @@ export class ConstraintSolver {
       const canAssign = (
         t: Teacher,
         slot: Slot,
-        opts?: { ignoreLimit?: boolean; ignoreGap?: boolean; ignoreBlock?: boolean; allowPreBorrow?: boolean }
+        opts?: { ignoreLimit?: boolean; ignoreGap?: boolean; ignoreBlock?: boolean; allowPreBorrow?: boolean; ignoreAreaRotation?: boolean }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
@@ -213,6 +216,18 @@ export class ConstraintSolver {
           }
         }
 
+        // Kesin Dönerli Rotasyon (A-B-A-B): Bir öğretmen üst üste aynı alanda/türde nöbet tutamaz!
+        const isSpecial = isPreTeacher(t) || isSpcTeacher(t) || t.role === 'Müdür Yardımcısı';
+        if (!isSpecial && !opts?.ignoreAreaRotation) {
+          const areaType = slot.area.areaType || (slot.area.name.toLowerCase().includes('bahçe') ? 'bahce' : 'kat');
+          if (
+            lastAssignedAreaId[t.id] === slot.area.id ||
+            lastAssignedAreaType[t.id] === areaType
+          ) {
+            return false; // Bahçe -> Kat -> Bahçe -> Kat dönüşümü ZORUNLUDUR!
+          }
+        }
+
         // Aynı hafta gün kuralları (Pzt+Cuma yasak, en az bir gün boşluk)
         if (!opts?.ignoreGap) {
           for (const d of weekDays[t.id] || []) {
@@ -243,6 +258,9 @@ export class ConstraintSolver {
         weekDays[t.id].push(slot.dayOfWeek);
         dayTaken[`${t.id}|${slot.dateStr}`] = true;
         lastDutyDate[t.id] = slot.dateStr;
+        const areaType = slot.area.areaType || (slot.area.name.toLowerCase().includes('bahçe') ? 'bahce' : 'kat');
+        lastAssignedAreaId[t.id] = slot.area.id;
+        lastAssignedAreaType[t.id] = areaType;
       };
 
       const slotScoreFor = (t: Teacher, slot: Slot) => {
