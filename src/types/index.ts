@@ -92,6 +92,7 @@ export interface DutyArea {
   id: string;
   block: string;
   name: string;
+  areaType?: 'bahce' | 'kat' | 'ozel';
   description?: string;
   requiredTeachers: number; // default 1
   difficultyWeight: number; // 1 (Çok Kolay) - 5 (Çok Zor / Bahçe)

@@ -51,6 +51,7 @@ export class ScheduleValidator {
     // Trackers
     const teacherDutyCounts: Record<string, number> = {};
     const teacherDailyDates: Record<string, string[]> = {};
+    const teacherAssignmentsList: Record<string, { date: string; areaId: string; areaName: string; areaType: string }[]> = {};
     const teacherWeeklyDutyCounts: Record<string, Record<number, number>> = {};
     const teacherWeeklyAreas: Record<string, Record<number, string[]>> = {};
     const teacherAreaCounts: Record<string, Record<string, number>> = {};
@@ -58,10 +59,25 @@ export class ScheduleValidator {
     validTeachers.forEach((t) => {
       teacherDutyCounts[t.id] = 0;
       teacherDailyDates[t.id] = [];
+      teacherAssignmentsList[t.id] = [];
       teacherWeeklyDutyCounts[t.id] = {};
       teacherWeeklyAreas[t.id] = {};
       teacherAreaCounts[t.id] = {};
     });
+
+    // -------------------------------------------------------------
+    // TEST 0: Sıfır Boş Görev Garantisi (Zero Empty Slots)
+    // -------------------------------------------------------------
+    const emptySlots = assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı'));
+    if (emptySlots.length > 0) {
+      hardRulesPass = false;
+      violations.push({
+        testId: 'TEST_0',
+        testName: 'Boş Görev (Atanmadı) İhlali',
+        severity: 'error',
+        message: `Takvimde ${emptySlots.length} adet atanmamış (Boş Görev) nöbet kartı bulunmaktadır. Tüm nöbet yerleri %100 doldurulmalıdır.`,
+      });
+    }
 
     assignments.forEach((a) => {
       if (!a.teacherId || !teacherDutyCounts.hasOwnProperty(a.teacherId)) return;
@@ -69,8 +85,17 @@ export class ScheduleValidator {
       teacherDutyCounts[a.teacherId] += 1;
       teacherDailyDates[a.teacherId].push(a.date);
 
+      const areaObj = areas.find((ar) => ar.id === a.areaId);
+      const areaType = areaObj?.areaType || (a.areaName.toLowerCase().includes('bahçe') ? 'bahce' : 'kat');
+
+      teacherAssignmentsList[a.teacherId].push({
+        date: a.date,
+        areaId: a.areaId,
+        areaName: a.areaName,
+        areaType,
+      });
+
       const dObj = new Date(a.date + 'T00:00:00');
-      // Simple week index
       const weekIndex = Math.floor(dObj.getTime() / (7 * 24 * 60 * 60 * 1000));
 
       if (!teacherWeeklyDutyCounts[a.teacherId][weekIndex]) {
@@ -137,7 +162,7 @@ export class ScheduleValidator {
         });
       }
 
-      // Check if teachers with FEWER past duties received MORE duties in this plan (long term fairness)
+      // Long term past duties check
       const sortedByPast = [...blockTeachers].sort(
         (a, b) => (a.totalPastDuties || 0) - (b.totalPastDuties || 0)
       );
@@ -163,6 +188,36 @@ export class ScheduleValidator {
     });
 
     // -------------------------------------------------------------
+    // TEST 2_ROTATION: Kesin Dönerli Rotasyon (A-B-A-B Toggling)
+    // -------------------------------------------------------------
+    validTeachers.forEach((t) => {
+      const isSpecialBlock =
+        t.fixedBlock === 'Okul Öncesi' ||
+        t.fixedBlock === 'Anaokulu' ||
+        t.fixedBlock === 'Özel Eğitim' ||
+        t.branch.toLowerCase().includes('anasınıfı') ||
+        t.branch.toLowerCase().includes('özel eğitim');
+
+      if (isSpecialBlock) return;
+
+      const teacherList = teacherAssignmentsList[t.id] || [];
+      for (let i = 1; i < teacherList.length; i++) {
+        const prev = teacherList[i - 1];
+        const curr = teacherList[i];
+
+        if (prev.areaType === curr.areaType || prev.areaId === curr.areaId) {
+          areaRotationPass = false;
+          violations.push({
+            testId: 'TEST_2_ROTATION',
+            testName: 'Ardışık Alan Rotasyon İhlali (A-B-A-B)',
+            severity: 'error',
+            message: `${t.name} öğretmenine ${prev.date} ve ${curr.date} tarihlerindeki ardışık nöbetlerinde üst üste aynı alan ('${curr.areaName}') verilmiştir. Nöbet alanları dönüşümlü (Bahçe -> Kat -> Bahçe -> Kat) olmalıdır.`,
+          });
+        }
+      }
+    });
+
+    // -------------------------------------------------------------
     // TEST 3 & 4: Çift Nöbet Döngüsü (Double Duty Cycle)
     // -------------------------------------------------------------
     Object.keys(blockGroups).forEach((block) => {
@@ -177,7 +232,6 @@ export class ScheduleValidator {
       if (qState) {
         doubleDutyTeachers.forEach((t) => {
           if (qState.completedInCurrentCycle.includes(t.id)) {
-            // Check if there are teachers in block who HAVEN'T had double duty in cycle
             const uncompleted = blockTeachers.filter(
               (bt) => !qState.completedInCurrentCycle.includes(bt.id)
             );
@@ -212,7 +266,6 @@ export class ScheduleValidator {
         const weekIdx = Number(weekIdxStr);
         const areasInWeek = teacherWeeklyAreas[t.id][weekIdx] || [];
         if (areasInWeek.length >= 2) {
-          // Check duplicate areas
           const uniqueAreas = new Set(areasInWeek);
           if (uniqueAreas.size < areasInWeek.length) {
             areaRotationPass = false;
@@ -255,8 +308,6 @@ export class ScheduleValidator {
             message: `${t.name} öğretmenine ${dates[i - 1]} ve ${dates[i]} günlerinde üst üste nöbet verilmiştir. Ardışık iş günleri yasaktır.`,
           });
         } else if (diffDays === 3 && d1.getDay() === 5 && d2.getDay() === 1) {
-          // Cuma -> Pazartesi (3 calendar days)
-          // If teacher has double duty, Cuma -> Pazartesi is too tight (< 2 full rest days between duties)
           restPeriodPass = false;
           violations.push({
             testId: 'TEST_6_FRIDAY_MONDAY',

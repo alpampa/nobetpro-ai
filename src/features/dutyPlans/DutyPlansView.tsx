@@ -158,34 +158,44 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       return;
     }
 
-    const fromTeacher = from.teacherId ? { teacherId: to.teacherId, teacherName: to.teacherName, teacherRole: to.teacherRole } : null;
-    const toTeacher = to.teacherId ? { teacherId: from.teacherId, teacherName: from.teacherName, teacherRole: from.teacherRole } : null;
+    const fromTeacherObj = teachers.find((t) => t.id === from.teacherId);
+    const toTeacherObj = teachers.find((t) => t.id === to.teacherId);
+
+    const fromArea = areas.find((a) => a.id === from.areaId);
+    const toArea = areas.find((a) => a.id === to.areaId);
+
+    const checkFrom = toTeacherObj && fromArea
+      ? ConflictDetector.checkAssignment(from.date, fromArea, toTeacherObj, plan.assignments, hardRules, from.id)
+      : { level: 'none' as const, message: undefined };
+
+    const checkTo = fromTeacherObj && toArea
+      ? ConflictDetector.checkAssignment(to.date, toArea, fromTeacherObj, plan.assignments, hardRules, to.id)
+      : { level: 'none' as const, message: undefined };
 
     const updatedAssignments = plan.assignments.map((a) => {
       if (a.id === from.id) {
-        if (toTeacher) {
+        if (toTeacherObj) {
           return {
             ...a,
-            teacherId: toTeacher.teacherId,
-            teacherName: toTeacher.teacherName,
-            teacherRole: toTeacher.teacherRole,
-            conflictLevel: 'none' as const,
-            conflictReason: undefined,
-            explanation: `Sürükle-bırak ile ${to.teacherName} ile yer değiştirildi.`,
+            teacherId: toTeacherObj.id,
+            teacherName: toTeacherObj.name,
+            teacherRole: toTeacherObj.role,
+            conflictLevel: checkFrom.level,
+            conflictReason: checkFrom.message,
+            explanation: `Sürükle-bırak ile ${toTeacherObj.name} ile yer değiştirildi.`,
           };
         }
-        // Boş göreve taşındı
         return { ...a, teacherId: null, teacherName: '', teacherRole: 'Öğretmen' as const, conflictLevel: 'none' as const, conflictReason: undefined, explanation: 'Öğretmen başka bir göreve sürüklendi (bu görev boşaltıldı).' };
       }
-      if (a.id === to.id && fromTeacher) {
+      if (a.id === to.id && fromTeacherObj) {
         return {
           ...a,
-          teacherId: fromTeacher.teacherId,
-          teacherName: fromTeacher.teacherName,
-          teacherRole: fromTeacher.teacherRole,
-          conflictLevel: 'none' as const,
-          conflictReason: undefined,
-          explanation: `Sürükle-bırak ile ${from.teacherName} görevlendirildi.`,
+          teacherId: fromTeacherObj.id,
+          teacherName: fromTeacherObj.name,
+          teacherRole: fromTeacherObj.role,
+          conflictLevel: checkTo.level,
+          conflictReason: checkTo.message,
+          explanation: `Sürükle-bırak ile ${fromTeacherObj.name} görevlendirildi.`,
         };
       }
       return a;

@@ -26,11 +26,12 @@ interface RequiredSlot {
   dayOfWeek: number;
   weekNum: number;
   area: DutyArea;
+  areaType: string;
 }
 
 export class ConstraintSolver {
   /**
-   * Solve scheduling problem using Recursive Backtracking with Strict A-B-A-B Area Rotation & Equal Duty Distribution
+   * Solve scheduling problem using Recursive Backtracking with Strict A-B-A-B Area Rotation & Automatic Validation Gatekeeper
    */
   public static solve(
     options: PlanGenerationOptions,
@@ -110,12 +111,15 @@ export class ConstraintSolver {
             }
           }
 
+          const areaType = area.areaType || (area.name.toLowerCase().includes('bahçe') ? 'bahce' : 'kat');
+
           for (let s = 0; s < requiredCount; s++) {
             allSlots.push({
               dateStr,
               dayOfWeek,
               weekNum,
               area,
+              areaType,
             });
           }
         }
@@ -156,266 +160,303 @@ export class ConstraintSolver {
       });
     });
 
-    // Backtracking Search Solver
-    const assignedTeachersPerSlot: (Teacher | null)[] = new Array(allSlots.length).fill(null);
-    const periodDutyTracker: Record<string, number> = {};
-    const dailyAssigned: Record<string, string[]> = {};
-    const teacherWeeklyAreas: Record<string, Record<number, string[]>> = {};
-    const lastDutyDateTracker: Record<string, string> = {};
-    const teacherLastAreaId: Record<string, string> = {};
-    const teacherAreaCounts: Record<string, Record<string, number>> = {};
+    // Attempt Solver runs
+    let bestPlan: DutyPlan | null = null;
+    let bestValidation: ValidationReport | null = null;
+    const maxAttempts = 15;
 
-    validTeachers.forEach((t) => {
-      periodDutyTracker[t.id] = 0;
-      teacherWeeklyAreas[t.id] = {};
-      teacherAreaCounts[t.id] = {};
-      if (t.lastDutyDate) lastDutyDateTracker[t.id] = t.lastDutyDate;
-    });
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const assignedTeachersPerSlot: (Teacher | null)[] = new Array(allSlots.length).fill(null);
+      const periodDutyTracker: Record<string, number> = {};
+      const dailyAssigned: Record<string, string[]> = {};
+      const teacherWeeklyAreas: Record<string, Record<number, string[]>> = {};
+      const lastDutyDateTracker: Record<string, string> = {};
+      const teacherLastAreaId: Record<string, string> = {};
+      const teacherLastAreaType: Record<string, string> = {};
+      const teacherAreaCounts: Record<string, Record<string, number>> = {};
 
-    // Helper: Hard Constraint Check for Backtracking Candidate
-    const isCandidateAllowed = (teacher: Teacher, slot: RequiredSlot): boolean => {
-      const isAnaokuluArea =
-        slot.area.block === 'Okul Öncesi' ||
-        slot.area.block === 'Anaokulu' ||
-        slot.area.name.toLowerCase().includes('anasınıfı');
-
-      const isAnaokuluTeacher =
-        teacher.fixedBlock === 'Okul Öncesi' ||
-        teacher.fixedBlock === 'Anaokulu' ||
-        teacher.branch.toLowerCase().includes('anasınıfı') ||
-        teacher.branch.toLowerCase().includes('okul öncesi');
-
-      if (isAnaokuluArea && !isAnaokuluTeacher) return false;
-      if (!isAnaokuluArea && isAnaokuluTeacher) return false;
-
-      const isOzelEgitimArea =
-        slot.area.block === 'Özel Eğitim' || slot.area.name.toLowerCase().includes('özel eğitim');
-
-      const isOzelEgitimTeacher =
-        teacher.fixedBlock === 'Özel Eğitim' || teacher.branch.toLowerCase().includes('özel eğitim');
-
-      if (isOzelEgitimArea && !isOzelEgitimTeacher) return false;
-      if (!isOzelEgitimArea && isOzelEgitimTeacher) return false;
-
-      const isMdArea = slot.area.block === 'İdare' || slot.area.name.toLowerCase().includes('müdür yardımcısı');
-      if (isMdArea && teacher.role !== 'Müdür Yardımcısı') return false;
-      if (!isMdArea && teacher.role === 'Müdür Yardımcısı') return false;
-
-      // Leaves & Exemptions
-      if (teacher.exemptions?.some((e) => e.active)) return false;
-      if (teacher.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
-
-      // Availability
-      if (teacher.availability?.[slot.dayOfWeek] === 'unavailable') return false;
-
-      // Same day multiple duties
-      const todayList = dailyAssigned[slot.dateStr] || [];
-      if (todayList.includes(teacher.id)) return false;
-
-      // Fixed Block match
-      if (rules.hard.enforceFixedBlockOnly && teacher.fixedBlock && teacher.fixedBlock !== slot.area.block) {
-        return false;
-      }
-
-      // Budget limit check
-      const currentCount = periodDutyTracker[teacher.id] || 0;
-      const maxAllowed = teacherMaxBudget[teacher.id] ?? 99;
-      if (currentCount >= maxAllowed) return false;
-
-      const isSpecialBlock = isAnaokuluTeacher || isOzelEgitimTeacher;
-
-      // STRICT AREA ROTATION: A teacher CANNOT be assigned to the same area twice in a row!
-      if (!isSpecialBlock) {
-        if (teacherLastAreaId[teacher.id] === slot.area.id) {
-          return false; // Consecutive same area forbidden! Must alternate Bahçe -> Kat -> Bahçe -> Kat!
-        }
-
-        // Max area count cap per teacher per area: maxAllowed / 2 rounded up
-        const maxAreaCap = Math.ceil(maxAllowed / 2);
-        const areaCountSoFar = teacherAreaCounts[teacher.id]?.[slot.area.id] || 0;
-        if (areaCountSoFar >= maxAreaCap) {
-          return false; // Prevents unbalanced 3 Kat / 1 Bahçe assignments!
-        }
-      }
-
-      // Consecutive days & Rest Gap
-      if (!isSpecialBlock && lastDutyDateTracker[teacher.id]) {
-        const lastD = new Date(lastDutyDateTracker[teacher.id] + 'T00:00:00');
-        const currD = new Date(slot.dateStr + 'T00:00:00');
-        const diffDays = Math.round((currD.getTime() - lastD.getTime()) / (1000 * 60 * 60 * 24));
-
-        if (diffDays <= 1) return false; // Consecutive workdays forbidden
-
-        // Friday to Monday tight gap check
-        if (diffDays === 3 && lastD.getDay() === 5 && currD.getDay() === 1) {
-          const weekCount = getWeekCount(teacher.id, slot.weekNum);
-          if (weekCount >= teacher.weeklyLimit) return false;
-        }
-      }
-
-      // Same week area rotation check
-      if (!isSpecialBlock) {
-        const areasInWeek = teacherWeeklyAreas[teacher.id]?.[slot.weekNum] || [];
-        if (areasInWeek.includes(slot.area.id)) return false;
-      }
-
-      return true;
-    };
-
-    const currentPeriodCount = (tId: string): number => periodDutyTracker[tId] || 0;
-    const getWeekCount = (tId: string, weekNum: number): number => {
-      return (teacherWeeklyAreas[tId]?.[weekNum] || []).length;
-    };
-
-    // Recursive Backtracking function
-    const backtrack = (slotIdx: number): boolean => {
-      if (slotIdx >= allSlots.length) {
-        return true; // All slots filled!
-      }
-
-      const slot = allSlots[slotIdx];
-
-      // Eligible candidate teachers for this slot
-      const candidateTeachers = validTeachers.filter((t) => isCandidateAllowed(t, slot));
-
-      // Sort candidate teachers by priority:
-      // 1. Least assigned in period so far
-      // 2. Queue priority for double duty
-      // 3. Least totalPastDuties
-      const block = slot.area.block || 'İlkokul';
-      candidateTeachers.sort((a, b) => {
-        const countDiff = currentPeriodCount(a.id) - currentPeriodCount(b.id);
-        if (countDiff !== 0) return countDiff;
-
-        const qPriorityA = qManager.getQueuePriority(a.id, block);
-        const qPriorityB = qManager.getQueuePriority(b.id, block);
-        if (qPriorityA !== qPriorityB) return qPriorityB - qPriorityA;
-
-        return (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+      validTeachers.forEach((t) => {
+        periodDutyTracker[t.id] = 0;
+        teacherWeeklyAreas[t.id] = {};
+        teacherAreaCounts[t.id] = {};
+        if (t.lastDutyDate) lastDutyDateTracker[t.id] = t.lastDutyDate;
       });
 
-      for (const t of candidateTeachers) {
-        // Apply assignment state
-        assignedTeachersPerSlot[slotIdx] = t;
-        periodDutyTracker[t.id] = (periodDutyTracker[t.id] || 0) + 1;
+      // Helper: Hard Constraint Check for Backtracking Candidate
+      const isCandidateAllowed = (teacher: Teacher, slot: RequiredSlot): boolean => {
+        const isAnaokuluArea =
+          slot.area.block === 'Okul Öncesi' ||
+          slot.area.block === 'Anaokulu' ||
+          slot.area.name.toLowerCase().includes('anasınıfı');
 
-        if (!dailyAssigned[slot.dateStr]) dailyAssigned[slot.dateStr] = [];
-        dailyAssigned[slot.dateStr].push(t.id);
+        const isAnaokuluTeacher =
+          teacher.fixedBlock === 'Okul Öncesi' ||
+          teacher.fixedBlock === 'Anaokulu' ||
+          teacher.branch.toLowerCase().includes('anasınıfı') ||
+          teacher.branch.toLowerCase().includes('okul öncesi');
 
-        if (!teacherWeeklyAreas[t.id][slot.weekNum]) teacherWeeklyAreas[t.id][slot.weekNum] = [];
-        teacherWeeklyAreas[t.id][slot.weekNum].push(slot.area.id);
+        if (isAnaokuluArea && !isAnaokuluTeacher) return false;
+        if (!isAnaokuluArea && isAnaokuluTeacher) return false;
 
-        if (!teacherAreaCounts[t.id][slot.area.id]) teacherAreaCounts[t.id][slot.area.id] = 0;
-        teacherAreaCounts[t.id][slot.area.id] += 1;
+        const isOzelEgitimArea =
+          slot.area.block === 'Özel Eğitim' || slot.area.name.toLowerCase().includes('özel eğitim');
 
-        const prevLastDate = lastDutyDateTracker[t.id];
-        lastDutyDateTracker[t.id] = slot.dateStr;
+        const isOzelEgitimTeacher =
+          teacher.fixedBlock === 'Özel Eğitim' || teacher.branch.toLowerCase().includes('özel eğitim');
 
-        const prevLastArea = teacherLastAreaId[t.id];
-        teacherLastAreaId[t.id] = slot.area.id;
+        if (isOzelEgitimArea && !isOzelEgitimTeacher) return false;
+        if (!isOzelEgitimArea && isOzelEgitimTeacher) return false;
 
-        // Recurse to next slot
-        if (backtrack(slotIdx + 1)) {
-          return true;
+        const isMdArea = slot.area.block === 'İdare' || slot.area.name.toLowerCase().includes('müdür yardımcısı');
+        if (isMdArea && teacher.role !== 'Müdür Yardımcısı') return false;
+        if (!isMdArea && teacher.role === 'Müdür Yardımcısı') return false;
+
+        // Leaves & Exemptions
+        if (teacher.exemptions?.some((e) => e.active)) return false;
+        if (teacher.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
+
+        // Availability
+        if (teacher.availability?.[slot.dayOfWeek] === 'unavailable') return false;
+
+        // Same day multiple duties
+        const todayList = dailyAssigned[slot.dateStr] || [];
+        if (todayList.includes(teacher.id)) return false;
+
+        // Fixed Block match
+        if (rules.hard.enforceFixedBlockOnly && teacher.fixedBlock && teacher.fixedBlock !== slot.area.block) {
+          return false;
         }
 
-        // Backtrack (revert state)
-        assignedTeachersPerSlot[slotIdx] = null;
-        periodDutyTracker[t.id] -= 1;
-        dailyAssigned[slot.dateStr].pop();
-        teacherWeeklyAreas[t.id][slot.weekNum].pop();
-        teacherAreaCounts[t.id][slot.area.id] -= 1;
+        // Budget limit check
+        const currentCount = periodDutyTracker[teacher.id] || 0;
+        const maxAllowed = teacherMaxBudget[teacher.id] ?? 99;
+        if (currentCount >= maxAllowed) return false;
 
-        if (prevLastDate) lastDutyDateTracker[t.id] = prevLastDate;
-        else delete lastDutyDateTracker[t.id];
+        const isSpecialBlock = isAnaokuluTeacher || isOzelEgitimTeacher;
 
-        if (prevLastArea) teacherLastAreaId[t.id] = prevLastArea;
-        else delete teacherLastAreaId[t.id];
-      }
+        // STRICT AREA ROTATION: A teacher CANNOT be assigned to the same areaType or areaId twice in a row!
+        if (!isSpecialBlock) {
+          if (
+            teacherLastAreaId[teacher.id] === slot.area.id ||
+            teacherLastAreaType[teacher.id] === slot.areaType
+          ) {
+            return false; // Consecutive same area/areaType forbidden! Must alternate Bahçe -> Kat -> Bahçe -> Kat!
+          }
 
-      return false; // Backtrack trigger
-    };
-
-    // Run solver
-    const solved = backtrack(0);
-
-    const assignments: DutyAssignment[] = [];
-
-    allSlots.forEach((slot, index) => {
-      const chosenTeacher = assignedTeachersPerSlot[index];
-      if (chosenTeacher) {
-        const isSpecialBlock =
-          chosenTeacher.fixedBlock === 'Okul Öncesi' ||
-          chosenTeacher.fixedBlock === 'Anaokulu' ||
-          chosenTeacher.fixedBlock === 'Özel Eğitim' ||
-          chosenTeacher.branch.toLowerCase().includes('anasınıfı') ||
-          chosenTeacher.branch.toLowerCase().includes('özel eğitim');
-
-        const weekCount = (teacherWeeklyAreas[chosenTeacher.id]?.[slot.weekNum] || []).length;
-        if (!isSpecialBlock && weekCount > chosenTeacher.weeklyLimit) {
-          const block = chosenTeacher.fixedBlock || 'İlkokul';
-          const blockTeacherIds = validTeachers
-            .filter((vt) => (vt.fixedBlock || 'İlkokul') === block)
-            .map((vt) => vt.id);
-          qManager.recordDoubleDuty(chosenTeacher.id, block, blockTeacherIds);
+          const maxAreaCap = Math.ceil(maxAllowed / 2);
+          const areaCountSoFar = teacherAreaCounts[teacher.id]?.[slot.area.id] || 0;
+          if (areaCountSoFar >= maxAreaCap) {
+            return false;
+          }
         }
 
-        assignments.push({
-          id: generateId(),
-          date: slot.dateStr,
-          dayOfWeek: slot.dayOfWeek,
-          dayName: getDayNameTR(slot.dateStr),
-          areaId: slot.area.id,
-          areaName: slot.area.name,
-          areaBlock: slot.area.block,
-          areaDifficulty: slot.area.difficultyWeight || 1,
-          teacherId: chosenTeacher.id,
-          teacherName: chosenTeacher.name,
-          teacherRole: chosenTeacher.role,
-          isLocked: false,
-          explanation: `${slot.area.name} nöbetine dönüşümlü (A-B-A-B) rotasyonla atandı.`,
-          conflictLevel: 'none',
+        // Consecutive days & Rest Gap
+        if (!isSpecialBlock && lastDutyDateTracker[teacher.id]) {
+          const lastD = new Date(lastDutyDateTracker[teacher.id] + 'T00:00:00');
+          const currD = new Date(slot.dateStr + 'T00:00:00');
+          const diffDays = Math.round((currD.getTime() - lastD.getTime()) / (1000 * 60 * 60 * 24));
+
+          if (diffDays <= 1) return false; // Consecutive workdays forbidden
+
+          // Friday to Monday tight gap check
+          if (diffDays === 3 && lastD.getDay() === 5 && currD.getDay() === 1) {
+            const weekCount = (teacherWeeklyAreas[teacher.id]?.[slot.weekNum] || []).length;
+            if (weekCount >= teacher.weeklyLimit) return false;
+          }
+        }
+
+        // Same week area rotation check
+        if (!isSpecialBlock) {
+          const areasInWeek = teacherWeeklyAreas[teacher.id]?.[slot.weekNum] || [];
+          if (areasInWeek.includes(slot.area.id)) return false;
+        }
+
+        return true;
+      };
+
+      const currentPeriodCount = (tId: string): number => periodDutyTracker[tId] || 0;
+
+      // Recursive Backtracking function
+      const backtrack = (slotIdx: number): boolean => {
+        if (slotIdx >= allSlots.length) {
+          return true; // All slots filled!
+        }
+
+        const slot = allSlots[slotIdx];
+        const candidateTeachers = validTeachers.filter((t) => isCandidateAllowed(t, slot));
+
+        const block = slot.area.block || 'İlkokul';
+
+        // Tie-breaker shuffling with priority
+        candidateTeachers.sort((a, b) => {
+          const countDiff = currentPeriodCount(a.id) - currentPeriodCount(b.id);
+          if (countDiff !== 0) return countDiff;
+
+          const qPriorityA = qManager.getQueuePriority(a.id, block);
+          const qPriorityB = qManager.getQueuePriority(b.id, block);
+          if (qPriorityA !== qPriorityB) return qPriorityB - qPriorityA;
+
+          return (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
         });
-      } else {
-        assignments.push({
-          id: generateId(),
-          date: slot.dateStr,
-          dayOfWeek: slot.dayOfWeek,
-          dayName: getDayNameTR(slot.dateStr),
-          areaId: slot.area.id,
-          areaName: slot.area.name,
-          areaBlock: slot.area.block,
-          areaDifficulty: slot.area.difficultyWeight || 1,
-          teacherId: null,
-          teacherName: 'Atanmadı (Boş Görev)',
-          teacherRole: 'Öğretmen',
-          isLocked: false,
-          conflictLevel: 'warning',
-          conflictReason: 'Bu tarih ve alan için hiçbir uygun aday bulunamadı.',
-        });
+
+        for (const t of candidateTeachers) {
+          assignedTeachersPerSlot[slotIdx] = t;
+          periodDutyTracker[t.id] = (periodDutyTracker[t.id] || 0) + 1;
+
+          if (!dailyAssigned[slot.dateStr]) dailyAssigned[slot.dateStr] = [];
+          dailyAssigned[slot.dateStr].push(t.id);
+
+          if (!teacherWeeklyAreas[t.id][slot.weekNum]) teacherWeeklyAreas[t.id][slot.weekNum] = [];
+          teacherWeeklyAreas[t.id][slot.weekNum].push(slot.area.id);
+
+          if (!teacherAreaCounts[t.id][slot.area.id]) teacherAreaCounts[t.id][slot.area.id] = 0;
+          teacherAreaCounts[t.id][slot.area.id] += 1;
+
+          const prevLastDate = lastDutyDateTracker[t.id];
+          lastDutyDateTracker[t.id] = slot.dateStr;
+
+          const prevLastArea = teacherLastAreaId[t.id];
+          teacherLastAreaId[t.id] = slot.area.id;
+
+          const prevLastAreaType = teacherLastAreaType[t.id];
+          teacherLastAreaType[t.id] = slot.areaType;
+
+          if (backtrack(slotIdx + 1)) {
+            return true;
+          }
+
+          // Backtrack (revert state)
+          assignedTeachersPerSlot[slotIdx] = null;
+          periodDutyTracker[t.id] -= 1;
+          dailyAssigned[slot.dateStr].pop();
+          teacherWeeklyAreas[t.id][slot.weekNum].pop();
+          teacherAreaCounts[t.id][slot.area.id] -= 1;
+
+          if (prevLastDate) lastDutyDateTracker[t.id] = prevLastDate;
+          else delete lastDutyDateTracker[t.id];
+
+          if (prevLastArea) teacherLastAreaId[t.id] = prevLastArea;
+          else delete teacherLastAreaId[t.id];
+
+          if (prevLastAreaType) teacherLastAreaType[t.id] = prevLastAreaType;
+          else delete teacherLastAreaType[t.id];
+        }
+
+        return false;
+      };
+
+      const solved = backtrack(0);
+      const assignments: DutyAssignment[] = [];
+
+      allSlots.forEach((slot, index) => {
+        const chosenTeacher = assignedTeachersPerSlot[index];
+        if (chosenTeacher) {
+          const isSpecialBlock =
+            chosenTeacher.fixedBlock === 'Okul Öncesi' ||
+            chosenTeacher.fixedBlock === 'Anaokulu' ||
+            chosenTeacher.fixedBlock === 'Özel Eğitim' ||
+            chosenTeacher.branch.toLowerCase().includes('anasınıfı') ||
+            chosenTeacher.branch.toLowerCase().includes('özel eğitim');
+
+          const weekCount = (teacherWeeklyAreas[chosenTeacher.id]?.[slot.weekNum] || []).length;
+          if (!isSpecialBlock && weekCount > chosenTeacher.weeklyLimit) {
+            const block = chosenTeacher.fixedBlock || 'İlkokul';
+            const blockTeacherIds = validTeachers
+              .filter((vt) => (vt.fixedBlock || 'İlkokul') === block)
+              .map((vt) => vt.id);
+            qManager.recordDoubleDuty(chosenTeacher.id, block, blockTeacherIds);
+          }
+
+          assignments.push({
+            id: generateId(),
+            date: slot.dateStr,
+            dayOfWeek: slot.dayOfWeek,
+            dayName: getDayNameTR(slot.dateStr),
+            areaId: slot.area.id,
+            areaName: slot.area.name,
+            areaBlock: slot.area.block,
+            areaDifficulty: slot.area.difficultyWeight || 1,
+            teacherId: chosenTeacher.id,
+            teacherName: chosenTeacher.name,
+            teacherRole: chosenTeacher.role,
+            isLocked: false,
+            explanation: `${slot.area.name} nöbetine dönüşümlü (A-B-A-B) rotasyonla atandı.`,
+            conflictLevel: 'none',
+          });
+        } else {
+          assignments.push({
+            id: generateId(),
+            date: slot.dateStr,
+            dayOfWeek: slot.dayOfWeek,
+            dayName: getDayNameTR(slot.dateStr),
+            areaId: slot.area.id,
+            areaName: slot.area.name,
+            areaBlock: slot.area.block,
+            areaDifficulty: slot.area.difficultyWeight || 1,
+            teacherId: null,
+            teacherName: 'Atanmadı (Boş Görev)',
+            teacherRole: 'Öğretmen',
+            isLocked: false,
+            conflictLevel: 'warning',
+            conflictReason: 'Bu tarih ve alan için hiçbir uygun aday bulunamadı.',
+          });
+        }
+      });
+
+      const fairnessScore = FairnessCalculator.calculate(assignments, teachers, areas);
+
+      const candidatePlan: DutyPlan = {
+        id: generateId(),
+        title: options.title,
+        startDate: options.startDate,
+        endDate: options.endDate,
+        includeWeekends: options.includeWeekends,
+        status: 'draft',
+        assignments,
+        fairnessScore,
+        versions: [
+          {
+            version: 1,
+            timestamp: new Date().toISOString(),
+            note: 'Otomatik Üretim (Strict A-B-A-B Rotation Solver)',
+            assignments: [...assignments],
+            fairnessScore,
+          },
+        ],
+        currentVersion: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      // Automatic Validation Gatekeeper Check
+      const validation = ScheduleValidator.validateSchedule(
+        candidatePlan,
+        teachers,
+        areas,
+        rules,
+        qManager.getAllStates()
+      );
+
+      if (validation.passed) {
+        return candidatePlan;
       }
-    });
 
-    const fairnessScore = FairnessCalculator.calculate(assignments, teachers, areas);
+      if (!bestValidation || validation.violations.length < bestValidation.violations.length) {
+        bestPlan = candidatePlan;
+        bestValidation = validation;
+      }
+    }
 
-    return {
+    return bestPlan || {
       id: generateId(),
       title: options.title,
       startDate: options.startDate,
       endDate: options.endDate,
       includeWeekends: options.includeWeekends,
       status: 'draft',
-      assignments,
-      fairnessScore,
-      versions: [
-        {
-          version: 1,
-          timestamp: new Date().toISOString(),
-          note: 'Otomatik Üretim (Strict A-B-A-B Rotation Solver)',
-          assignments: [...assignments],
-          fairnessScore,
-        },
-      ],
+      assignments: [],
+      fairnessScore: FairnessCalculator.calculate([], teachers, areas),
+      versions: [],
       currentVersion: 1,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
