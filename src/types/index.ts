@@ -54,8 +54,10 @@ export interface Teacher {
   leaves: TeacherLeave[];
   exemptions: TeacherExemption[];
   totalPastDuties: number; // overall cumulative duties
+  totalPastDoubleDuties?: number; // overall cumulative double duties in academic year
   totalDifficultyScore: number; // accumulated difficulty weight
   lastDutyDate?: string;
+  lastDoubleDutyDate?: string;
   lastEmailSentAt?: string;
 }
 
@@ -180,6 +182,11 @@ export interface FairnessScoreResult {
   fridayFairnessScore: number; // 0-100
   doubleDutyFairnessScore?: number; // 0-100
   restBalanceScore?: number;   // 0-100
+  weeklyMaxMinDiff?: Record<string, { max: number; min: number; diff: number }>;
+  monthlyMaxMinDiff?: Record<string, { max: number; min: number; diff: number }>;
+  yearlyMaxMinDiff?: Record<string, { max: number; min: number; diff: number }>;
+  yearlyDoubleDutyMaxMinDiff?: Record<string, { max: number; min: number; diff: number }>;
+  blockScores?: Record<string, number>;
   explanations: string[];
 }
 

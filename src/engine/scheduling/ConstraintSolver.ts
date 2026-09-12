@@ -294,7 +294,10 @@ export class ConstraintSolver {
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
       const coverageOrder = [...validTeachers].sort(
         (a, b) =>
-          (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+          ((a.totalPastDuties || 0) + (periodCount[a.id] || 0)) -
+          ((b.totalPastDuties || 0) + (periodCount[b.id] || 0)) ||
+          ((a.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[a.id] || 0) - 1)) -
+          ((b.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[b.id] || 0) - 1)) ||
           (periodDifficulty[a.id] || 0) - (periodDifficulty[b.id] || 0) ||
           a.name.localeCompare(b.name, 'tr')
       );
@@ -361,10 +364,19 @@ export class ConstraintSolver {
             const bIs1st = isFirstGradeTeacher(b) ? 1 : 0;
             if (aIs1st !== bIs1st) return aIs1st - bIs1st;
 
+            // Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte az nöbet tutana yüksek öncelik)
+            const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
+            const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
+            if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
+
+            // Yıllık Çift Nöbet Yükü Önceliği
+            const aYearlyDouble = (a.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[a.id] || 0) - 1);
+            const bYearlyDouble = (b.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[b.id] || 0) - 1);
+            if (aYearlyDouble !== bYearlyDouble) return aYearlyDouble - bYearlyDouble;
+
             return (
               remainingQuota(b) - remainingQuota(a) ||
               getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
               slotScoreFor(b, slot) - slotScoreFor(a, slot)
             );
           }
