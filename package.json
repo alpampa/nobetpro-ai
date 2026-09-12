@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test:engine": "esbuild tests/engine.test.ts --bundle --platform=node --format=cjs --outfile=tests/engine.test.cjs --log-level=error && node tests/engine.test.cjs"
+    "test:engine": "esbuild tests/engine.test.ts --bundle --platform=node --format=cjs --outfile=tests/engine.test.cjs --log-level=error && node tests/engine.test.cjs",
+    "test:backup": "esbuild tests/backup.test.ts --bundle --platform=node --format=cjs --outfile=tests/backup.test.cjs --log-level=error && node tests/backup.test.cjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
+    "fflate": "^0.8.3",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

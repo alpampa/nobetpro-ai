@@ -21,7 +21,9 @@ import {
   resetToFactoryDefaults,
   saveAsFactoryDefaults,
   exportBackup,
+  exportZipBackup,
   importBackup,
+  importBackupData,
   AppState,
 } from './services/storageService';
 import { generateId } from './lib/utils';
@@ -448,7 +450,8 @@ export const App: React.FC = () => {
                 auditLogs={state.auditLogs}
                 onUpdateSchool={(updated) => setState((prev) => ({ ...prev, school: updated }))}
                 onExportBackup={() => exportBackup(state)}
-                onImportBackup={(content) => setState((prev) => importBackup(content, prev))}
+                onExportZipBackup={() => exportZipBackup(state)}
+                onImportBackup={(content) => setState((prev) => importBackupData(content, prev))}
                 onResetToDemo={() => setState((prev) => resetToFactoryDefaults(prev))}
                 onSaveAsFactoryBaseline={() => setState((prev) => saveAsFactoryDefaults(prev))}
               />

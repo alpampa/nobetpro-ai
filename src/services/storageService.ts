@@ -12,7 +12,8 @@ import {
 } from '../types';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from './demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../lib/constants';
-import { generateId, generateTeacherEmail, selectWeeklyVicePrincipal } from '../lib/utils';
+import { generateId, generateTeacherEmail, selectWeeklyVicePrincipal, toLocalDateISO, formatDateTR } from '../lib/utils';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { migrateLegacyBackup } from './legacyMigrator';
 
 import { ConstraintSolver } from '../engine/scheduling/ConstraintSolver';
@@ -291,6 +292,160 @@ export function exportBackup(state: AppState): void {
   a.download = `NobetPro_AI_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// ZIP YEDEK (tek dosyada hem geri yüklenebilir JSON hem okunabilir listeler)
+// ---------------------------------------------------------------------------
+
+const DAY_NAMES_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+
+function csvCell(value: unknown): string {
+  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+}
+
+/** Excel'in Türkçe karakterleri doğru göstermesi için BOM'lu UTF-8 CSV. */
+function toCsv(header: string[], rows: (string | number)[][]): Uint8Array {
+  const body = [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
+  return strToU8('\uFEFF' + body);
+}
+
+function teachersToCsv(teachers: Teacher[]): Uint8Array {
+  return toCsv(
+    ['Adı Soyadı', 'Branşı', 'Rolü', 'Sabit Blok', 'Haftalık Nöbet Limiti', 'Nöbete Kapalı Günler', 'E-posta', 'Aktif'],
+    teachers.map((t) => {
+      const offDays = DAY_NAMES_TR.filter((_, idx) => t.availability?.[idx] === 'unavailable');
+      return [
+        t.name,
+        t.branch,
+        t.role,
+        t.fixedBlock || '',
+        t.weeklyLimit ?? 1,
+        offDays.length > 0 ? offDays.join(', ') : 'Yok',
+        t.email || '',
+        t.active ? 'Evet' : 'Hayır',
+      ];
+    })
+  );
+}
+
+function areasToCsv(areas: DutyArea[]): Uint8Array {
+  return toCsv(
+    ['Nöbet Alanı', 'Blok / Kademe', 'Günlük Nöbetçi Sayısı', 'Zorluk (1-5)', 'Aktif Günler', 'Ortak Alan'],
+    areas.map((a) => [
+      a.name,
+      a.block || '',
+      Math.max(1, a.requiredTeachers || 1),
+      a.difficultyWeight || 1,
+      a.activeDays && a.activeDays.length > 0
+        ? a.activeDays.map((d) => DAY_NAMES_TR[d]).join(', ')
+        : 'Her gün',
+      a.isShared ? 'Evet' : 'Hayır',
+    ])
+  );
+}
+
+function calendarToCsv(calendar: CalendarEvent[]): Uint8Array {
+  return toCsv(
+    ['Başlangıç', 'Bitiş', 'Tatil / Olay', 'Nöbet Verilmez'],
+    [...calendar]
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+      .map((c) => [formatDateTR(c.startDate), formatDateTR(c.endDate), c.title, c.isNoDutyDay ? 'Evet' : 'Hayır'])
+  );
+}
+
+function plansToCsv(plans: DutyPlan[]): Uint8Array {
+  return toCsv(
+    ['Çizelge Adı', 'Başlangıç', 'Bitiş', 'Durum', 'Nöbet Kartı', 'Atama Yapılan Kart'],
+    plans.map((p) => [
+      p.title,
+      formatDateTR(p.startDate),
+      formatDateTR(p.endDate),
+      p.status === 'published' ? 'Yayınlandı' : p.status === 'archived' ? 'Arşivlendi' : 'Taslak',
+      p.assignments.length,
+      p.assignments.filter((a) => a.teacherId).length,
+    ])
+  );
+}
+
+function backupReadme(state: AppState): string {
+  const publishedPlans = state.savedPlans.filter((p) => p.status === 'published').length;
+  return [
+    'NÖBETPRO AI — TAM SİSTEM YEDEĞİ',
+    '=================================',
+    '',
+    `Okul            : ${state.school.okulAdi || '-'}`,
+    `İl / İlçe       : ${state.school.il || '-'} / ${state.school.ilce || '-'}`,
+    `Okul Müdürü     : ${state.school.mudurAdi || '-'}`,
+    `Müdür Yardımcısı: ${state.school.mudurYrdAdi || '-'}`,
+    `Yedek Tarihi    : ${new Date().toLocaleString('tr-TR')}`,
+    '',
+    `Öğretmen sayısı : ${state.teachers.length} (aktif: ${state.teachers.filter((t) => t.active).length})`,
+    `Nöbet alanı     : ${state.areas.length}`,
+    `Takvim kaydı    : ${state.calendar.length}`,
+    `Kayıtlı çizelge : ${state.savedPlans.length} (yayınlanan: ${publishedPlans})`,
+    `Denetim kaydı   : ${state.auditLogs.length}`,
+    '',
+    'Bu arşivdeki dosyalar:',
+    '  • NobetPro_AI_Yedek.json  → Uygulamaya geri yüklenen tam veri (tek gerekli dosya)',
+    '  • Personel_Listesi.csv    → Öğretmen listesi (Excel ile açılır)',
+    '  • Alan_Listesi.csv        → Nöbet alanları',
+    '  • Tatil_Takvimi.csv       → MEB tatil / nöbet verilmeyen günler',
+    '  • Plan_Ozeti.csv          → Kayıtlı çizelgelerin özeti',
+    '',
+    'Geri yükleme: Ayarlar → Veri Yönetimi & Yedekleme → Yedekten Geri Yükle, ' +
+    've bu zip dosyasını (veya içindeki JSON dosyasını) seçin.',
+    '',
+  ].join('\n');
+}
+
+/** Tek dosyalık ZIP yedeğini bellekte üretir. */
+export function buildZipBackup(state: AppState): Uint8Array {
+  return zipSync(
+    {
+      'NobetPro_AI_Yedek.json': strToU8(JSON.stringify(state, null, 2)),
+      'Personel_Listesi.csv': teachersToCsv(state.teachers),
+      'Alan_Listesi.csv': areasToCsv(state.areas),
+      'Tatil_Takvimi.csv': calendarToCsv(state.calendar),
+      'Plan_Ozeti.csv': plansToCsv(state.savedPlans),
+      'OKU_BENI.txt': strToU8(backupReadme(state)),
+    },
+    { level: 6 }
+  );
+}
+
+/** ZIP Yedek Al — tüm veriyi ve okunabilir listeleri tek dosyada indirir. */
+export function exportZipBackup(state: AppState): void {
+  const bytes = buildZipBackup(state);
+  const blob = new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `NobetPro_AI_Tam_Yedek_${toLocalDateISO(new Date())}.zip`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Zip (PK imzalı) veya düz JSON yedeğini ayırt eder ve geri yüklenecek JSON metnini döndürür.
+ */
+export function extractBackupJson(data: ArrayBuffer | string): string {
+  if (typeof data === 'string') return data;
+  const bytes = new Uint8Array(data);
+  const isZip = bytes.length > 3 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+  if (!isZip) return strFromU8(bytes);
+
+  const entries = unzipSync(bytes);
+  const jsonEntry = Object.keys(entries).find((n) => n.toLowerCase().endsWith('.json'));
+  if (!jsonEntry) {
+    throw new Error('Zip arşivi içinde geri yüklenecek JSON yedek dosyası bulunamadı.');
+  }
+  return strFromU8(entries[jsonEntry]);
+}
+
+/** Zip veya JSON kabul eden geri yükleme girişi. */
+export function importBackupData(data: ArrayBuffer | string, currentState: AppState): AppState {
+  return importBackup(extractBackupJson(data), currentState);
 }
 
 export function importBackup(fileContent: string, currentState: AppState): AppState {

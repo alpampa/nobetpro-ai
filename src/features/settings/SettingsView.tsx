@@ -5,6 +5,7 @@ import {
   FileSignature,
   Download,
   Upload,
+  FileArchive,
   RotateCcw,
   CheckCircle2,
   Trash2,
@@ -23,7 +24,8 @@ interface SettingsViewProps {
   auditLogs: AuditLog[];
   onUpdateSchool: (school: SchoolProfile) => void;
   onExportBackup: () => void;
-  onImportBackup: (content: string) => void;
+  onExportZipBackup?: () => void;
+  onImportBackup: (content: ArrayBuffer | string) => void;
   onResetToDemo: () => void;
   onSaveAsFactoryBaseline?: () => void;
 }
@@ -33,6 +35,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   auditLogs,
   onUpdateSchool,
   onExportBackup,
+  onExportZipBackup,
   onImportBackup,
   onResetToDemo,
   onSaveAsFactoryBaseline,
@@ -76,14 +79,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        const text = evt.target?.result as string;
-        onImportBackup(text);
+        // Zip arşivi ikili, JSON yedeği metin olarak okunur; içerik ayrımı servis katmanında yapılır.
+        const result = evt.target?.result;
+        if (typeof result === 'string') {
+          onImportBackup(result);
+        } else if (result instanceof ArrayBuffer) {
+          onImportBackup(result);
+        } else {
+          throw new Error('Desteklenmeyen yedek içeriği.');
+        }
         alert('Yedek başarıyla yüklendi.');
       } catch (err) {
-        alert('Yedek dosyası yüklenirken hata oluştu.');
+        alert(
+          `Yedek dosyası yüklenirken hata oluştu.\n\n${
+            err instanceof Error ? err.message : 'Dosya bozuk olabilir.'
+          }`
+        );
+      } finally {
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
     };
-    reader.readAsText(file);
+    // Dosya uzantısına göre okuma modu: .zip ikili, .json metin.
+    if (file.name.toLowerCase().endsWith('.zip')) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file);
+    }
   };
 
   return (
@@ -296,10 +317,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <input
               type="file"
               ref={fileInputRef}
-              accept=".json"
+              accept=".zip,.json"
               onChange={handleFileImport}
               className="hidden"
             />
+            {onExportZipBackup && (
+              <Button
+                onClick={() => {
+                  onExportZipBackup();
+                  alert(
+                    'Zip yedeği indirildi. Arşiv içinde: geri yüklenebilir JSON yedeği, personel listesi, alan listesi, tatil takvimi ve çizelge özeti bulunur.'
+                  );
+                }}
+                variant="primary"
+                size="sm"
+                icon={<FileArchive className="w-4 h-4 text-white" />}
+              >
+                Yedek Al (Zip)
+              </Button>
+            )}
             <Button
               onClick={onExportBackup}
               variant="outline"
@@ -314,7 +350,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               size="sm"
               icon={<Upload className="w-4 h-4 text-indigo-600" />}
             >
-              Yedekten Geri Yükle (Eski veya Yeni JSON)
+              Yedekten Geri Yükle (Zip / Eski veya Yeni JSON)
             </Button>
             {onSaveAsFactoryBaseline && (
               <Button
@@ -345,6 +381,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="text-[11px] text-slate-400 mt-2">
             💡 Girdiğiniz veya içe aktardığınız veriler otomatik olarak varsayılan fabrika ayarınız kabul edilir. İsterseniz yukarıdaki buton ile mevcut durumu dilediğiniz an Fabrika Ayarı olarak kitleyebilirsiniz.
           </p>
+          <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+            <p className="font-bold text-slate-700">📦 Yedek Al (Zip) — tek dosyada ne var?</p>
+            <p>• <b>NobetPro_AI_Yedek.json</b> → geri yüklenen tam sistem yedeği (tek gerekli dosya)</p>
+            <p>• <b>Personel_Listesi.csv</b> → öğretmen listesi (ad, branş, e-posta, kapalı günler) — Excel ile açılır</p>
+            <p>• <b>Alan_Listesi.csv</b>, <b>Tatil_Takvimi.csv</b>, <b>Plan_Ozeti.csv</b> → nöbet alanları, MEB tatilleri ve kayıtlı çizelge özeti</p>
+            <p>• <b>OKU_BENI.txt</b> → yedek bilgi notu</p>
+            <p className="text-slate-500 italic">
+              Geri yükleme için zip dosyasının kendisini seçebilirsiniz; eski (.json) yedekleriniz de çalışmaya devam eder.
+            </p>
+          </div>
         </CardContent>
       </Card>
 
