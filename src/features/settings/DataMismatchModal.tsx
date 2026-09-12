@@ -8,6 +8,7 @@ import {
   dismissMismatchNotice,
 } from '../../services/storageService';
 import { SchoolProfile } from '../../types';
+import { formatBuildStamp } from '../../lib/utils';
 
 interface DataMismatchModalProps {
   school: SchoolProfile;
@@ -129,6 +130,9 @@ export const DataMismatchModal: React.FC<DataMismatchModalProps> = ({
                       .join(' · ')}
                   </p>
                 )}
+                <p className="text-slate-600">
+                  • Bu ekranın derleme zamanı: <b>{formatBuildStamp()}</b>
+                </p>
               </div>
             )}
 
@@ -172,9 +176,9 @@ export const DataMismatchModal: React.FC<DataMismatchModalProps> = ({
             </div>
 
             <p className="text-[10px] text-slate-400 text-center">
-              İpucu: Yalnızca <b>https://nobetpro-ai.vercel.app</b> adresini kullanın. Rastgele
-              harf içeren <span className="font-mono">nobetpro-xxxx.vercel.app</span> adresleri eski,
-              donmuş sürümlerdir ve <b>ayrı bir tarayıcı deposu</b> kullanır.
+              Yalnızca <b>https://nobetpro-ai.vercel.app</b> adresini kullanın. Rastgele harf içeren{' '}
+              <span className="font-mono">nobetpro-xxxx.vercel.app</span> adresleri eski, donmuş
+              sürümlerdir ve <b>ayrı bir tarayıcı deposu</b> kullanır. • Sürüm: {formatBuildStamp()}
             </p>
           </div>
         </div>

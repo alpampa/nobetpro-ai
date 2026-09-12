@@ -18,7 +18,7 @@ import { SchoolProfile, AuditLog, Teacher, DutyPlan } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { formatDateLongTR, cleanSignatureBackground } from '../../lib/utils';
+import { formatDateLongTR, cleanSignatureBackground, formatBuildStamp } from '../../lib/utils';
 import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
@@ -445,6 +445,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
           <p className="text-[11px] text-slate-400 mt-2">
             💡 Girdiğiniz veya içe aktardığınız veriler otomatik olarak varsayılan fabrika ayarınız kabul edilir. İsterseniz yukarıdaki buton ile mevcut durumu dilediğiniz an Fabrika Ayarı olarak kitleyebilirsiniz.
+          </p>
+          <p className="text-[10px] text-slate-400 mt-1">
+            🏷️ Arayüz derleme zamanı: <b>{formatBuildStamp()}</b> — sayfa yenilendiğinde bu değer
+            değişmiyorsa tarayıcınız eski sürümü önbellekten gösteriyor olabilir (Ctrl+Shift+R).
           </p>
           <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
             <p className="font-bold text-slate-700">📦 Yedek Al (Zip) — tek dosyada ne var?</p>
