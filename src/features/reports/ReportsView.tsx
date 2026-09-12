@@ -36,8 +36,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   areas,
 }) => {
   const [reportMode, setReportMode] = useState<ReportMode>('adalet');
-  // MEB uygulamasında nöbet tutulan her hafta için ödenen ek ders saati (yaygın: 2-3 saat)
+  // MEB uygulamasında nöbet tutulan her hafta için ödenen ek ders saati (kurum/il onayı ile 2-3 saat)
   const [puantajHours, setPuantajHours] = useState<number>(3);
+  // Puantaj dönemi (YYYY-MM) ve yönetici dahil etme tercihi
+  const [selectedMonth, setSelectedMonth] = useState<string>('');
+  const [includeManagers, setIncludeManagers] = useState<boolean>(false);
 
   if (!plan) {
     return (
@@ -49,11 +52,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   }
 
-  // Aya ait etiket
-  const ayAdi = new Date(plan.startDate + 'T00:00:00').toLocaleDateString('tr-TR', {
-    month: 'long',
-    year: 'numeric',
-  });
+  // Plandaki aylar (YYYY-MM) ve seçili puantaj dönemi
+  const monthKeys = Array.from(new Set(plan.assignments.map((a) => a.date.slice(0, 7)))).sort();
+  const effectiveMonth = selectedMonth || monthKeys[0] || plan.startDate.slice(0, 7);
+  const spansMultipleMonths = monthKeys.length > 1;
+  const monthLabelOf = (key: string) =>
+    new Date(key + '-01T00:00:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+
+  // Aya ait etiket (seçili puantaj dönemi)
+  const ayAdi = monthLabelOf(effectiveMonth);
 
   // Hafta anahtarı (yıl-hafta): farklı aylara taşan planlarda çakışmayı önler
   const weekKey = (dateStr: string) => {

@@ -346,23 +346,49 @@ export class ConstraintSolver {
           const qPriorityB = qManager.getQueuePriority(b.id, block);
           if (qPriorityA !== qPriorityB) return qPriorityB - qPriorityA;
 
-          // Tier 4: Double Duty Day Spacing Bonus (Varied valid pairs: Pzt-Prş, Sal-Cum, Pzt-Çrş, Sal-Prş, Çrş-Cum)
+          // Tier 4: Double Duty Day Spacing Bonus (Dynamic rotation per week for variety)
           if (weekDaysA > 0 && weekDaysB > 0) {
             const existingDaysA = teacherWeeklyDays[a.id]?.[slot.weekNum] || [];
             const existingDaysB = teacherWeeklyDays[b.id]?.[slot.weekNum] || [];
 
+            const getDayPairScore = (firstDay: number, currentDay: number, week: number) => {
+              const minD = Math.min(firstDay, currentDay);
+              const maxD = Math.max(firstDay, currentDay);
+
+              if (minD === 1 && maxD === 5) return -1000; // Pzt-Cum FORBIDDEN
+              if (maxD - minD <= 1) return -1000; // Consecutive FORBIDDEN
+
+              const weekMod = week % 3;
+              if (weekMod === 1) {
+                if (minD === 2 && maxD === 5) return 150; // Sal-Cum
+                if (minD === 1 && maxD === 4) return 140; // Pzt-Prş
+                if (minD === 1 && maxD === 3) return 110; // Pzt-Çrş
+                if (minD === 2 && maxD === 4) return 110; // Sal-Prş
+                if (minD === 3 && maxD === 5) return 110; // Çrş-Cum
+              } else if (weekMod === 2) {
+                if (minD === 1 && maxD === 3) return 150; // Pzt-Çrş
+                if (minD === 2 && maxD === 4) return 140; // Sal-Prş
+                if (minD === 1 && maxD === 4) return 110; // Pzt-Prş
+                if (minD === 2 && maxD === 5) return 110; // Sal-Cum
+                if (minD === 3 && maxD === 5) return 110; // Çrş-Cum
+              } else {
+                if (minD === 3 && maxD === 5) return 150; // Çrş-Cum
+                if (minD === 1 && maxD === 4) return 140; // Pzt-Prş
+                if (minD === 2 && maxD === 5) return 110; // Sal-Cum
+                if (minD === 1 && maxD === 3) return 110; // Pzt-Çrş
+                if (minD === 2 && maxD === 4) return 110; // Sal-Prş
+              }
+              return 50;
+            };
+
             let bonusA = 0;
             if (existingDaysA.length > 0) {
-              const gapA = Math.abs(existingDaysA[0] - slot.dayOfWeek);
-              if (gapA === 3) bonusA = 100; // Pzt-Prş (1,4) veya Salı-Cuma (2,5)
-              else if (gapA === 2) bonusA = 80; // Pzt-Çrş (1,3), Salı-Prş (2,4) veya Çrş-Cuma (3,5)
+              bonusA = getDayPairScore(existingDaysA[0], slot.dayOfWeek, slot.weekNum);
             }
 
             let bonusB = 0;
             if (existingDaysB.length > 0) {
-              const gapB = Math.abs(existingDaysB[0] - slot.dayOfWeek);
-              if (gapB === 3) bonusB = 100;
-              else if (gapB === 2) bonusB = 80;
+              bonusB = getDayPairScore(existingDaysB[0], slot.dayOfWeek, slot.weekNum);
             }
 
             if (bonusA !== bonusB) return bonusB - bonusA;
