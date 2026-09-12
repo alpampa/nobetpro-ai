@@ -68,6 +68,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const totalDays = uniqueDates.length;
   const isCompact = totalDays > 12;
 
+  // Evrak / Onay Tarihi (Ad Soyad Üst Ortasına Eklenecek)
+  const documentDate = formatDateTR(plan.startDate || new Date().toISOString().split('T')[0]);
+
   // Excel Dışa Aktarımı
   const handleExportExcel = () => {
     // 1. Çizelge Sayfası
@@ -408,28 +411,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             </table>
 
             {/* Dipnot / Açıklama Notu */}
-            <div className="mt-1 text-[7.5pt] font-serif text-slate-600 flex items-center justify-between border-t border-slate-300 pt-1">
+            <div className="mt-1 text-[7.5pt] font-serif text-slate-600 border-t border-slate-300 pt-1">
               <span>
                 📌 <b>Dipnot:</b> <sup className="font-extrabold text-amber-800 bg-amber-100 px-0.5 border border-amber-300 rounded">⚡²</sup> ibaresi bulunan öğretmenler o hafta rotasyon gereği <b>ikinci (çift) nöbetini</b> tutmaktadır.
               </span>
-              <span>Baskı Tarihi: {formatDateTR(new Date().toISOString().split('T')[0])}</span>
             </div>
           </div>
 
           {/* Signature Block (Sayfa 1 Altı) */}
-          <div className={`flex justify-between items-end ${isCompact ? 'pt-3' : 'pt-6'} font-serif`}>
+          <div className={`flex justify-between items-end ${isCompact ? 'pt-2' : 'pt-5'} font-serif`}>
             {/* Hazırlayan */}
             <div className="text-center w-52">
+              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
               {school.mudurYrdImza ? (
                 <img
                   src={school.mudurYrdImza}
                   alt="İmza"
                   className={`${
-                    isCompact ? 'h-10 max-w-[120px]' : 'h-14 max-w-[140px]'
-                  } object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
+                    isCompact ? 'h-14 max-w-[150px]' : 'h-20 max-w-[180px]'
+                  } w-auto object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
                 />
               ) : (
-                <div className={isCompact ? 'h-10' : 'h-14'} />
+                <div className={isCompact ? 'h-14' : 'h-20'} />
               )}
               <p className="font-bold text-xs">{singleVpName}</p>
               <p className="text-[9.5pt]">{school.mudurYrdUnvan}</p>
@@ -437,16 +440,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
             {/* Onaylayan (Okul Müdürü) */}
             <div className="text-center w-52">
+              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
               {school.mudurImza ? (
                 <img
                   src={school.mudurImza}
                   alt="İmza & Mühür"
                   className={`${
-                    isCompact ? 'h-10 max-w-[120px]' : 'h-14 max-w-[140px]'
-                  } object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
+                    isCompact ? 'h-14 max-w-[150px]' : 'h-20 max-w-[180px]'
+                  } w-auto object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
                 />
               ) : (
-                <div className={isCompact ? 'h-10' : 'h-14'} />
+                <div className={isCompact ? 'h-14' : 'h-20'} />
               )}
               <p className="font-bold text-xs">{school.mudurAdi}</p>
               <p className="text-[9.5pt]">{school.mudurUnvan}</p>
@@ -519,32 +523,34 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           </div>
 
           {/* Signature Block (Sayfa 2 Altı) */}
-          <div className="flex justify-between items-end pt-8 font-serif">
+          <div className="flex justify-between items-end pt-6 font-serif">
             <div className="text-center w-52">
+              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
               {school.mudurYrdImza ? (
                 <img
                   src={school.mudurYrdImza}
                   alt="İmza"
-                  className="h-16 max-w-[150px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
+                  className="h-20 w-auto max-w-[180px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
                 />
               ) : (
                 <div className="h-16" />
               )}
-              <p className="font-bold text-xs">{school.mudurYrdAdi}</p>
-              <p className="text-[10pt]">{school.mudurYrdUnvan}</p>
+              <p className="font-bold text-xs">{singleVpName}</p>
+              <p className="text-[9.5pt]">{school.mudurYrdUnvan}</p>
             </div>
             <div className="text-center w-52">
+              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
               {school.mudurImza ? (
                 <img
                   src={school.mudurImza}
                   alt="İmza & Mühür"
-                  className="h-16 max-w-[150px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
+                  className="h-20 w-auto max-w-[180px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
                 />
               ) : (
                 <div className="h-16" />
               )}
               <p className="font-bold text-xs">{school.mudurAdi}</p>
-              <p className="text-[10pt]">{school.mudurUnvan}</p>
+              <p className="text-[9.5pt]">{school.mudurUnvan}</p>
             </div>
           </div>
         </div>
