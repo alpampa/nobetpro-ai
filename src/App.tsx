@@ -30,6 +30,32 @@ export const App: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
 
+  // URL parametresi veya hash kontrolü: Öğretmen Direkt İzleme Modu (Tek sayfa linki)
+  const [standalonePlanId, setStandalonePlanId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const searchParams = new URLSearchParams(window.location.search);
+    const fromSearch = searchParams.get('cizelge') || searchParams.get('plan') || searchParams.get('share');
+    if (fromSearch) return fromSearch;
+
+    const hash = window.location.hash || '';
+    if (hash.includes('cizelge=')) return hash.split('cizelge=')[1]?.split('&')[0] || null;
+    if (hash.includes('plan=')) return hash.split('plan=')[1]?.split('&')[0] || null;
+    return null;
+  });
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash || '';
+      if (hash.includes('cizelge=')) {
+        setStandalonePlanId(hash.split('cizelge=')[1]?.split('&')[0] || null);
+      } else if (!hash) {
+        setStandalonePlanId(null);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   // Otomatik State Kaydetme
   useEffect(() => {
     saveState(state);
@@ -161,6 +187,65 @@ export const App: React.FC = () => {
 
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
+
+  // ÖĞRETMEN DİREKT İZLEME MODU (URL'den #cizelge=plan-id ile gelindiğinde sadece resmi rapor açılır)
+  if (standalonePlanId) {
+    const targetPlan =
+      state.savedPlans.find((p) => p.id === standalonePlanId) || state.currentPlan;
+
+    return (
+      <div className="min-h-screen bg-slate-100 flex flex-col items-center py-6 px-4 font-serif">
+        {/* Üst Yüzen Kontrol Çubuğu (Yazdır, Link Kopyala, Kapat) */}
+        <div className="w-[210mm] max-w-full bg-white p-4 rounded-2xl shadow-md border border-slate-200 mb-6 flex flex-wrap items-center justify-between gap-3 no-print font-sans">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 block">
+              🏫 {state.school.okulAdi} — Nöbet Çizelgesi Resmi İzleme Ekranı
+            </span>
+            <h2 className="text-sm font-extrabold text-slate-900">{targetPlan?.title || 'Resmi Nöbet Çizelgesi'}</h2>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => window.print()}
+              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-1.5"
+            >
+              <span>🖨️ Yazdır / PDF İndir</span>
+            </button>
+            <button
+              onClick={() => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  navigator.clipboard.writeText(window.location.href);
+                  alert('🔗 Öğretmen özel izleme linki panoya kopyalandı!');
+                }
+              }}
+              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all border border-slate-300 flex items-center gap-1.5"
+            >
+              <span>📋 Linki Kopyala</span>
+            </button>
+            <button
+              onClick={() => {
+                window.location.hash = '';
+                setStandalonePlanId(null);
+              }}
+              className="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5"
+            >
+              <span>❌ Yönetici Paneline Dön</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sadece Resmi MEB Çizelgesi Raporunu Göster */}
+        <div className="w-full flex justify-center">
+          <ExportHubView
+            school={state.school}
+            plan={targetPlan}
+            teachers={state.teachers}
+            areas={state.areas}
+            calendar={state.calendar}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">

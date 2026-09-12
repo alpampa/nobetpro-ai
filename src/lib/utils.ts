@@ -269,3 +269,21 @@ export function cleanSignatureBackground(dataUrl: string): Promise<string> {
   });
 }
 
+/**
+ * Öğretmenlerin doğrudan nöbet çizelgesini (resmi raporu) sade görünümde
+ * izleyebilecekleri kısa paylaşım linkini üretir ve kopyalar.
+ */
+export function getShareablePlanUrl(planId?: string): string {
+  const origin = window.location.origin + window.location.pathname;
+  return planId ? `${origin}#cizelge=${planId}` : origin;
+}
+
+export function copyShareableLink(planId?: string): string {
+  const url = getShareablePlanUrl(planId);
+  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    navigator.clipboard.writeText(url);
+  }
+  return url;
+}
+
+

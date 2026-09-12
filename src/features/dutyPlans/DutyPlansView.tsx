@@ -19,6 +19,7 @@ import {
   User,
   Users,
   Mail,
+  Link,
 } from 'lucide-react';
 import {
   DutyPlan,
@@ -41,6 +42,7 @@ import {
   getDutyVicePrincipalName,
   groupDatesByWeek,
   getWeeklyTeacherDutyCounts,
+  copyShareableLink,
 } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
@@ -280,6 +282,17 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={() => {
+              const url = copyShareableLink(plan.id);
+              alert(`Öğretmen özel izleme linki panoya kopyalandı!\n\nLink: ${url}\n\nBu linke tıklayan öğretmenler yalnızca nöbet çizelgesini ve resmi raporu görür, yönetim panelini göremez.`);
+            }}
+            variant="outline"
+            size="sm"
+            icon={<Link className="w-4 h-4 text-indigo-600" />}
+          >
+            Öğretmen İzleme Linki
+          </Button>
           <Button
             onClick={() => setIsArchiveModalOpen(true)}
             variant="outline"

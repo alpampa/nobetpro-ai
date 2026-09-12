@@ -9,6 +9,7 @@ import {
   School,
   Building2,
   Mail,
+  Link,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent } from '../../types';
@@ -22,6 +23,7 @@ import {
   getDutyVicePrincipalName,
   groupDatesByWeek,
   getWeeklyTeacherDutyCounts,
+  copyShareableLink,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 
@@ -190,6 +192,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={() => {
+              const url = copyShareableLink(plan.id);
+              alert(`Öğretmen özel izleme linki panoya kopyalandı!\n\nLink: ${url}\n\nBu linke tıklayan öğretmenler yalnızca çizelgeyi ve raporu görür, yönetim panelini göremez.`);
+            }}
+            variant="outline"
+            size="sm"
+            icon={<Link className="w-4 h-4 text-indigo-600" />}
+          >
+            Öğretmen İzleme Linki
+          </Button>
           <Button
             onClick={() => setIsEmailModalOpen(true)}
             variant="primary"
@@ -368,12 +381,15 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                   }`}
                                 >
                                   {assignment?.teacherName ? (
-                                    <div className="flex items-center justify-center gap-1 flex-wrap">
+                                    <div className="flex items-center justify-center gap-0.5 flex-wrap">
                                       <span className="font-semibold">{assignment.teacherName}</span>
                                       {isDoubleDuty && (
-                                        <span className="text-[6pt] font-extrabold text-amber-900 bg-amber-100 px-0.5 py-0.2 rounded border border-amber-400 whitespace-nowrap">
-                                          ⚡ Çift Nöbet
-                                        </span>
+                                        <sup
+                                          className="text-[6.5pt] font-black text-amber-800 bg-amber-100 px-0.5 py-0.2 rounded border border-amber-300 ml-0.5 select-none"
+                                          title="Çift Nöbet (Bu haftalık 2. nöbet)"
+                                        >
+                                          ⚡²
+                                        </sup>
                                       )}
                                     </div>
                                   ) : (
@@ -390,6 +406,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 })}
               </tbody>
             </table>
+
+            {/* Dipnot / Açıklama Notu */}
+            <div className="mt-1 text-[7.5pt] font-serif text-slate-600 flex items-center justify-between border-t border-slate-300 pt-1">
+              <span>
+                📌 <b>Dipnot:</b> <sup className="font-extrabold text-amber-800 bg-amber-100 px-0.5 border border-amber-300 rounded">⚡²</sup> ibaresi bulunan öğretmenler o hafta rotasyon gereği <b>ikinci (çift) nöbetini</b> tutmaktadır.
+              </span>
+              <span>Baskı Tarihi: {formatDateTR(new Date().toISOString().split('T')[0])}</span>
+            </div>
           </div>
 
           {/* Signature Block (Sayfa 1 Altı) */}
