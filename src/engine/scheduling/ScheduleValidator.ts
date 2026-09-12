@@ -67,16 +67,15 @@ export class ScheduleValidator {
     });
 
     // -------------------------------------------------------------
-    // TEST 0: Sıfır Boş Görev Garantisi (Zero Empty Slots)
+    // TEST 0: Çözülemeyen Görev (Yetersiz Uygunluk) Bildirimi
     // -------------------------------------------------------------
     const emptySlots = assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı'));
     if (emptySlots.length > 0) {
-      hardRulesPass = false;
       violations.push({
         testId: 'TEST_0',
-        testName: 'Boş Görev (Atanmadı) İhlali',
-        severity: 'error',
-        message: `Takvimde ${emptySlots.length} adet atanmamış (Boş Görev) nöbet kartı bulunmaktadır. Tüm nöbet yerleri %100 doldurulmalıdır.`,
+        testName: 'Çözülemeyen Görev (Yetersiz Uygunluk)',
+        severity: 'warning',
+        message: `Takvimde zorunlu kısıtlar ihlal edilmeksizin atanabilen ${assignments.length - emptySlots.length}/${assignments.length} yuva doldurulmuş, ${emptySlots.length} yuva zorunlu kısıt koruması nedeniyle "Çözülemeyen Görev" olarak kalmıştır.`,
       });
     }
 

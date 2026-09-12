@@ -227,4 +227,40 @@ export class FairnessCalculator {
     const score = Math.max(30, Math.round(100 - relativeDev * 90 - (diff - 1) * 10));
     return score;
   }
+
+  /**
+   * Dynamically evaluates candidate impact for in-loop candidate selection in solver.
+   */
+  public static calculateCandidateImpact(
+    t: Teacher,
+    slotDayOfWeek: number,
+    slotAreaId: string,
+    slotAreaType: string,
+    currentDutyCount: number,
+    currentDoubleDutyCount: number,
+    teacherDayHistory: Record<number, number>,
+    teacherAreaHistory: Record<string, number>,
+    blockAverageDuties: number
+  ): number {
+    let score = 500; // Base score
+
+    // 1. Telafi Score: Total yearly duties below block average gets huge bonus
+    const yearlyTotal = (t.totalPastDuties || 0) + currentDutyCount;
+    const diffFromAvg = blockAverageDuties - yearlyTotal;
+    score += diffFromAvg * 80;
+
+    // 2. Double Duty Penalty / Bonus
+    const yearlyDouble = (t.totalPastDoubleDuties || 0) + currentDoubleDutyCount;
+    score -= yearlyDouble * 40;
+
+    // 3. Day Frequency Penalty: Higher count on this specific day of week penalized
+    const dayFreq = teacherDayHistory[slotDayOfWeek] || 0;
+    score -= dayFreq * 50;
+
+    // 4. Area Frequency Penalty: Repeating same area penalized
+    const areaFreq = teacherAreaHistory[slotAreaId] || 0;
+    score -= areaFreq * 60;
+
+    return score;
+  }
 }

@@ -173,6 +173,18 @@ export interface DoubleDutyState {
   completedInCurrentCycle: string[]; // teacherIds who finished double duty in this cycle
 }
 
+export interface CumulativeRotationState {
+  teacherDayHistory: Record<string, Record<number, number>>;
+  teacherAreaHistory: Record<string, Record<string, number>>;
+  lastAssignedAreaId: Record<string, string>;
+  lastAssignedAreaType: Record<string, string>;
+  lastDutyDate: Record<string, string>;
+  lastDoubleDutyDate?: Record<string, string>;
+  cumulativeDuties: Record<string, number>;
+  cumulativeDoubleDuties: Record<string, number>;
+  doubleDutyStates: Record<string, DoubleDutyState>;
+}
+
 export interface FairnessScoreResult {
   overallScore: number;        // 0-100
   dutyCountScore: number;      // 0-100
