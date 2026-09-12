@@ -464,9 +464,8 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                     <tr key={area.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="p-3.5 border-r border-slate-100 bg-slate-50/30">
                         <div className="font-bold text-slate-900">{area.name}</div>
-                        <div className="text-[10px] text-slate-400 flex items-center justify-between mt-0.5">
+                        <div className="text-[10px] text-slate-400 font-semibold mt-0.5">
                           <span>{area.block}</span>
-                          <span className="font-semibold text-indigo-600">Zorluk: {area.difficultyWeight}/5</span>
                         </div>
                       </td>
 
@@ -677,9 +676,6 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-slate-900">{assignment.areaName}</span>
-                      <Badge variant={assignment.areaDifficulty >= 4 ? 'warning' : 'neutral'} size="sm">
-                        Zorluk: {assignment.areaDifficulty}/5
-                      </Badge>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
                       Nöbetçi:{' '}

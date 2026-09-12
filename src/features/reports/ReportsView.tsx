@@ -277,9 +277,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </p>
                   </div>
                   <div className="p-3 bg-white rounded-xl border border-slate-200">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Zorluk Yükü Dengesi</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Çift Nöbet Sıra Dengesi</span>
                     <p className="text-xl font-black text-slate-900 mt-1">
-                      %{plan.fairnessScore.difficultyScore}
+                      %{plan.fairnessScore.doubleDutyFairnessScore || 100}
                     </p>
                   </div>
                   <div className="p-3 bg-white rounded-xl border border-slate-200">
@@ -302,7 +302,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           {/* Öğretmen Karşılaştırma Tablosu */}
           <Card>
             <CardHeader>
-              <CardTitle>Öğretmen Bazlı Görev & Zorluk Dağılımı</CardTitle>
+              <CardTitle>Öğretmen Bazlı Görev Dağılımı</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -315,7 +315,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <th className="p-3">Branş</th>
                       <th className="p-3">Sınıf / Şube</th>
                       <th className="p-3 text-center">Bu Planda Nöbet</th>
-                      <th className="p-3 text-center">Toplam Zorluk Puanı</th>
                       <th className="p-3 text-center">Cuma Nöbeti</th>
                       <th className="p-3">En Çok Görev Aldığı Alan</th>
                     </tr>
@@ -340,9 +339,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           <td className="p-3 font-medium text-slate-700">{st.teacher.sinifSube || '-'}</td>
                           <td className="p-3 text-center font-black text-slate-900">
                             {st.dutyCount}
-                          </td>
-                          <td className="p-3 text-center font-bold text-indigo-600">
-                            {st.totalDifficulty} Puan
                           </td>
                           <td className="p-3 text-center">{st.fridayCount}</td>
                           <td className="p-3 text-slate-600">

@@ -375,11 +375,6 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   <th className="py-3.5 px-4">Rol</th>
                   <th className="py-3.5 px-4 text-center">Sabit Blok</th>
                   <th className="py-3.5 px-4 text-center">Nöbet Sayısı</th>
-                  <th className="py-3.5 px-4 text-center">
-                    <span className="inline-flex items-center gap-1 cursor-help" title="Zorluk Yükü: Nöbet yerlerinin yoruculuk puanları toplamıdır (Bahçe: 5 Puan, Kat: 2 Puan). Sistem nöbet adaletini sağlarken bu puanları da eşitler.">
-                      Zorluk Yükü ℹ️
-                    </span>
-                  </th>
                   <th className="py-3.5 px-4 text-center">Durum</th>
                   <th className="py-3.5 px-4 text-right">İşlem</th>
                 </tr>
@@ -438,9 +433,6 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       </td>
                       <td className="py-3.5 px-4 text-center font-bold text-slate-900">
                         {t.totalPastDuties}
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-semibold text-indigo-600">
-                        {t.totalDifficultyScore} Puan
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         {hasExemption ? (

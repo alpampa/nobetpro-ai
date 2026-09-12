@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   GraduationCap,
   Calendar,
@@ -121,9 +121,6 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
                   </span>
                 </div>
               </div>
-              <Badge variant="warning" size="md" className="shrink-0">
-                Zorluk Seviyesi: {nextDuty.areaDifficulty} / 5
-              </Badge>
             </div>
 
             {nextDuty.explanation && (
@@ -164,9 +161,6 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
                       {formatDateTR(d.date)} — {d.dayName}
                     </p>
                   </div>
-                  <Badge variant="neutral" size="sm">
-                    Zorluk: {d.areaDifficulty}/5
-                  </Badge>
                 </div>
               ))
             )}
@@ -179,16 +173,10 @@ export const TeacherPortalView: React.FC<TeacherPortalViewProps> = ({
             <CardTitle>Dönemlik Nöbet İstatistikleriniz</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
                 <span className="text-[10px] font-bold text-slate-400 uppercase">Toplam Nöbet</span>
                 <p className="text-xl font-black text-slate-900 mt-0.5">{teacherDuties.length}</p>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Toplam Zorluk</span>
-                <p className="text-xl font-black text-indigo-600 mt-0.5">
-                  {teacherDuties.reduce((s, a) => s + a.areaDifficulty, 0)} Puan
-                </p>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
                 <span className="text-[10px] font-bold text-slate-400 uppercase">Cuma Nöbeti</span>

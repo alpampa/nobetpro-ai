@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bell,
   School,
@@ -24,6 +24,9 @@ interface HeaderProps {
   onOpenScheduler: () => void;
   onResetDemo: () => void;
   onMarkNotificationRead: (id: string) => void;
+  onDeleteNotification?: (id: string) => void;
+  onClearAllNotifications?: () => void;
+  onNotificationClick?: (n: AppNotification) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -37,6 +40,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenScheduler,
   onResetDemo,
   onMarkNotificationRead,
+  onDeleteNotification,
+  onClearAllNotifications,
+  onNotificationClick,
 }) => {
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
@@ -129,7 +135,20 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-elevated border border-slate-200/80 p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 px-2">
                   <span className="text-xs font-bold text-slate-900">Bildirim Merkezi</span>
-                  <span className="text-[11px] text-slate-400">{notifications.length} Bildirim</span>
+                  <div className="flex items-center gap-2">
+                    {notifications.length > 0 && onClearAllNotifications && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearAllNotifications();
+                        }}
+                        className="text-[10px] font-semibold text-rose-600 hover:underline"
+                      >
+                        Tümünü Temizle
+                      </button>
+                    )}
+                    <span className="text-[11px] text-slate-400">{notifications.length} Bildirim</span>
+                  </div>
                 </div>
                 <div className="max-h-64 overflow-y-auto space-y-1.5">
                   {notifications.length === 0 ? (
@@ -138,16 +157,34 @@ export const Header: React.FC<HeaderProps> = ({
                     notifications.map((n) => (
                       <div
                         key={n.id}
-                        onClick={() => onMarkNotificationRead(n.id)}
-                        className={`p-2.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onMarkNotificationRead(n.id);
+                          if (onNotificationClick) {
+                            onNotificationClick(n);
+                          }
+                          setShowNotifDropdown(false);
+                        }}
+                        className={`p-2.5 rounded-xl text-xs transition-colors cursor-pointer relative group ${
                           n.read ? 'bg-white text-slate-500' : 'bg-indigo-50/60 text-slate-900 font-medium'
                         } hover:bg-slate-50`}
                       >
-                        <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center justify-between mb-1 pr-4">
                           <span className="font-bold text-[11px] text-indigo-700">{n.title}</span>
                           {!n.read && <span className="w-2 h-2 rounded-full bg-indigo-600" />}
                         </div>
-                        <p className="text-[11px] leading-relaxed text-slate-600">{n.message}</p>
+                        <p className="text-[11px] leading-relaxed text-slate-600 pr-4">{n.message}</p>
+                        {onDeleteNotification && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteNotification(n.id);
+                            }}
+                            className="absolute top-2 right-2 p-1 text-slate-400 hover:text-rose-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                            title="Bildirimi Sil"
+                          >
+                            ×
+                          </button>
+                        )}
                       </div>
                     ))
                   )}

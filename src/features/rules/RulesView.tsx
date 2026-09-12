@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Scale, ShieldCheck, Sliders, CheckCircle2, RotateCcw } from 'lucide-react';
 import { DutyRuleConfig } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -203,7 +203,7 @@ export const RulesView: React.FC<RulesViewProps> = ({ rules, onUpdateRules }) =>
 
           <div>
             <div className="flex justify-between text-xs font-bold mb-1">
-              <span className="text-slate-800">Zorluk Puanı Dengesi (Ağırlıklı Yük)</span>
+              <span className="text-slate-800">Çift Nöbet Sıra Dengesi (FIFO Queue)</span>
               <span className="text-indigo-600 font-extrabold">{currentRules.soft.balanceDifficultyWeight} / 10</span>
             </div>
             <input

@@ -126,7 +126,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
 
     // 2. İstatistik Sayfası
-    const statHeaders = ['No', 'Ad Soyad', 'Branş', 'Rol', 'Nöbet Sayısı', 'Toplam Zorluk Puanı'];
+    const statHeaders = ['No', 'Ad Soyad', 'Branş', 'Rol', 'Nöbet Sayısı'];
     const statRows = teachers
       .filter((t) => t.active)
       .sort((a, b) => {
@@ -136,8 +136,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       })
       .map((t, idx) => {
         const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-        const totalDiff = duties.reduce((s, a) => s + (a.areaDifficulty || 3), 0);
-        return [idx + 1, t.name, t.branch, t.role, duties.length, totalDiff];
+        return [idx + 1, t.name, t.branch, t.role, duties.length];
       });
 
     const ws2 = XLSX.utils.aoa_to_sheet([

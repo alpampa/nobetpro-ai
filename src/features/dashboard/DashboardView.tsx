@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import {
   Users,
   MapPin,
@@ -231,12 +231,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <span>{a.areaName}</span>
                         </p>
                       </div>
-                      <Badge
-                        variant={a.areaDifficulty >= 4 ? 'warning' : 'neutral'}
-                        size="sm"
-                      >
-                        Zorluk: {a.areaDifficulty}/5
-                      </Badge>
                     </div>
                   ))}
                 </div>
@@ -272,9 +266,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </p>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <p className="text-[11px] font-bold text-slate-500 uppercase">Zorluk Yükü Dengesi</p>
+                    <p className="text-[11px] font-bold text-slate-500 uppercase">Çift Nöbet Sıra Dengesi</p>
                     <p className="text-xl font-black text-slate-900 mt-1">
-                      {plan.fairnessScore.difficultyScore}%
+                      {plan.fairnessScore.doubleDutyFairnessScore || 100}%
                     </p>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">

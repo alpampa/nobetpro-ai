@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   MapPin,
   Plus,
@@ -109,25 +109,16 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <MapPin className="w-7 h-7 text-indigo-600" />
-            <span>Nöbet Alanları ve Zorluk Puanları</span>
+            <span>Nöbet Alanları Yönetimi</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Toplam {areas.length} nöbet konumu • Alan zorluk ağırlıkları adalet algoritmasına doğrudan etki eder.
+            Toplam {areas.length} nöbet konumu • Nöbet alanları ve konum tanımları.
           </p>
         </div>
 
         <Button onClick={handleOpenAdd} variant="primary" size="sm" icon={<Plus className="w-4 h-4" />}>
           Yeni Nöbet Alanı Tanımla
         </Button>
-      </div>
-
-      {/* Info Notice about Weights */}
-      <div className="p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100/80 flex items-start gap-3">
-        <Sparkles className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
-        <div className="text-xs text-indigo-950 leading-relaxed">
-          <span className="font-bold">Ağırlıklı Adalet İlkesi: </span>
-          Her nöbet alanı eşit zorlukta değildir. Örneğin, <b>Bahçe ve Ana Giriş (Zorluk: 5)</b> nöbeti tutan bir öğretmen ile <b>Kat (Zorluk: 2)</b> nöbeti tutan öğretmenin yükü sistem tarafından farklı hesaplanır ve dönem boyunca zor alanların sürekli aynı kişilere verilmesi engellenir.
-        </div>
       </div>
 
       {/* Areas Grid */}

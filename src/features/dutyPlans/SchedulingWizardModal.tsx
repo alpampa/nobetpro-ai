@@ -343,9 +343,6 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                         <p className="text-[10px] text-slate-400">{area.block}</p>
                       </div>
                     </div>
-                    <Badge variant={area.difficultyWeight >= 4 ? 'warning' : 'neutral'} size="sm">
-                      Zorluk: {area.difficultyWeight}/5
-                    </Badge>
                   </div>
                 );
               })}
@@ -390,7 +387,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                   • <b>Alanlar:</b> {selectedAreaIds.length} Nöbet Konumu
                 </p>
                 <p>
-                  • <b>Adalet Motoru:</b> Nöbet sayısı, zorluk ağırlığı ve Cuma adaleti tam dengelenecek.
+                  • <b>Adalet Motoru:</b> Nöbet sayısı, dönerli alan rotasyonu (A-B-A-B) ve Cuma adaleti tam dengelenecek.
                 </p>
               </div>
             </div>

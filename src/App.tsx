@@ -66,14 +66,29 @@ export const App: React.FC = () => {
         timestamp: new Date().toISOString(),
         type: 'success' as const,
         read: false,
+        linkTab: 'dutyPlans',
       },
       ...state.notifications,
     ];
 
+    // Öğretmen kadro yönetimindeki nöbet sayılarını anında senkronize et
+    const teacherCountsInPlan: Record<string, number> = {};
+    newPlan.assignments.forEach((a) => {
+      if (a.teacherId) {
+        teacherCountsInPlan[a.teacherId] = (teacherCountsInPlan[a.teacherId] || 0) + 1;
+      }
+    });
+
+    const updatedTeachers = state.teachers.map((t) => ({
+      ...t,
+      totalPastDuties: teacherCountsInPlan[t.id] !== undefined ? teacherCountsInPlan[t.id] : (t.totalPastDuties || 0),
+    }));
+
     setState((prev) => ({
       ...prev,
+      teachers: updatedTeachers,
       currentPlan: newPlan,
-      savedPlans: [newPlan, ...prev.savedPlans],
+      savedPlans: [newPlan, ...prev.savedPlans.filter((p) => p.id !== newPlan.id)],
       auditLogs: updatedLogs,
       notifications: updatedNotifs,
     }));
@@ -119,6 +134,28 @@ export const App: React.FC = () => {
     }));
   };
 
+  const handleDeleteNotification = (notifId: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.filter((n) => n.id !== notifId),
+    }));
+  };
+
+  const handleClearAllNotifications = () => {
+    setState((prev) => ({
+      ...prev,
+      notifications: [],
+    }));
+  };
+
+  const handleNotificationClick = (n: { linkTab?: string }) => {
+    if (n.linkTab) {
+      setActiveTab(n.linkTab as NavTabId);
+    } else {
+      setActiveTab('dutyPlans');
+    }
+  };
+
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
 
@@ -152,12 +189,20 @@ export const App: React.FC = () => {
               }
             }}
             currentTeacherId={state.currentTeacherId}
-            setCurrentTeacherId={(id) => setState((prev) => ({ ...prev, currentTeacherId: id }))}
+            setCurrentTeacherId={(id) =>
+              setState((prev) => ({ ...prev, currentTeacherId: id }))
+            }
             teachers={state.teachers}
             notifications={state.notifications}
             onOpenScheduler={() => setIsSchedulerOpen(true)}
-            onResetDemo={() => setState(resetToDemo())}
+            onResetDemo={() => {
+              resetToDemo();
+              setState(getInitialState());
+            }}
             onMarkNotificationRead={handleMarkNotificationRead}
+            onDeleteNotification={handleDeleteNotification}
+            onClearAllNotifications={handleClearAllNotifications}
+            onNotificationClick={handleNotificationClick}
           />
         </div>
 
