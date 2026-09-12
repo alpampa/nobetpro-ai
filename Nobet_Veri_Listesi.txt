@@ -1,0 +1,25 @@
+﻿=== Zeynep Kamil İlkokulu NÖBET VERİ TRANSFER LİSTESİ ===
+Okul Müdürü: Recep KIZILIRMAK
+Müdür Yardımcısı: Funda FİDAN
+
+--- ÖĞRETMEN KADROSU (14 KİŞİ) ---
+1. Filiz YOKUŞ | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Yok
+2. Özlem ÖZOĞLU BOYRAZ | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Yok
+3. Çiğdem AYDIN | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Yok
+4. Mehri ATASOY | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Yok
+5. Tülay AKYOL | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Salı, Çarşamba, Cuma
+6. Nurseven BALKANCI | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Yok
+7. Pınar Ece ALPASLAN | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Çarşamba, Perşembe
+8. Gül AY | Sınıf Öğretmeni | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 1 | Kapalı Günler: Çarşamba, Perşembe
+9. Belma ALOĞLU | İngilizce | Rol: Öğretmen | Blok: İlkokul | Haftalık Limit: 2 | Kapalı Günler: Pazartesi, Salı, Cuma
+10. Büşra KARACA | Özel Eğitim  | Rol: Öğretmen | Blok: Özel Eğitim | Haftalık Limit: 2 | Kapalı Günler: Yok
+11. Esengül PİŞİREN | Özel Eğitim  | Rol: Öğretmen | Blok: Özel Eğitim | Haftalık Limit: 3 | Kapalı Günler: Yok
+12. Gamze YUMAK | Anasınıfı | Rol: Öğretmen | Blok: Okul Öncesi | Haftalık Limit: 2 | Kapalı Günler: Yok
+13. Sevda HALİL | Anasınıfı | Rol: Öğretmen | Blok: Okul Öncesi | Haftalık Limit: 3 | Kapalı Günler: Yok
+14. Funda FİDAN | Müdür Yardımcısı | Rol: Müdür Yardımcısı | Blok: Yok | Haftalık Limit: 5 | Kapalı Günler: Yok
+
+--- NÖBET ALANLARI (4 ALAN) ---
+1. Bahçe ve Bina Girişi (İlkokul) - Açıklama yok
+2. 1. ve 2. Kat (İlkokul) - Katlar Dönüşümlü
+3. Anasınıfı Bölümü (Okul Öncesi) - Anasınıfı Bölümü
+4. Özel Eğitim Sınıfı (Özel Eğitim) - Açıklama yok

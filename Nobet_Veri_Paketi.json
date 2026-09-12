@@ -1,0 +1,167 @@
+{
+  "okulBilgileri": {
+    "okulAdi": "Zeynep Kamil İlkokulu",
+    "il": "İstanbul",
+    "ilce": "Üsküdar Kaymakamlğı",
+    "mudurAdi": "Recep KIZILIRMAK",
+    "mudurYardimcisiAdi": "Funda FİDAN"
+  },
+  "personelListesi": [
+    {
+      "id": "1769939609376.117",
+      "ad": "Filiz YOKUŞ",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.4624",
+      "ad": "Özlem ÖZOĞLU BOYRAZ",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.3435",
+      "ad": "Çiğdem AYDIN",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.4077",
+      "ad": "Mehri ATASOY",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.2275",
+      "ad": "Tülay AKYOL",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Salı, Çarşamba, Cuma"
+    },
+    {
+      "id": "1769939609376.467",
+      "ad": "Nurseven BALKANCI",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.3042",
+      "ad": "Pınar Ece ALPASLAN",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Çarşamba, Perşembe"
+    },
+    {
+      "id": "1769939609376.898",
+      "ad": "Gül AY",
+      "brans": "Sınıf Öğretmeni",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 1,
+      "kapaliGunler": "Çarşamba, Perşembe"
+    },
+    {
+      "id": "1769939609376.923",
+      "ad": "Belma ALOĞLU",
+      "brans": "İngilizce",
+      "rol": "Öğretmen",
+      "sabitBlok": "İlkokul",
+      "haftalikLimit": 2,
+      "kapaliGunler": "Pazartesi, Salı, Cuma"
+    },
+    {
+      "id": "1769939609376.268",
+      "ad": "Büşra KARACA",
+      "brans": "Özel Eğitim ",
+      "rol": "Öğretmen",
+      "sabitBlok": "Özel Eğitim",
+      "haftalikLimit": 2,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.018",
+      "ad": "Esengül PİŞİREN",
+      "brans": "Özel Eğitim ",
+      "rol": "Öğretmen",
+      "sabitBlok": "Özel Eğitim",
+      "haftalikLimit": 3,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.161",
+      "ad": "Gamze YUMAK",
+      "brans": "Anasınıfı",
+      "rol": "Öğretmen",
+      "sabitBlok": "Okul Öncesi",
+      "haftalikLimit": 2,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.759",
+      "ad": "Sevda HALİL",
+      "brans": "Anasınıfı",
+      "rol": "Öğretmen",
+      "sabitBlok": "Okul Öncesi",
+      "haftalikLimit": 3,
+      "kapaliGunler": "Yok"
+    },
+    {
+      "id": "1769939609376.6719",
+      "ad": "Funda FİDAN",
+      "brans": "Müdür Yardımcısı",
+      "rol": "Müdür Yardımcısı",
+      "sabitBlok": "Yok",
+      "haftalikLimit": 5,
+      "kapaliGunler": "Yok"
+    }
+  ],
+  "nobetAlanlari": [
+    {
+      "id": "1769939639055",
+      "blok": "İlkokul",
+      "ad": "Bahçe ve Bina Girişi",
+      "aciklama": "",
+      "ogretmenSayisi": 1
+    },
+    {
+      "id": "1769939649675",
+      "blok": "İlkokul",
+      "ad": "1. ve 2. Kat",
+      "aciklama": "Katlar Dönüşümlü",
+      "ogretmenSayisi": 1
+    },
+    {
+      "id": "1769939662704",
+      "blok": "Okul Öncesi",
+      "ad": "Anasınıfı Bölümü",
+      "aciklama": "Anasınıfı Bölümü",
+      "ogretmenSayisi": 1
+    },
+    {
+      "id": "1769939672407",
+      "blok": "Özel Eğitim",
+      "ad": "Özel Eğitim Sınıfı",
+      "aciklama": "",
+      "ogretmenSayisi": 1
+    }
+  ]
+}
