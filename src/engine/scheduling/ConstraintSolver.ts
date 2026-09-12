@@ -218,8 +218,8 @@ export class ConstraintSolver {
           for (const d of weekDays[t.id] || []) {
             const minD = Math.min(d, slot.dayOfWeek);
             const maxD = Math.max(d, slot.dayOfWeek);
-            if (minD === 1 && maxD === 5) return false;
-            if (maxD - minD < requiredGap) return false;
+            if (minD === 1 && maxD === 5) return false; // Pzt+Cuma yasak
+            if (maxD - minD <= 1) return false; // Ardışık gün yasak (en az 1 gün boşluk)
           }
         } else {
           // Son çare: yalnızca Pazartesi+Cuma yasağı korunur
@@ -283,6 +283,41 @@ export class ConstraintSolver {
         assign(t, candidates[0]);
       });
 
+      const weekIdx = weekKeys.indexOf(wk) + 1;
+
+      const getDayPairScore = (t: Teacher, slot: Slot) => {
+        const days = weekDays[t.id] || [];
+        if (days.length === 0) return 0;
+        const firstDay = days[0];
+        const minD = Math.min(firstDay, slot.dayOfWeek);
+        const maxD = Math.max(firstDay, slot.dayOfWeek);
+
+        if (minD === 1 && maxD === 5) return -1000;
+        if (maxD - minD <= 1) return -1000;
+
+        const wMod = weekIdx % 3;
+        if (wMod === 1) {
+          if (minD === 1 && maxD === 4) return 200; // Pzt-Prş
+          if (minD === 2 && maxD === 5) return 190; // Sal-Cum
+          if (minD === 1 && maxD === 3) return 150; // Pzt-Çrş
+          if (minD === 2 && maxD === 4) return 150; // Sal-Prş
+          if (minD === 3 && maxD === 5) return 150; // Çrş-Cum
+        } else if (wMod === 2) {
+          if (minD === 1 && maxD === 3) return 200; // Pzt-Çrş
+          if (minD === 2 && maxD === 4) return 190; // Sal-Prş
+          if (minD === 3 && maxD === 5) return 150; // Çrş-Cum
+          if (minD === 1 && maxD === 4) return 150; // Pzt-Prş
+          if (minD === 2 && maxD === 5) return 150; // Sal-Cum
+        } else {
+          if (minD === 3 && maxD === 5) return 200; // Çrş-Cum
+          if (minD === 1 && maxD === 4) return 190; // Pzt-Prş
+          if (minD === 2 && maxD === 4) return 150; // Sal-Prş
+          if (minD === 1 && maxD === 3) return 150; // Pzt-Çrş
+          if (minD === 2 && maxD === 5) return 150; // Sal-Cum
+        }
+        return 100;
+      };
+
       // FAZ 2 — KALAN YUVALAR: dönem kotası eşit dağıtılır (limit dahilinde)
       const openSlots = weekSlots
         .filter((s) => !slotTeacher[s.key])
@@ -294,7 +329,7 @@ export class ConstraintSolver {
         candidates.sort(
           (a, b) =>
             remainingQuota(b) - remainingQuota(a) ||
-            dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+            getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
             (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
             slotScoreFor(b, slot) - slotScoreFor(a, slot)
         );
