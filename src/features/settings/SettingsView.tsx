@@ -131,14 +131,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl outline-none"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Okul / Kurum Adı</label>
-              <input
-                type="text"
-                value={formData.okulAdi}
-                onChange={(e) => setFormData({ ...formData, okulAdi: e.target.value })}
-                className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl outline-none"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Okul / Kurum Adı</label>
+                <input
+                  type="text"
+                  value={formData.okulAdi}
+                  onChange={(e) => setFormData({ ...formData, okulAdi: e.target.value })}
+                  className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Kurum Kodu <span className="text-indigo-600 font-normal">(KBS)</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="Örn: 123456"
+                  value={formData.kurumKodu || ''}
+                  onChange={(e) =>
+                    setFormData({ ...formData, kurumKodu: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl outline-none tracking-wide"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

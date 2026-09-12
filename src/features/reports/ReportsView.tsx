@@ -164,7 +164,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Puantajı Excel'e aktar (KBS uyumlu resmi başlık + imza bloğu)
   const handleExportPuantaj = () => {
     const header = [
-      'No',
+      'Sıra No',
+      'TC Kimlik No',
       'Ad Soyad',
       'Branş',
       'Rol',
@@ -176,6 +177,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ];
     const body = paidRows.map((r, idx) => [
       idx + 1,
+      r.teacher.nationalId || '',
       r.teacher.name,
       r.teacher.branch,
       r.teacher.role,
@@ -187,6 +189,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ]);
     const unpaidBody = unpaidRows.map((r, idx) => [
       idx + 1,
+      r.teacher.nationalId || '',
       r.teacher.name,
       r.teacher.branch,
       r.teacher.role,
@@ -200,6 +203,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const ws = XLSX.utils.aoa_to_sheet([
       [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
       [`${school.okulAdi}`],
+      [`Kurum Kodu: ${school.kurumKodu || '-'}`],
       [`${ayAdi.toUpperCase()} AYI NÖBET EK DERS PUANTAJ ÇİZELGESİ`],
       [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
       [],
@@ -207,7 +211,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       ...body,
       [],
       ['ÜCRET DIŞI / MUAFİYETLİ KADRO'],
-      ['No', 'Ad Soyad', 'Branş', 'Rol', 'Toplam Nöbet Günü', 'Nöbetli Hafta', '', '', 'Durum / Açıklama'],
+      ['Sıra No', 'TC Kimlik No', 'Ad Soyad', 'Branş', 'Rol', 'Toplam Nöbet Günü', 'Nöbetli Hafta', '', '', 'Durum / Açıklama'],
       ...unpaidBody,
       [],
       [`TOPLAM: ${totalDutyTeachers} öğretmen, ${totalEkDers} saat ek ders`],
@@ -218,8 +222,41 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ]);
     ws['!cols'] = header.map(() => ({ wch: 22 }));
 
+    // --- Haftalık Döküm (KBS tarzı: hafta × öğretmen nöbet günleri) ---
+    const monthWeekKeys = Array.from(
+      new Set(
+        plan.assignments
+          .filter((a) => a.date.slice(0, 7) === effectiveMonth)
+          .map((a) => weekKey(a.date))
+      )
+    ).sort();
+    const weekRangeOf = (wk: string) => {
+      const dates = plan.assignments
+        .filter((a) => weekKey(a.date) === wk)
+        .map((a) => a.date)
+        .sort();
+      return dates.length > 0
+        ? `${formatDateTR(dates[0])} - ${formatDateTR(dates[dates.length - 1])}`
+        : '';
+    };
+    const weeklyHeader = ['Hafta', 'Tarih Aralığı', ...paidRows.map((r) => r.teacher.name)];
+    const weeklyBody = monthWeekKeys.map((wk, idx) => [
+      `${idx + 1}. Hafta`,
+      weekRangeOf(wk),
+      ...paidRows.map((r) => r.weeklyDuties[wk] || ''),
+    ]);
+    const wsWeekly = XLSX.utils.aoa_to_sheet([
+      [`${school.okulAdi} — ${ayAdi.toUpperCase()} NÖBET HAFTALIK DÖKÜM`],
+      [`Hafta başı ek ders: ${puantajHours} saat • Nöbet tutulan her hafta ücrete esas alınır`],
+      [],
+      weeklyHeader,
+      ...weeklyBody,
+    ]);
+    wsWeekly['!cols'] = weeklyHeader.map(() => ({ wch: 20 }));
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Ek Ders Puantajı');
+    XLSX.utils.book_append_sheet(wb, wsWeekly, 'Haftalık Döküm');
     XLSX.writeFile(
       wb,
       `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_EkDers_Puantaj_${effectiveMonth}.xlsx`
@@ -497,6 +534,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
                     <tr>
                       <th className="p-3">No</th>
+                      <th className="p-3">TC Kimlik No</th>
                       <th className="p-3">Ad Soyad</th>
                       <th className="p-3">Rol</th>
                       <th className="p-3">Branş</th>
@@ -523,6 +561,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                               {r.teacher.role}
                             </Badge>
                           </td>
+                          <td className="p-3 font-mono text-slate-600">{r.teacher.nationalId || '-'}</td>
                           <td className="p-3 text-slate-500">{r.teacher.branch}</td>
                           <td className="p-3 font-medium text-slate-700">{r.teacher.sinifSube || '-'}</td>
                           <td className="p-3 text-center font-black text-slate-900">{r.dutyWeeks}</td>
@@ -535,7 +574,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     })}
                     {paidRows.length === 0 && (
                       <tr>
-                        <td colSpan={10} className="p-6 text-center text-slate-400 italic">
+                        <td colSpan={11} className="p-6 text-center text-slate-400 italic">
                           Bu dönem için ücrete esas nöbeti olan öğretmen bulunmuyor.
                         </td>
                       </tr>

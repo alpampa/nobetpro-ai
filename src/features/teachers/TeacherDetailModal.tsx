@@ -222,6 +222,23 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+              TC Kimlik No <span className="text-indigo-600 font-normal">(KBS Puantajı İçin)</span>
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={11}
+              placeholder="11 haneli kimlik numarası"
+              value={formData.nationalId || ''}
+              onChange={(e) =>
+                setFormData({ ...formData, nationalId: e.target.value.replace(/\D/g, '').slice(0, 11) })
+              }
+              className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium tracking-wide"
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Rol / Görev</label>

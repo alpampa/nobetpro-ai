@@ -14,6 +14,8 @@ export interface SchoolProfile {
   mudurYrdUnvan: string;
   mudurYrdImza?: string; // base64
   logo?: string;
+  /** MEB kurum kodu (KBS puantaj/evrak başlıklarında kullanılır) */
+  kurumKodu?: string;
 }
 
 export type DayAvailability = 'available' | 'unavailable' | 'restricted';
@@ -42,6 +44,8 @@ export interface Teacher {
   role: 'Öğretmen' | 'Müdür Yardımcısı';
   phone?: string;
   email?: string;
+  /** TC Kimlik No (11 hane) — KBS/ek ders puantajı için */
+  nationalId?: string;
   sinifSube?: string; // e.g. "9/A", "10/B", "Anaokulu-A", "Özel Eğitim 1"
   active: boolean;
   fixedBlock?: string; // e.g. "İlkokul", "A Blok"
