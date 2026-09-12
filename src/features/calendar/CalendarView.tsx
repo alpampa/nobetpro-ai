@@ -58,6 +58,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
 
   const handleLoadMebHolidays = () => {
     const mebHolidays = getMebHolidaysForAcademicYear(selectedAcademicYear);
+
+    if (mebHolidays.length === 0) {
+      alert(
+        `${selectedAcademicYear} eğitim-öğretim yılı için tanımlı resmî MEB çalışma takvimi bulunmuyor.\n\n` +
+          `Tatil ve resmî günleri "Yeni Tatil / Özel Gün Ekle" ile elle girebilirsiniz.`
+      );
+      return;
+    }
+
     const existingKeys = new Set(events.map((e) => `${e.title}_${e.startDate}`));
     const toAdd = mebHolidays.filter((h) => !existingKeys.has(`${h.title}_${h.startDate}`));
 

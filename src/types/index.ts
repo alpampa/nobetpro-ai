@@ -111,6 +111,8 @@ export interface CalendarEvent {
   endDate: string;
   type: 'holiday' | 'semester' | 'midterm' | 'exam' | 'activity' | 'special';
   isNoDutyDay: boolean; // if true, no duties generated
+  /** Yarım gün: nöbet planını engellemez, bilgilendirme amaçlıdır (örn. 28 Ekim, arefe). */
+  halfDay?: boolean;
 }
 
 export interface HardConstraints {
