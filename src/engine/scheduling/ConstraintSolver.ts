@@ -327,11 +327,19 @@ export class ConstraintSolver {
         const candidates = validTeachers.filter((t) => canAssign(t, slot));
         if (candidates.length === 0) return;
         candidates.sort(
-          (a, b) =>
-            remainingQuota(b) - remainingQuota(a) ||
-            getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
-            (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
-            slotScoreFor(b, slot) - slotScoreFor(a, slot)
+          (a, b) => {
+            // 1. sınıf öğretmenleri çift nöbette EN SON kalsın (herkes çift nöbet tamamlayana kadar)
+            const aIs1st = isFirstGradeTeacher(a) ? 1 : 0;
+            const bIs1st = isFirstGradeTeacher(b) ? 1 : 0;
+            if (aIs1st !== bIs1st) return aIs1st - bIs1st;
+
+            return (
+              remainingQuota(b) - remainingQuota(a) ||
+              getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              slotScoreFor(b, slot) - slotScoreFor(a, slot)
+            );
+          }
         );
         assign(candidates[0], slot);
       });

@@ -373,10 +373,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
                               let isDoubleDuty = false;
                               if (assignment?.teacherId && !isSpecial) {
-                                const teacherWeekAssignments = plan.assignments
-                                  .filter((a) => a.teacherId === assignment.teacherId && group.dates.includes(a.date))
-                                  .sort((a, b) => a.date.localeCompare(b.date));
-                                isDoubleDuty = teacherWeekAssignments.length > 1 && teacherWeekAssignments[1].id === assignment.id;
+                                const teacherWeekAssignments = plan.assignments.filter(
+                                  (a) => a.teacherId === assignment.teacherId && group.dates.includes(a.date)
+                                );
+                                isDoubleDuty = teacherWeekAssignments.length > 1;
                               }
 
                               return (
