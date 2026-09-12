@@ -24,6 +24,7 @@ import {
   groupDatesByWeek,
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
+  formatDistrictLine,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
@@ -139,7 +140,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
     const wb = XLSX.utils.book_new();
     const ws1 = XLSX.utils.aoa_to_sheet([
-      [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
+      [`T.C. ${formatDistrictLine(school.ilce)}`],
       [`${school.okulAdi}`],
       [`${plan.title}`],
       [],
@@ -255,7 +256,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             {/* Header / Antet */}
             <div className={`text-center font-serif ${isCompact ? 'mb-2' : 'mb-4'} leading-tight`}>
               <p className="text-xs font-bold">T.C.</p>
-              <p className="text-sm font-bold uppercase">{school.ilce} KAYMAKAMLIĞI</p>
+              <p className="text-sm font-bold">{formatDistrictLine(school.ilce)}</p>
               <p className="text-sm font-bold">{school.okulAdi}</p>
               <p className={`text-xs font-bold underline ${isCompact ? 'mt-1' : 'mt-2'} uppercase`}>
                 {plan.title}
@@ -477,7 +478,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             {/* Header */}
             <div className="text-center font-serif mb-4 leading-tight">
               <p className="text-xs font-bold">T.C.</p>
-              <p className="text-sm font-bold uppercase">{school.ilce} KAYMAKAMLIĞI</p>
+              <p className="text-sm font-bold">{formatDistrictLine(school.ilce)}</p>
               <p className="text-sm font-bold">{school.okulAdi}</p>
               <p className="text-xs font-bold underline mt-2 uppercase">
                 NÖBET İSTATİSTİK VE ÖZET RAPORU
@@ -493,8 +494,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                   <th className="border border-black py-1.5 px-1 text-left">Branş / Rol</th>
                   <th className="border border-black py-1.5 px-1">Sabit Konum</th>
                   {areas.map((area) => (
-                    <th key={area.id} className="border border-black py-1 px-1 text-[7.5pt]">
-                      {area.name.slice(0, 12)}
+                    <th key={area.id} className="border border-black py-1 px-1 text-[7.5pt] leading-tight break-words">
+                      {area.name}
                     </th>
                   ))}
                   <th className="border border-black py-1.5 px-1 w-16 font-extrabold">Toplam</th>

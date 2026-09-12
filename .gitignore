@@ -81,3 +81,4 @@ tests/backup.test.cjs
 tests/violations.test.cjs
 tests/features.test.cjs
 tests/unit-isolation.test.cjs
+tests/eylul-olcum.cjs

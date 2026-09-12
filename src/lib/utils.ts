@@ -5,6 +5,18 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Resmî evrak başlığı için ilçe satırını üretir.
+ * İlçe alanı zaten "Kaymakamlığı" içeriyorsa TEKRAR EKLENMEZ
+ * (ör. "Üsküdar Kaymakamlığı" → "ÜSKÜDAR KAYMAKAMLIĞI", "Üsküdar Kaymakamlığı KAYMAKAMLIĞI" değil).
+ */
+export function formatDistrictLine(ilce?: string): string {
+  const clean = (ilce || '').trim();
+  if (!clean) return '';
+  const withoutSuffix = clean.replace(/\s*kaymakaml[ıi]ğ[ıi]\s*$/i, '').trim();
+  return `${withoutSuffix.toLocaleUpperCase('tr-TR')} KAYMAKAMLIĞI`;
+}
+
 /** Derleme zamanı damgası (vite define ile enjekte edilir). */
 export const BUILD_STAMP: string =
   typeof __BUILD_STAMP__ !== 'undefined' ? __BUILD_STAMP__ : '';

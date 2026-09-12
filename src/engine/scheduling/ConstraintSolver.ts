@@ -1044,7 +1044,7 @@ export class ConstraintSolver {
 
       const teacherById = (id: string) => validTeachers.find((t) => t.id === id);
 
-      /** Cuma sayısı ve zorluk yükü dengesizliği (küçük olan daha adil). */
+      /** Cuma sayısı, zorluk yükü VE ardışık gün dengesizliği (küçük olan daha adil). */
       const imbalance = (list: DutyAssignment[]): number => {
         const friday: Record<string, number> = {};
         const difficulty: Record<string, number> = {};
@@ -1062,7 +1062,23 @@ export class ConstraintSolver {
           const avg = vals.reduce((s, x) => s + x, 0) / Math.max(1, vals.length);
           return vals.reduce((s, x) => s + (x - avg) ** 2, 0);
         };
-        return variance(friday) * 3 + variance(difficulty);
+        // Ardışık gün çifti cezası: mümkünse iki nöbet arasında en az 1 gün boşluk olmalı.
+        // (2 öğretmenli birimlerde matematiksel olarak kaçınılmaz olan durumları en aza indirir.)
+        const daysByTeacherWeek: Record<string, number[]> = {};
+        list.forEach((a) => {
+          if (!a.teacherId) return;
+          const k = `${weekKeyOf(a.date)}|${a.teacherId}`;
+          if (!daysByTeacherWeek[k]) daysByTeacherWeek[k] = [];
+          daysByTeacherWeek[k].push(a.dayOfWeek);
+        });
+        let adjacentPairs = 0;
+        Object.values(daysByTeacherWeek).forEach((days) => {
+          const sorted = [...days].sort((x, y) => x - y);
+          for (let i = 1; i < sorted.length; i++) {
+            if (sorted[i] - sorted[i - 1] <= 1) adjacentPairs++;
+          }
+        });
+        return variance(friday) * 3 + variance(difficulty) + adjacentPairs * 60;
       };
 
       /** Alıcı öğretmen, hedef görevi sert kısıtları ihlal etmeden devralabilir mi? */
@@ -1170,6 +1186,58 @@ export class ConstraintSolver {
         a2.explanation = `${a2.areaName} nöbeti; Cuma ve zorluk yükü dengesi için karşılıklı yer değişimi yapıldı.`;
         a2.conflictLevel = 'none';
         a2.conflictReason = undefined;
+      }
+
+      // --- FAZ 7B — BİRİM İÇİ SAYI DENGELEMESİ (ADALET 1. KURAL) ---
+      // Aynı hafta aynı birimde bir öğretmene 2+ nöbet düşerken başka bir öğretmen 0/1 nöbette
+      // kalmışsa, fazla yük hafif olana devredilir. Donörde EN AZ 1 nöbet kalır (haftalık kapsama
+      // bozulmaz) ve devir yalnızca tüm sert kısıtlar sağlandığında yapılır.
+      const areaBlockKey = (area: DutyArea): string => {
+        const b = blockOf(area);
+        return b === 'Anaokulu' ? 'Okul Öncesi' : b;
+      };
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        const weeks = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();
+        for (const wk of weeks) {
+          const weekSlots = assignments.filter(
+            (a) => weekKeyOf(a.date) === wk && !!a.teacherId && !a.isLocked && !a.manuallyCleared
+          );
+          if (weekSlots.length === 0) continue;
+          const counts: Record<string, number> = {};
+          weekSlots.forEach((a) => {
+            const id = a.teacherId as string;
+            counts[id] = (counts[id] || 0) + 1;
+          });
+          const donors = [...weekSlots].sort(
+            (x, y) => (counts[y.teacherId as string] || 0) - (counts[x.teacherId as string] || 0)
+          );
+          for (const donor of donors) {
+            const donorId = donor.teacherId as string;
+            const donorCount = counts[donorId] || 0;
+            if (donorCount < 2) break; // donörde en az 1 nöbet kalmalı
+            const donorArea = areas.find((x) => x.id === donor.areaId);
+            if (!donorArea) continue;
+            const block = areaBlockKey(donorArea);
+            const recipient = validTeachers
+              .filter((t) => t.id !== donorId && blockKeyOfTeacher(t) === block)
+              .filter((t) => (counts[t.id] || 0) < donorCount - 1)
+              .sort((a, b) => (counts[a.id] || 0) - (counts[b.id] || 0) || a.name.localeCompare(b.name, 'tr'))
+              .find((t) => canReceive(t, donor, donor, assignments));
+            if (!recipient) continue;
+            donor.teacherId = recipient.id;
+            donor.teacherName = recipient.name;
+            donor.teacherRole = recipient.role;
+            donor.explanation = `Birim içi adalet dengelemesi: haftalık nöbet yükü eşitlensin diye ${recipient.name} görevlendirildi.`;
+            donor.conflictLevel = 'none';
+            donor.conflictReason = undefined;
+            counts[donorId] = donorCount - 1;
+            counts[recipient.id] = (counts[recipient.id] || 0) + 1;
+            moved = true;
+            break;
+          }
+        }
+        if (!moved) break;
       }
     }
 

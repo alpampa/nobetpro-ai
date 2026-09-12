@@ -17,7 +17,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getWeekNumber, getDutyVicePrincipalName } from '../../lib/utils';
+import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
 interface ReportsViewProps {
@@ -201,7 +201,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ]);
 
     const ws = XLSX.utils.aoa_to_sheet([
-      [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
+      [`T.C. ${formatDistrictLine(school.ilce)}`],
       [`${school.okulAdi}`],
       [`Kurum Kodu: ${school.kurumKodu || '-'}`],
       [`${ayAdi.toUpperCase()} AYI NÖBET EK DERS PUANTAJ ÇİZELGESİ`],
