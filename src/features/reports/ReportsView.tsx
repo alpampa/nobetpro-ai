@@ -162,7 +162,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
     const ws = XLSX.utils.aoa_to_sheet([
       [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
-      [`${school.okulAdi.toUpperCase()}`],
+      [`${school.okulAdi}`],
       [`${ayAdi.toUpperCase()} AYI NÖBET EK DERS PUANTAJ ÇİZELGESİ`],
       [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
       [],

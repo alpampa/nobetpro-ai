@@ -210,3 +210,62 @@ export function getWeeklyTeacherDutyCounts(
 
   return counts;
 }
+
+/**
+ * Yüklenen imza/mühür fotoğraflarındaki gri/kağıt arka planı temizleyip 
+ * şeffaf (transparent PNG) haline getirir. Böylece evrak üzerinde ıslak imza/mühür gibi görünür.
+ */
+export function cleanSignatureBackground(dataUrl: string): Promise<string> {
+  return new Promise((resolve) => {
+    if (!dataUrl || !dataUrl.startsWith('data:image')) {
+      resolve(dataUrl);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imgData.data;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+
+          // Brightness calculation
+          const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          if (brightness > 200) {
+            data[i + 3] = 0; // Completely transparent background
+          } else if (brightness > 150) {
+            const alphaFactor = (200 - brightness) / 50;
+            data[i + 3] = Math.floor(data[i + 3] * alphaFactor);
+          } else {
+            // Enhance contrast for sharp ink and vivid seal
+            data[i] = Math.max(0, Math.floor(r * 0.9));
+            data[i + 1] = Math.max(0, Math.floor(g * 0.9));
+            data[i + 2] = Math.max(0, Math.floor(b * 0.9));
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch (e) {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+

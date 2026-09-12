@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Eraser, Check, Upload, Trash2, Edit3 } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './Button';
+import { cleanSignatureBackground } from '../../lib/utils';
 
 interface SignatureCanvasModalProps {
   isOpen: boolean;
@@ -41,9 +42,8 @@ export const SignatureCanvasModal: React.FC<SignatureCanvasModalProps> = ({
     canvas.width = canvas.parentElement?.clientWidth || 450;
     canvas.height = 180;
 
-    // Background white & stroke settings
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Transparent canvas background & stroke settings
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = '#0f172a'; // slate-900
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
@@ -97,16 +97,18 @@ export const SignatureCanvasModal: React.FC<SignatureCanvasModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       const base64 = evt.target?.result as string;
-      setImagePreview(base64);
+      const cleaned = await cleanSignatureBackground(base64);
+      setImagePreview(cleaned);
     };
     reader.readAsDataURL(file);
   };
 
-  const handleSaveSignature = () => {
+  const handleSaveSignature = async () => {
     if (imagePreview) {
-      onSave(imagePreview);
+      const cleaned = await cleanSignatureBackground(imagePreview);
+      onSave(cleaned);
       onClose();
       return;
     }
@@ -118,7 +120,8 @@ export const SignatureCanvasModal: React.FC<SignatureCanvasModalProps> = ({
     }
 
     const base64 = canvas.toDataURL('image/png');
-    onSave(base64);
+    const cleaned = await cleanSignatureBackground(base64);
+    onSave(cleaned);
     onClose();
   };
 

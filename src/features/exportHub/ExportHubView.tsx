@@ -117,7 +117,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     const wb = XLSX.utils.book_new();
     const ws1 = XLSX.utils.aoa_to_sheet([
       [`T.C. ${school.ilce.toUpperCase()} KAYMAKAMLIĞI`],
-      [`${school.okulAdi.toUpperCase()}`],
+      [`${school.okulAdi}`],
       [`${plan.title}`],
       [],
       headerRow,
@@ -210,7 +210,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             <div className="text-center font-serif mb-4 leading-tight">
               <p className="text-xs font-bold">T.C.</p>
               <p className="text-sm font-bold uppercase">{school.ilce} KAYMAKAMLIĞI</p>
-              <p className="text-sm font-bold uppercase">{school.okulAdi}</p>
+              <p className="text-sm font-bold">{school.okulAdi}</p>
               <p className="text-xs font-bold underline mt-2 uppercase">{plan.title}</p>
             </div>
 
@@ -342,10 +342,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 <img
                   src={school.mudurYrdImza}
                   alt="İmza"
-                  className="h-12 max-w-[120px] object-contain mx-auto mb-1"
+                  className="h-16 max-w-[150px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
                 />
               ) : (
-                <div className="h-12" />
+                <div className="h-16" />
               )}
               <p className="font-bold text-xs">{school.mudurYrdAdi}</p>
               <p className="text-[10pt]">{school.mudurYrdUnvan}</p>
@@ -356,11 +356,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               {school.mudurImza ? (
                 <img
                   src={school.mudurImza}
-                  alt="İmza"
-                  className="h-12 max-w-[120px] object-contain mx-auto mb-1"
+                  alt="İmza & Mühür"
+                  className="h-16 max-w-[150px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
                 />
               ) : (
-                <div className="h-12" />
+                <div className="h-16" />
               )}
               <p className="font-bold text-xs">{school.mudurAdi}</p>
               <p className="text-[10pt]">{school.mudurUnvan}</p>
@@ -375,7 +375,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             <div className="text-center font-serif mb-4 leading-tight">
               <p className="text-xs font-bold">T.C.</p>
               <p className="text-sm font-bold uppercase">{school.ilce} KAYMAKAMLIĞI</p>
-              <p className="text-sm font-bold uppercase">{school.okulAdi}</p>
+              <p className="text-sm font-bold">{school.okulAdi}</p>
               <p className="text-xs font-bold underline mt-2 uppercase">
                 NÖBET İSTATİSTİK VE ÖZET RAPORU
               </p>
@@ -435,10 +435,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           {/* Signature Block (Sayfa 2 Altı) */}
           <div className="flex justify-between items-end pt-8 font-serif">
             <div className="text-center w-52">
+              {school.mudurYrdImza ? (
+                <img
+                  src={school.mudurYrdImza}
+                  alt="İmza"
+                  className="h-16 max-w-[150px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
+                />
+              ) : (
+                <div className="h-16" />
+              )}
               <p className="font-bold text-xs">{school.mudurYrdAdi}</p>
               <p className="text-[10pt]">{school.mudurYrdUnvan}</p>
             </div>
             <div className="text-center w-52">
+              {school.mudurImza ? (
+                <img
+                  src={school.mudurImza}
+                  alt="İmza & Mühür"
+                  className="h-16 max-w-[150px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
+                />
+              ) : (
+                <div className="h-16" />
+              )}
               <p className="font-bold text-xs">{school.mudurAdi}</p>
               <p className="text-[10pt]">{school.mudurUnvan}</p>
             </div>

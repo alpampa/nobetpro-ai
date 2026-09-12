@@ -15,7 +15,7 @@ import { SchoolProfile, AuditLog } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { formatDateLongTR } from '../../lib/utils';
+import { formatDateLongTR, cleanSignatureBackground } from '../../lib/utils';
 import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 
 interface SettingsViewProps {
@@ -55,12 +55,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (evt) => {
-      const base64 = evt.target?.result as string;
+    reader.onload = async (evt) => {
+      const rawBase64 = evt.target?.result as string;
+      const cleaned = await cleanSignatureBackground(rawBase64);
       if (type === 'mudur') {
-        setFormData((prev) => ({ ...prev, mudurImza: base64 }));
+        setFormData((prev) => ({ ...prev, mudurImza: cleaned }));
       } else {
-        setFormData((prev) => ({ ...prev, mudurYrdImza: base64 }));
+        setFormData((prev) => ({ ...prev, mudurYrdImza: cleaned }));
       }
     };
     reader.readAsDataURL(file);
