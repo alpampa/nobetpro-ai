@@ -1,0 +1,562 @@
+import { DutyPlan, Teacher, DutyArea, HardConstraints, CalendarEvent, DutyAssignment } from '../../types';
+import { getWeekNumber, getDayNameTR, toLocalDateISO } from '../../lib/utils';
+import { hasFullWeekExemption, isExemptOnDay } from '../../lib/exemption';
+
+export type ViolationSeverity = 'critical' | 'warning' | 'info';
+
+export type ViolationCategory =
+  | 'empty-slot'
+  | 'coverage'
+  | 'forbidden-pair'
+  | 'rest'
+  | 'staffing'
+  | 'exemption'
+  | 'balance'
+  | 'cell';
+
+export interface PlanViolation {
+  id: string;
+  severity: ViolationSeverity;
+  category: ViolationCategory;
+  title: string;
+  detail: string;
+  /** Etkilenen kapsam (panelde filtreleme/bağlantı için) */
+  scope: {
+    date?: string;
+    dayName?: string;
+    areaName?: string;
+    teacherName?: string;
+    week?: string;
+  };
+  /** Uygulanabilir çözüm önerisi */
+  suggestion: string;
+}
+
+export interface ViolationSummaryItem {
+  label: string;
+  value: string;
+  ok: boolean;
+  severity: ViolationSeverity;
+}
+
+export interface ViolationReport {
+  generatedAt: string;
+  complianceScore: number;
+  criticalCount: number;
+  warningCount: number;
+  infoCount: number;
+  violations: PlanViolation[];
+  summary: ViolationSummaryItem[];
+  /** Öğretmen bazlı Cuma ve zorluk yükleri (denge tabloları için) */
+  fridayLoads: { teacherName: string; count: number }[];
+  difficultyLoads: { teacherName: string; total: number }[];
+}
+
+const SEVERITY_RANK: Record<ViolationSeverity, number> = { critical: 0, warning: 1, info: 2 };
+
+function spread(values: number[]): number {
+  if (values.length === 0) return 0;
+  return Math.max(...values) - Math.min(...values);
+}
+
+/**
+ * İHLAL & UYARI MOTORU
+ * --------------------
+ * Bir nöbet planını okul kuralları ve mevzuat esaslarına göre tarar; bulguları
+ * kritik / uyarı / bilgi olarak sınıflandırır ve her biri için çözüm önerisi üretir.
+ */
+export class ViolationEngine {
+  /** YKB: bir blokta haftalık yuva sayısı öğretmen sayısından fazla mı? (çift nöbet kaçınılmaz) */
+  private static blockOfTeacher(t: Teacher): string {
+    const b = t.fixedBlock || '';
+    if (b === 'Okul Öncesi' || b === 'Anaokulu') return 'Okul Öncesi';
+    if (b === 'Özel Eğitim') return 'Özel Eğitim';
+    if (b === 'İdare') return 'İdare';
+    if (b) return 'İlkokul';
+    const br = (t.branch || '').toLowerCase();
+    if (br.includes('anasınıfı') || br.includes('okul öncesi')) return 'Okul Öncesi';
+    if (br.includes('özel eğitim')) return 'Özel Eğitim';
+    return 'İlkokul';
+  }
+
+  private static blockOfArea(area: DutyArea): string {
+    const b = area.block || 'İlkokul';
+    return b === 'Anaokulu' ? 'Okul Öncesi' : b;
+  }
+
+  private static weekKeyOf(date: string): string {
+    const dt = new Date(date + 'T00:00:00');
+    return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+  }
+
+  private static weekLabelOf(key: string): string {
+    const [y, w] = key.split('-');
+    return `${w}. hafta (${y})`;
+  }
+
+  public static analyze(
+    plan: DutyPlan,
+    teachers: Teacher[],
+    areas: DutyArea[],
+    hardRules: HardConstraints,
+    calendar: CalendarEvent[] = []
+  ): ViolationReport {
+    const violations: PlanViolation[] = [];
+    const eligible = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
+    const assignments = plan.assignments || [];
+    const jokerByWeek = plan.jokerByWeek || {};
+    const isHoliday = (date: string) =>
+      calendar.some((h) => h.isNoDutyDay && date >= h.startDate && date <= h.endDate);
+
+    const guard = hardRules;
+
+    // ------------------------------------------------------------------
+    // 1) BOŞ YUVA / ELLE BOŞALTILAN HÜCRE
+    // ------------------------------------------------------------------
+    assignments.forEach((a) => {
+      if (a.manuallyCleared) {
+        violations.push({
+          id: `cell-${a.id}`,
+          severity: 'info',
+          category: 'cell',
+          title: 'Hücre elle boşaltıldı',
+          detail: `${getDayNameTR(a.date)} ${a.areaName} nöbeti yönetici tarafından bilinçli olarak boş bırakıldı ve kilitlendi.`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName },
+          suggestion: 'Nöbet verilmesi isteniyorsa hücredeki "Boşaltmayı Geri Al" düğmesini kullanın.',
+        });
+        return;
+      }
+      if (!a.teacherId) {
+        violations.push({
+          id: `empty-${a.id}`,
+          severity: 'critical',
+          category: 'empty-slot',
+          title: 'Atanmadı (boş nöbet yuvası)',
+          detail: `${getDayNameTR(a.date)} ${a.areaName} nöbetine öğretmen atanmamış. (${a.conflictReason || 'Uygun aday bulunamadı'})`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName },
+          suggestion:
+            'Bu alan için kadro yetersiz olabilir. Alanı "Ortak Alan" yapın, nöbetçi sayısını azaltın veya öğretmenlerin muafiyet/izin kayıtlarını kontrol edin.',
+        });
+      }
+    });
+
+    // ------------------------------------------------------------------
+    // 2) HAFTALIK KAPSAMA — her öğretmen her hafta en az 1 nöbet
+    // ------------------------------------------------------------------
+    const weekKeySet = Array.from(new Set(assignments.map((a) => this.weekKeyOf(a.date)))).sort();
+    const weeklyDutyDayCount = new Map<string, number>();
+    weekKeySet.forEach((wk) => {
+      weeklyDutyDayCount.set(
+        wk,
+        new Set(assignments.filter((a) => this.weekKeyOf(a.date) === wk).map((a) => a.date)).size
+      );
+    });
+    /** Nöbet tutabilecek (idari görevi olmayan) uygun öğretmen sayısı */
+    const assignableStaff = eligible.filter((t) => t.role !== 'Müdür Yardımcısı').length;
+    /**
+     * O hafta çift nöbet kaçınılmaz mı?
+     * Toplam nöbet yuvası, nöbet tutabilecek öğretmen sayısını aşıyorsa (ör. 2 kişilik anasınıfı
+     * kadrosu 5 nöbeti karşılayamaz) çift nöbet kadro zorunluluğudur; ihlal sayılmaz.
+     */
+    const weekNeedsDoubles = (block: string, weekKey: string): boolean => {
+      if (block === 'İdare') return false;
+      if (assignableStaff === 0) return false;
+      const totalSlots = areas
+        .filter((a) => this.blockOfArea(a) !== 'İdare')
+        .reduce((s, a) => s + Math.max(1, a.requiredTeachers || 1), 0) *
+        (weeklyDutyDayCount.get(weekKey) || 0);
+      return totalSlots > assignableStaff;
+    };
+
+    const weeklyDuties: Record<string, Record<string, number>> = {};
+    assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const wk = this.weekKeyOf(a.date);
+      weeklyDuties[a.teacherId] = weeklyDuties[a.teacherId] || {};
+      weeklyDuties[a.teacherId][wk] = (weeklyDuties[a.teacherId][wk] || 0) + 1;
+    });
+
+    weekKeySet.forEach((wk) => {
+      eligible.forEach((t) => {
+        if (t.role === 'Müdür Yardımcısı') return; // İdare nöbeti ayrı satırda takip edilir
+        if (jokerByWeek[wk] === t.id) return; // joker o hafta dinlenir
+        if ((weeklyDuties[t.id]?.[wk] || 0) === 0) {
+          violations.push({
+            id: `coverage-${wk}-${t.id}`,
+            severity: 'critical',
+            category: 'coverage',
+            title: 'Haftalık nöbet atanmadı',
+            detail: `${t.name} — ${this.weekLabelOf(wk)} haftasında hiç nöbet almamış.`,
+            scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
+            suggestion:
+              'Adalet 1. kuralı gereği her öğretmen her hafta en az bir nöbet almalıdır. Çizelgeyi yeniden üretin veya ilgili haftada hafif yüklü bir öğretmenin nöbetini bu öğretmene sürükleyerek devredin.',
+          });
+        }
+      });
+    });
+
+    // ------------------------------------------------------------------
+    // 3) ÇİFT NÖBET GÜN KURALLARI (Pazartesi+Cuma yasağı & en az 1 gün boşluk)
+    // ------------------------------------------------------------------
+    const dutiesByTeacherWeek: Record<string, Record<string, DutyAssignment[]>> = {};
+    assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const wk = this.weekKeyOf(a.date);
+      dutiesByTeacherWeek[a.teacherId] = dutiesByTeacherWeek[a.teacherId] || {};
+      dutiesByTeacherWeek[a.teacherId][wk] = dutiesByTeacherWeek[a.teacherId][wk] || [];
+      dutiesByTeacherWeek[a.teacherId][wk].push(a);
+    });
+
+    Object.entries(dutiesByTeacherWeek).forEach(([teacherId, byWeek]) => {
+      const t = teachers.find((x) => x.id === teacherId);
+      if (!t) return;
+      Object.entries(byWeek).forEach(([wk, list]) => {
+        if (list.length < 2) return;
+        const days = [...list].map((a) => a.dayOfWeek).sort((x, y) => x - y);
+        const min = days[0];
+        const max = days[days.length - 1];
+        const pair = `${getDayNameTR(list.find((a) => a.dayOfWeek === min)!.date)} + ${getDayNameTR(
+          list.find((a) => a.dayOfWeek === max)!.date
+        )}`;
+
+        if (min === 1 && max === 5) {
+          violations.push({
+            id: `pair-${wk}-${teacherId}`,
+            severity: 'critical',
+            category: 'forbidden-pair',
+            title: 'Pazartesi + Cuma çift nöbet yasağı',
+            detail: `${t.name} — ${this.weekLabelOf(wk)}: aynı hafta Pazartesi ve Cuma nöbeti birlikte verilmiş (${pair}).`,
+            scope: { teacherName: t.name, week: this.weekLabelOf(wk), dayName: pair },
+            suggestion:
+              'İkinci nöbeti Cuma yerine Salı/Çarşamba/Perşembe günlerine taşıyın. Bu kural esnetilemez.',
+          });
+          return;
+        }
+        if (max - min <= 1) {
+          const block = this.blockOfTeacher(t);
+          if (weekNeedsDoubles(block, wk)) {
+            violations.push({
+              id: `staffing-${wk}-${teacherId}`,
+              severity: 'info',
+              category: 'staffing',
+              title: 'Kadro zorunluluğu: kaçınılmaz çift nöbet',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${pair} ardışık günlerde çift nöbet aldı. ${block} bloğunda haftalık nöbet sayısı öğretmen sayısından fazla olduğu için bu çift nöbet kaçınılmazdır.`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk), dayName: pair },
+              suggestion:
+                `Bu blok için kadro yetersizdir. ${block} alanlarından birini "Ortak Alan" yaparak diğer kademe öğretmenlerinden destek alın veya günlük nöbetçi sayısını azaltın.`,
+            });
+          } else {
+            violations.push({
+              id: `rest-${wk}-${teacherId}`,
+              severity: 'critical',
+              category: 'rest',
+              title: 'Ardışık gün çift nöbet',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${pair} günlerinde çift nöbet var; iki nöbet arasında en az 1 gün boşluk bırakılmalıdır.`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk), dayName: pair },
+              suggestion:
+                'Nöbetlerden birini aynı haftada aralıklı bir güne (ör. Pazartesi → Perşembe) taşıyın veya çift nöbeti daha az yüklü bir öğretmene devredin.',
+            });
+          }
+        }
+      });
+    });
+
+    // ------------------------------------------------------------------
+    // 4) İZİN / MUAFİYET / UYGUNLUK İHLALLERİ
+    // ------------------------------------------------------------------
+    assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const t = teachers.find((x) => x.id === a.teacherId);
+      if (!t) {
+        violations.push({
+          id: `ghost-${a.id}`,
+          severity: 'warning',
+          category: 'exemption',
+          title: 'Tanımsız öğretmen kaydı',
+          detail: `${a.teacherName} isimli öğretmen güncel kadro listesinde bulunamadı (${a.date} / ${a.areaName}).`,
+          scope: { date: a.date, areaName: a.areaName, teacherName: a.teacherName },
+          suggestion: 'Öğretmen kaydını yeniden oluşturun veya bu nöbeti geçerli bir öğretmene atayın.',
+        });
+        return;
+      }
+      if (isExemptOnDay(t, a.dayOfWeek).exempt) {
+        violations.push({
+          id: `exempt-${a.id}`,
+          severity: 'critical',
+          category: 'exemption',
+          title: 'Muaf güne nöbet yazıldı',
+          detail: `${t.name} — ${getDayNameTR(a.date)} günü için muafiyet/izin kaydı bulunuyor ancak nöbet atanmış (${a.areaName}).`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName, teacherName: t.name },
+          suggestion: 'Bu nöbeti muafiyeti bulunmayan bir öğretmene devredin veya hücreyi boşaltın.',
+        });
+      }
+      if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) {
+        violations.push({
+          id: `leave-${a.id}`,
+          severity: 'critical',
+          category: 'exemption',
+          title: 'İzinli güne nöbet yazıldı',
+          detail: `${t.name} — ${a.date} tarihinde izinli/raporlu görünüyor ancak nöbet atanmış (${a.areaName}).`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName, teacherName: t.name },
+          suggestion: 'Nöbeti değiştirin ya da öğretmenin izin kaydını güncelleyin.',
+        });
+      }
+      if (t.availability?.[a.dayOfWeek] === 'unavailable') {
+        violations.push({
+          id: `unavail-${a.id}`,
+          severity: 'warning',
+          category: 'exemption',
+          title: 'Kapalı güne nöbet yazıldı',
+          detail: `${t.name} — ${getDayNameTR(a.date)} günü "nöbete kapalı" olarak işaretli ancak nöbet atanmış (${a.areaName}).`,
+          scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName, teacherName: t.name },
+          suggestion: 'Öğretmenin gün kısıtlamalarını düzenleyin veya nöbeti başka bir güne taşıyın.',
+        });
+      }
+      const wk = this.weekKeyOf(a.date);
+      if (jokerByWeek[wk] === t.id) {
+        violations.push({
+          id: `joker-${a.id}`,
+          severity: 'warning',
+          category: 'exemption',
+          title: 'Joker öğretmene nöbet yazıldı',
+          detail: `${t.name} — ${this.weekLabelOf(wk)} haftasının jokeri (dinlenme/destek) ilan edilmiş ancak ${a.date} tarihinde nöbet atanmış.`,
+          scope: { date: a.date, teacherName: t.name, week: this.weekLabelOf(wk) },
+          suggestion: 'Joker öğretmen o hafta normal nöbete yazılmaz; nöbeti başka bir öğretmene devredin.',
+        });
+      }
+    });
+
+    // Aynı gün iki nöbet + haftalık limit aşımı
+    const daySlots: Record<string, DutyAssignment[]> = {};
+    assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const k = `${a.teacherId}|${a.date}`;
+      daySlots[k] = daySlots[k] || [];
+      daySlots[k].push(a);
+    });
+    Object.entries(daySlots).forEach(([, list]) => {
+      if (list.length < 2) return;
+      if (list.length > 1 && list.every((x) => x.areaId === list[0].areaId)) return; // çoklu nöbetçili alan
+      violations.push({
+        id: `same-day-${list[0].id}`,
+        severity: 'critical',
+        category: 'rest',
+        title: 'Aynı gün iki nöbet',
+        detail: `${list[0].teacherName} — ${list[0].date} tarihinde ${list.map((x) => x.areaName).join(' ve ')} nöbetlerine birlikte yazılmış.`,
+        scope: { date: list[0].date, dayName: getDayNameTR(list[0].date), teacherName: list[0].teacherName },
+        suggestion: 'Aynı gün bir öğretmene yalnızca bir nöbet verilebilir; fazla nöbeti devredin.',
+      });
+    });
+
+    {
+      Object.entries(weeklyDuties).forEach(([teacherId, byWeek]) => {
+        const t = teachers.find((x) => x.id === teacherId);
+        if (!t) return;
+        const limit = t.weeklyLimit ?? 1;
+        Object.entries(byWeek).forEach(([wk, count]) => {
+          if (count <= limit) return;
+          const block = this.blockOfTeacher(t);
+          // Kadro yetersizliği nedeniyle zorunlu çift nöbet ise ihlal değil, bilgilendirmedir.
+          if (weekNeedsDoubles(block, wk)) {
+            violations.push({
+              id: `staffing-limit-${wk}-${teacherId}`,
+              severity: 'info',
+              category: 'staffing',
+              title: 'Kadro zorunluluğu: haftalık limit üstü nöbet',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${count} nöbet (tanımlı limit: ${limit}). ${block} bloğunda haftalık nöbet sayısı öğretmen sayısından fazla olduğu için bu fazla görev kaçınılmazdır.`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
+              suggestion: `${block} alanlarından birini "Ortak Alan" yaparak diğer kademe öğretmenlerinden destek alın veya günlük nöbetçi sayısını azaltın.`,
+            });
+            return;
+          }
+          violations.push({
+            id: `limit-${wk}-${teacherId}`,
+            severity: 'warning',
+            category: 'balance',
+            title: 'Haftalık nöbet limiti aşıldı',
+            detail: `${t.name} — ${this.weekLabelOf(wk)}: ${count} nöbet (tanımlı limit: ${limit}).`,
+            scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
+            suggestion:
+              'Nöbetlerden birini aynı haftada daha az yüklü bir öğretmene devredin veya öğretmenin haftalık nöbet limitini güncelleyin.',
+          });
+        });
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // 5) DENGE UYARILARI (Cuma / zorluk / toplam nöbet)
+    // ------------------------------------------------------------------
+    const realTeachers = eligible.filter((t) => t.role !== 'Müdür Yardımcısı');
+    const fridayCounts: Record<string, number> = {};
+    const difficultyTotals: Record<string, number> = {};
+    const totalCounts: Record<string, number> = {};
+    const allDutyDates: Record<string, string[]> = {};
+    realTeachers.forEach((t) => {
+      fridayCounts[t.id] = t.dutyDayHistory?.[5] || 0;
+      difficultyTotals[t.id] = t.totalDifficultyScore || 0;
+      totalCounts[t.id] = 0;
+      allDutyDates[t.id] = [];
+      if (t.lastDutyDate) allDutyDates[t.id].push(t.lastDutyDate);
+    });
+    assignments.forEach((a) => {
+      if (!a.teacherId || !(a.teacherId in totalCounts)) return;
+      if (a.manuallyCleared) return;
+      totalCounts[a.teacherId] = (totalCounts[a.teacherId] || 0) + 1;
+      difficultyTotals[a.teacherId] = (difficultyTotals[a.teacherId] || 0) + (a.areaDifficulty || 1);
+      if (a.dayOfWeek === 5) fridayCounts[a.teacherId] = (fridayCounts[a.teacherId] || 0) + 1;
+    });
+
+    const fridayValues = realTeachers.map((t) => fridayCounts[t.id] || 0);
+    const difficultyValues = realTeachers.map((t) => difficultyTotals[t.id] || 0);
+    const totalValues = realTeachers.map((t) => totalCounts[t.id] || 0);
+
+    const fridaySpread = spread(fridayValues);
+    const difficultySpread = spread(difficultyValues);
+    const totalSpread = spread(totalValues);
+
+    if (fridaySpread > 2) {
+      violations.push({
+        id: 'balance-friday',
+        severity: 'warning',
+        category: 'balance',
+        title: 'Cuma nöbetleri dengesiz dağılmış',
+        detail: `Cuma nöbeti sayısı farkı ${fridaySpread} (en az ${Math.min(...fridayValues)} — en çok ${Math.max(...fridayValues)}). Dönem boyunca Cuma nöbetleri eşit dağıtılmalıdır.`,
+        scope: {},
+        suggestion:
+          'Çizelgeyi yeniden üretin (motor Cuma dengesini hedefler) veya Cuma nöbetlerinden birini daha az Cuma tutan öğretmenle sürükle-bırak ile değiştirin.',
+      });
+    }
+    if (difficultySpread > 4) {
+      violations.push({
+        id: 'balance-difficulty',
+        severity: 'warning',
+        category: 'balance',
+        title: 'Zorluk yükü dengesiz dağılmış',
+        detail: `Zorluk puanı farkı ${difficultySpread} (en az ${Math.min(...difficultyValues)} — en çok ${Math.max(...difficultyValues)}).`,
+        scope: {},
+        suggestion:
+          'Zorlu alanlardaki nöbetleri, toplam zorluk puanı düşük olan öğretmenlere devredin. Alan zorluk ağırlıklarını "Nöbet Alanları" ekranından da gözden geçirebilirsiniz.',
+      });
+    }
+    if (totalSpread > 2) {
+      violations.push({
+        id: 'balance-total',
+        severity: 'info',
+        category: 'balance',
+        title: 'Toplam nöbet sayıları farklı',
+        detail: `Öğretmen başına nöbet sayısı farkı ${totalSpread} (en az ${Math.min(...totalValues)} — en çok ${Math.max(...totalValues)}).`,
+        scope: {},
+        suggestion:
+          'Bu fark genellikle blok/kademe kadro yapısından kaynaklanır (az öğretmenli blokta haftalık nöbet sayısı fazladır). Dengeli sonuç için alanları "Ortak Alan" yaparak kademeler arası paylaşımı artırın.',
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // 6) YASAL TATİL KONTROLÜ (bilgi)
+    // ------------------------------------------------------------------
+    const holidayAssignments = assignments.filter(
+      (a) => a.teacherId && isHoliday(a.date)
+    );
+    if (holidayAssignments.length > 0) {
+      violations.push({
+        id: 'holiday-duty',
+        severity: 'warning',
+        category: 'cell',
+        title: 'Resmî tatile nöbet yazılmış',
+        detail: `${holidayAssignments.length} nöbet, nöbet verilmemesi gereken resmî tatil gününe denk geliyor (ör. ${holidayAssignments[0].date} ${holidayAssignments[0].areaName}).`,
+        scope: { date: holidayAssignments[0].date, areaName: holidayAssignments[0].areaName },
+        suggestion: 'Tatil günlerinin "Nöbet verilmez" olarak işaretlendiğinden emin olup çizelgeyi yeniden üretin.',
+      });
+    }
+
+    violations.sort((a, b) => {
+      const s = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+      if (s !== 0) return s;
+      return a.id.localeCompare(b.id);
+    });
+
+    const criticalCount = violations.filter((v) => v.severity === 'critical').length;
+    const warningCount = violations.filter((v) => v.severity === 'warning').length;
+    const infoCount = violations.filter((v) => v.severity === 'info').length;
+
+    const complianceScore = Math.max(
+      0,
+      Math.min(100, Math.round(100 - criticalCount * 12 - warningCount * 4))
+    );
+
+    const summary: ViolationSummaryItem[] = [
+      {
+        label: 'Boş yuva (Atanmadı)',
+        value: String(violations.filter((v) => v.category === 'empty-slot').length),
+        ok: violations.filter((v) => v.category === 'empty-slot').length === 0,
+        severity: 'critical',
+      },
+      {
+        label: 'Haftalık kapsama',
+        value:
+          violations.filter((v) => v.category === 'coverage').length === 0
+            ? 'Tam'
+            : `${violations.filter((v) => v.category === 'coverage').length} eksik`,
+        ok: violations.filter((v) => v.category === 'coverage').length === 0,
+        severity: 'critical',
+      },
+      {
+        label: 'Çift nöbet aralığı',
+        value:
+          violations.filter((v) => v.category === 'rest' || v.category === 'forbidden-pair').length === 0
+            ? 'Uygun'
+            : `${violations.filter((v) => v.category === 'rest' || v.category === 'forbidden-pair').length} ihlal`,
+        ok:
+          violations.filter((v) => v.category === 'rest' || v.category === 'forbidden-pair').length === 0,
+        severity: 'critical',
+      },
+      {
+        label: 'İzin / muafiyet',
+        value:
+          violations.filter((v) => v.category === 'exemption').length === 0
+            ? 'Uygun'
+            : `${violations.filter((v) => v.category === 'exemption').length} uyarı`,
+        ok: violations.filter((v) => v.category === 'exemption').length === 0,
+        severity: 'warning',
+      },
+      {
+        label: 'Kadro zorunlu çift',
+        value: String(violations.filter((v) => v.category === 'staffing').length),
+        ok: true,
+        severity: 'info',
+      },
+      {
+        label: 'Denge uyarıları',
+        value: String(violations.filter((v) => v.category === 'balance').length),
+        ok: violations.filter((v) => v.category === 'balance').length === 0,
+        severity: 'warning',
+      },
+      {
+        label: 'Elle boşaltılan',
+        value: String(violations.filter((v) => v.category === 'cell').length),
+        ok: true,
+        severity: 'info',
+      },
+    ];
+
+    const fridayLoads = realTeachers
+      .map((t) => ({ teacherName: t.name, count: fridayCounts[t.id] || 0 }))
+      .sort((a, b) => b.count - a.count || a.teacherName.localeCompare(b.teacherName, 'tr'));
+
+    const difficultyLoads = realTeachers
+      .map((t) => ({ teacherName: t.name, total: difficultyTotals[t.id] || 0 }))
+      .sort((a, b) => b.total - a.total || a.teacherName.localeCompare(b.teacherName, 'tr'));
+
+    return {
+      generatedAt: toLocalDateISO(new Date()),
+      complianceScore,
+      criticalCount,
+      warningCount,
+      infoCount,
+      violations,
+      summary,
+      fridayLoads,
+      difficultyLoads,
+    };
+  }
+}

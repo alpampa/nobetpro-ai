@@ -27,7 +27,8 @@ import {
   AppState,
 } from './services/storageService';
 import { generateId } from './lib/utils';
-import { DutyPlan, Teacher } from './types';
+import { DutyPlan, Teacher, AppNotification } from './types';
+import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState>(() => getInitialState());
@@ -77,6 +78,15 @@ export const App: React.FC = () => {
 
   // Plan oluşturulduğunda
   const handlePlanGenerated = (newPlan: DutyPlan) => {
+    // İhlal motoru: kritik bulgular varsa kullanıcıya bildirim olarak iletilir
+    const report = ViolationEngine.analyze(
+      newPlan,
+      state.teachers,
+      state.areas,
+      state.rules.hard,
+      state.calendar
+    );
+
     const updatedLogs = [
       {
         id: generateId(),
@@ -84,13 +94,37 @@ export const App: React.FC = () => {
         user: state.school.mudurAdi,
         action: 'Yeni Nöbet Planı Oluşturuldu',
         category: 'plan' as const,
-        details: `${newPlan.title} — ${newPlan.assignments.length} görev başarıyla atandı. Adalet skoru: %${newPlan.fairnessScore?.overallScore || 94}.`,
+        details: `${newPlan.title} — ${newPlan.assignments.length} görev atandı. Adalet skoru: %${newPlan.fairnessScore?.overallScore || 94}. Uyumluluk skoru: %${report.complianceScore} (kritik: ${report.criticalCount}, uyarı: ${report.warningCount}, bilgi: ${report.infoCount}).`,
       },
       ...state.auditLogs,
     ];
 
     const now = new Date();
     const formattedTime = now.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+    const violationNotifs: AppNotification[] = [];
+    if (report.criticalCount > 0) {
+      const first = report.violations.find((v) => v.severity === 'critical');
+      violationNotifs.push({
+        id: generateId(),
+        title: `⚠️ ${report.criticalCount} kural ihlali tespit edildi`,
+        message: `${formattedTime} — ${newPlan.title} çizelgesinde kritik bulgular var. Örnek: ${first?.detail || ''} Çözüm önerisi: ${first?.suggestion || ''}`,
+        timestamp: new Date().toISOString(),
+        type: 'warning',
+        read: false,
+        linkTab: 'dutyPlans',
+      });
+    } else if (report.warningCount > 0) {
+      violationNotifs.push({
+        id: generateId(),
+        title: `ℹ️ ${report.warningCount} denge/uyarı bulgusu`,
+        message: `${formattedTime} — ${newPlan.title} çizelgesi kritik ihlal içermiyor; ${report.warningCount} uyarı bulgusu (denge/izin) raporlandı. Uyumluluk skoru: %${report.complianceScore}.`,
+        timestamp: new Date().toISOString(),
+        type: 'info',
+        read: false,
+        linkTab: 'dutyPlans',
+      });
+    }
 
     const updatedNotifs = [
       {
@@ -102,6 +136,7 @@ export const App: React.FC = () => {
         read: false,
         linkTab: 'dutyPlans',
       },
+      ...violationNotifs,
       ...state.notifications,
     ];
 

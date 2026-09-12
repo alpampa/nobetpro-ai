@@ -26,6 +26,7 @@ import {
   copyShareableLink,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
+import { DirectiveModal } from './DirectiveModal';
 
 interface ExportHubViewProps {
   school: SchoolProfile;
@@ -56,6 +57,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
   const weekGroups = groupDatesByWeek(uniqueDates);
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);
 
   // Aktif Müdür Yardımcıları ve Tek/Çoklu Md Yrd Tespiti
   const activeVps = teachers.filter(
@@ -205,6 +207,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             icon={<Link className="w-4 h-4 text-indigo-600" />}
           >
             Öğretmen İzleme Linki
+          </Button>
+          <Button
+            onClick={() => setIsDirectiveOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<FileText className="w-4 h-4 text-indigo-600" />}
+          >
+            Talimatname &amp; Excel
           </Button>
           <Button
             onClick={() => setIsEmailModalOpen(true)}
@@ -571,6 +581,18 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           alert(`${count} öğretmene nöbet bildirim e-postaları başarıyla iletildi.`);
         }}
       />
+
+      {/* Nöbet Talimatnamesi (resmi A4) */}
+      {isDirectiveOpen && (
+        <DirectiveModal
+          school={school}
+          plan={plan}
+          teachers={teachers}
+          areas={areas}
+          calendar={calendar}
+          onClose={() => setIsDirectiveOpen(false)}
+        />
+      )}
     </div>
   );
 };

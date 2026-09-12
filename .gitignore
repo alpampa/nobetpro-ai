@@ -78,3 +78,4 @@ tests/fairness.analysis.cjs
 tests/empty-diag.cjs
 tests/coverage-diag.cjs
 tests/backup.test.cjs
+tests/violations.test.cjs

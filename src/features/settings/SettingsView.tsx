@@ -6,6 +6,7 @@ import {
   Download,
   Upload,
   FileArchive,
+  FileSpreadsheet,
   RotateCcw,
   CheckCircle2,
   Trash2,
@@ -18,6 +19,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { formatDateLongTR, cleanSignatureBackground } from '../../lib/utils';
 import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
+import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 
 interface SettingsViewProps {
   school: SchoolProfile;
@@ -397,9 +399,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Audit Log / Geçmiş */}
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2">
-            <History className="w-5 h-5 text-indigo-600" />
-            <CardTitle>Son Sistem Hareketleri (Audit Log)</CardTitle>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <History className="w-5 h-5 text-indigo-600" />
+              <CardTitle>Son Sistem Hareketleri (Audit Log)</CardTitle>
+            </div>
+            <Button
+              onClick={() => {
+                if (auditLogs.length === 0) {
+                  alert('İndirilecek işlem kaydı bulunmuyor.');
+                  return;
+                }
+                exportAuditLogExcel(auditLogs, school);
+              }}
+              variant="outline"
+              size="sm"
+              icon={<FileSpreadsheet className="w-4 h-4 text-emerald-600" />}
+            >
+              Log Excel İndir ({auditLogs.length})
+            </Button>
           </div>
         </CardHeader>
         <CardContent>

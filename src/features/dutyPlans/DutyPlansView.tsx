@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Eraser,
   RotateCcw,
+  ShieldAlert,
 } from 'lucide-react';
 import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
 import {
@@ -50,6 +51,8 @@ import {
   copyShareableLink,
 } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
+import { ViolationEngine, ViolationCategory } from '../../engine/scheduling/ViolationEngine';
+import { ViolationReportModal } from './ViolationReportModal';
 import { hasFullWeekExemption } from '../../lib/exemption';
 import * as XLSX from 'xlsx';
 import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
@@ -93,6 +96,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [explanationAssignment, setExplanationAssignment] = useState<DutyAssignment | null>(null);
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [isViolationModalOpen, setIsViolationModalOpen] = useState(false);
   const [isDoubleDutyModalOpen, setIsDoubleDutyModalOpen] = useState(false);
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [isApprovedCheck, setIsApprovedCheck] = useState(false);
@@ -372,51 +376,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     setEditingAssignment(null);
   };
 
-  // ---- Kural Uyumluluk Denetimi (Haftada 1 nöbet zorunluluğu & çift nöbet aralığı) ----
-  const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  // ---- Kural Uyumluluk Denetimi ----
+  // Hafta anahtarı/etiketi yardımcıları; kural denetimi ve rozetler ViolationEngine'den beslenir.
   const weekKeyOfDate = (d: string) => {
     const dt = new Date(d + 'T00:00:00');
     return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
   };
-  const planWeekKeys = Array.from(
-    new Set(plan.assignments.map((a) => weekKeyOfDate(a.date)))
-  ).sort();
   const weekLabelOf = (key: string) => {
     const [y, w] = key.split('-');
     return `${w}. hafta (${y})`;
-  };
-  const eligibleTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
-
-  // ---- ZORUNLU (KAÇINILMAZ) ÇİFT NÖBET TESPİTİ ----
-  // Bir blokta haftalık yuva sayısı, o bloktaki uygun öğretmen sayısından fazlaysa çift nöbet
-  // kaçınılmazdır (ör. 2 okul öncesi öğretmeni / 5 anasınıfı nöbeti). Bu durumda oluşan ardışık
-  // gün durumu "ihlal" değil, kadro zorunluluğu olarak raporlanır.
-  const blockOfTeacher = (t: Teacher): string => {
-    const b = t.fixedBlock || '';
-    if (b === 'Okul Öncesi' || b === 'Anaokulu') return 'Okul Öncesi';
-    if (b === 'Özel Eğitim') return 'Özel Eğitim';
-    if (b === 'İdare') return 'İdare';
-    if (b) return 'İlkokul';
-    const br = (t.branch || '').toLowerCase();
-    if (br.includes('anasınıfı') || br.includes('okul öncesi')) return 'Okul Öncesi';
-    if (br.includes('özel eğitim')) return 'Özel Eğitim';
-    return 'İlkokul';
-  };
-  const blockOfArea = (area: DutyArea): string => {
-    const b = area.block || 'İlkokul';
-    return b === 'Anaokulu' ? 'Okul Öncesi' : b;
-  };
-  const weekDayCount = (wk: string) =>
-    Array.from(new Set(plan.assignments.filter((a) => weekKeyOfDate(a.date) === wk).map((a) => a.date)))
-      .length;
-  const isBlockOverloaded = (block: string, wk: string): boolean => {
-    if (block === 'İdare') return false;
-    const staff = eligibleTeachers.filter((t) => blockOfTeacher(t) === block).length;
-    if (staff === 0) return false;
-    const perDay = areas
-      .filter((a) => blockOfArea(a) === block)
-      .reduce((s, a) => s + Math.max(1, a.requiredTeachers || 1), 0);
-    return perDay * weekDayCount(wk) > staff;
   };
 
   // ---- JOKER NÖBETİ (haftanın destek/dinlenme öğretmeni) ----
@@ -429,69 +397,42 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const activeWeekKey = weekDates.length > 0 ? weekKeyOfDate(weekDates[0]) : '';
   const activeJokerId = activeWeekKey ? plan.jokerByWeek?.[activeWeekKey] : undefined;
 
-  // 1) Her öğretmen her hafta en az 1 nöbet almalı
-  const weeklyMisses: { teacherName: string; week: string }[] = [];
-  eligibleTeachers.forEach((t) => {
-    const teacherWeeks = new Set(
-      plan.assignments.filter((a) => a.teacherId === t.id).map((a) => weekKeyOfDate(a.date))
-    );
-    planWeekKeys.forEach((wk) => {
-      // Joker olan öğretmen o hafta dinlenir (kapsama açığı sayılmaz)
-      if (!teacherWeeks.has(wk) && plan.jokerByWeek?.[wk] !== t.id) {
-        weeklyMisses.push({ teacherName: t.name, week: weekLabelOf(wk) });
-      }
-    });
-  });
+  // ---- İHLAL & UYARI MOTORU (tek doğruluk kaynağı) ----
+  // Panel rozetleri, kural denetimi ve detaylı rapor aynı motordan beslenir.
+  const violationReport = ViolationEngine.analyze(plan, teachers, areas, hardRules, calendar);
+  const rulesSatisfied = violationReport.criticalCount === 0;
 
-  // 2) Çift nöbetler arası en az 1 gün boşluk olmalı; Pazartesi + Cuma aynı haftada yasak
-  const doubleIssues: { teacherName: string; week: string; type: string; days: string }[] = [];
-  const unavoidableDoubles: { teacherName: string; week: string; days: string; block: string }[] = [];
-  eligibleTeachers.forEach((t) => {
-    const byWeek: Record<string, number[]> = {};
-    plan.assignments
-      .filter((a) => a.teacherId === t.id)
-      .forEach((a) => {
-        const wk = weekKeyOfDate(a.date);
-        if (!byWeek[wk]) byWeek[wk] = [];
-        byWeek[wk].push(a.dayOfWeek);
-      });
+  const violationOfCategory = (category: ViolationCategory) =>
+    violationReport.violations.filter((v) => v.category === category);
 
-    Object.entries(byWeek).forEach(([wk, days]) => {
-      if (days.length < 2) return;
-      const sorted = [...days].sort((a, b) => a - b);
-      const min = sorted[0];
-      const max = sorted[sorted.length - 1];
-      const block = blockOfTeacher(t);
-      const dayPair = `${DAYS_TR[min]} + ${DAYS_TR[max]}`;
-      if (min === 1 && max === 5) {
-        doubleIssues.push({
-          teacherName: t.name,
-          week: weekLabelOf(wk),
-          type: 'Pazartesi + Cuma yasağı',
-          days: dayPair,
-        });
-      } else if (max - min <= 1) {
-        if (isBlockOverloaded(block, wk)) {
-          // Kadro yetersizliği: çift nöbet kaçınılmaz, ihlal sayılmaz
-          unavoidableDoubles.push({
-            teacherName: t.name,
-            week: weekLabelOf(wk),
-            days: dayPair,
-            block,
-          });
-        } else {
-          doubleIssues.push({
-            teacherName: t.name,
-            week: weekLabelOf(wk),
-            type: 'Ardışık gün yasağı (en az 1 gün boşluk)',
-            days: dayPair,
-          });
-        }
-      }
-    });
-  });
+  const weeklyMisses = violationOfCategory('coverage').map((v) => ({
+    teacherName: v.scope.teacherName || '-',
+    week: v.scope.week || '-',
+  }));
 
-  const rulesSatisfied = weeklyMisses.length === 0 && doubleIssues.length === 0;
+  const doubleIssues = [
+    ...violationOfCategory('forbidden-pair').map((v) => ({
+      teacherName: v.scope.teacherName || '-',
+      week: v.scope.week || '-',
+      type: 'Pazartesi + Cuma yasağı',
+      days: v.scope.dayName || '',
+    })),
+    ...violationOfCategory('rest')
+      .filter((v) => v.id.startsWith('rest-'))
+      .map((v) => ({
+        teacherName: v.scope.teacherName || '-',
+        week: v.scope.week || '-',
+        type: 'Ardışık gün yasağı (en az 1 gün boşluk)',
+        days: v.scope.dayName || '',
+      })),
+  ];
+
+  const unavoidableDoubles = violationOfCategory('staffing').map((v) => ({
+    teacherName: v.scope.teacherName || '-',
+    week: v.scope.week || '-',
+    days: v.scope.dayName || '',
+    block: v.detail.match(/(.+?) bloğunda/)?.[1] || 'Kademe',
+  }));
 
   // ---- ÇİFT NÖBET ROZETLERİ + SAYAÇ/PUAN MODÜLÜ ----
   // Aynı haftada 2+ nöbeti olan öğretmenin HER iki nöbeti de turuncu rozetle işaretlenir.
@@ -810,6 +751,29 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                   ? 'Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
                   : `Çift nöbet: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} puan`}
               </Badge>
+              <Badge
+                variant={
+                  violationReport.criticalCount > 0
+                    ? 'danger'
+                    : violationReport.warningCount > 0
+                    ? 'warning'
+                    : 'success'
+                }
+                size="sm"
+              >
+                Uyumluluk: %{violationReport.complianceScore}
+              </Badge>
+              <Button
+                onClick={() => setIsViolationModalOpen(true)}
+                variant="outline"
+                size="sm"
+                icon={<ShieldAlert className="w-3.5 h-3.5 text-rose-600" />}
+              >
+                Detaylı İhlal Raporu
+                {violationReport.criticalCount + violationReport.warningCount > 0
+                  ? ` (${violationReport.criticalCount + violationReport.warningCount})`
+                  : ''}
+              </Button>
             </div>
           </div>
 
@@ -1777,6 +1741,18 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </div>
         </div>
       </Modal>
+
+      {/* İhlal & Uyarı Raporu */}
+      {isViolationModalOpen && (
+        <ViolationReportModal
+          plan={plan}
+          teachers={teachers}
+          areas={areas}
+          hardRules={hardRules}
+          calendar={calendar}
+          onClose={() => setIsViolationModalOpen(false)}
+        />
+      )}
     </div>
   );
 };
