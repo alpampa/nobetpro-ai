@@ -40,11 +40,13 @@ import {
   formatDateTimeTR,
   getDayNameTR,
   getDutyVicePrincipalName,
+  getWeekNumber,
   groupDatesByWeek,
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
 } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
+import { hasFullWeekExemption } from '../../lib/exemption';
 import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
 
 interface DutyPlansViewProps {
@@ -260,6 +262,69 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     setEditingAssignment(null);
   };
 
+  // ---- Kural Uyumluluk Denetimi (Haftada 1 nöbet zorunluluğu & çift nöbet aralığı) ----
+  const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  const weekKeyOfDate = (d: string) => {
+    const dt = new Date(d + 'T00:00:00');
+    return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+  };
+  const planWeekKeys = Array.from(
+    new Set(plan.assignments.map((a) => weekKeyOfDate(a.date)))
+  ).sort();
+  const weekLabelOf = (key: string) => {
+    const [y, w] = key.split('-');
+    return `${w}. hafta (${y})`;
+  };
+  const eligibleTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
+
+  // 1) Her öğretmen her hafta en az 1 nöbet almalı
+  const weeklyMisses: { teacherName: string; week: string }[] = [];
+  eligibleTeachers.forEach((t) => {
+    const teacherWeeks = new Set(
+      plan.assignments.filter((a) => a.teacherId === t.id).map((a) => weekKeyOfDate(a.date))
+    );
+    planWeekKeys.forEach((wk) => {
+      if (!teacherWeeks.has(wk)) weeklyMisses.push({ teacherName: t.name, week: weekLabelOf(wk) });
+    });
+  });
+
+  // 2) Çift nöbetler arası en az 1 gün boşluk olmalı; Pazartesi + Cuma aynı haftada yasak
+  const doubleIssues: { teacherName: string; week: string; type: string; days: string }[] = [];
+  eligibleTeachers.forEach((t) => {
+    const byWeek: Record<string, number[]> = {};
+    plan.assignments
+      .filter((a) => a.teacherId === t.id)
+      .forEach((a) => {
+        const wk = weekKeyOfDate(a.date);
+        if (!byWeek[wk]) byWeek[wk] = [];
+        byWeek[wk].push(a.dayOfWeek);
+      });
+
+    Object.entries(byWeek).forEach(([wk, days]) => {
+      if (days.length < 2) return;
+      const sorted = [...days].sort((a, b) => a - b);
+      const min = sorted[0];
+      const max = sorted[sorted.length - 1];
+      if (min === 1 && max === 5) {
+        doubleIssues.push({
+          teacherName: t.name,
+          week: weekLabelOf(wk),
+          type: 'Pazartesi + Cuma yasağı',
+          days: `${DAYS_TR[min]} + ${DAYS_TR[max]}`,
+        });
+      } else if (max - min <= 1) {
+        doubleIssues.push({
+          teacherName: t.name,
+          week: weekLabelOf(wk),
+          type: 'Ardışık gün yasağı (en az 1 gün boşluk)',
+          days: `${DAYS_TR[min]} + ${DAYS_TR[max]}`,
+        });
+      }
+    });
+  });
+
+  const rulesSatisfied = weeklyMisses.length === 0 && doubleIssues.length === 0;
+
   const schoolAdminUser = 'Okul Müdürü';
 
   return (
@@ -384,6 +449,65 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Kural Uyumluluk Denetimi: Haftada 1 nöbet zorunluluğu & çift nöbet aralığı */}
+      <Card
+        className={`no-print border ${
+          rulesSatisfied ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-amber-50/40'
+        }`}
+      >
+        <CardContent className="py-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                {rulesSatisfied ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                )}
+                <span>Kural Uyumluluk Denetimi</span>
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Her öğretmen her hafta 1 nöbet • çift nöbetler arası en az 1 gün boşluk • Pazartesi+Cuma yasağı
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge variant={weeklyMisses.length === 0 ? 'success' : 'warning'} size="sm">
+                Haftalık nöbet: {weeklyMisses.length === 0 ? 'Tam' : `${weeklyMisses.length} eksik`}
+              </Badge>
+              <Badge variant={doubleIssues.length === 0 ? 'success' : 'warning'} size="sm">
+                Çift nöbet aralığı: {doubleIssues.length === 0 ? 'Uygun' : `${doubleIssues.length} ihlal`}
+              </Badge>
+            </div>
+          </div>
+
+          {!rulesSatisfied && (
+            <div className="mt-3 space-y-1.5">
+              {weeklyMisses.slice(0, 6).map((m, i) => (
+                <p key={`wm-${i}`} className="text-[11px] text-amber-900">
+                  ⚠️ <b>{m.teacherName}</b> — {m.week} haftasında nöbet almamış (haftada 1 nöbet zorunlu).
+                </p>
+              ))}
+              {weeklyMisses.length > 6 && (
+                <p className="text-[11px] text-amber-700 italic">
+                  … ve {weeklyMisses.length - 6} eksik kayıt daha.
+                </p>
+              )}
+              {doubleIssues.slice(0, 6).map((v, i) => (
+                <p key={`di-${i}`} className="text-[11px] text-rose-900">
+                  ⛔ <b>{v.teacherName}</b> — {v.week}: {v.type} ({v.days}).
+                </p>
+              ))}
+              {doubleIssues.length > 6 && (
+                <p className="text-[11px] text-rose-700 italic">
+                  … ve {doubleIssues.length - 6} ihlal daha.
+                </p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* 1. HAFTA GÖRÜNÜMÜ */}
       {activeViewTab === 'week' && (
