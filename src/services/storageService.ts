@@ -29,6 +29,27 @@ export interface UserFactoryBaseline {
   rules: DutyRuleConfig;
 }
 
+/** Sene sonu devri: kapanan eğitim-öğretim yılının arşiv kaydı */
+export interface AcademicYearArchive {
+  id: string;
+  academicYear: string;
+  closedAt: string;
+  closedBy: string;
+  /** Devir politikası: sayaçları sıfırla / aynen devret / yarıya indirerek devret */
+  carryOverPolicy: 'reset' | 'carry' | 'half';
+  planCount: number;
+  totalAssignments: number;
+  plans: DutyPlan[];
+  teacherCarryOver: {
+    teacherId: string;
+    teacherName: string;
+    branch: string;
+    totalPastDuties: number;
+    totalPastDoubleDuties: number;
+    totalDifficultyScore: number;
+  }[];
+}
+
 export interface AppState {
   school: SchoolProfile;
   teachers: Teacher[];
@@ -42,6 +63,8 @@ export interface AppState {
   acknowledgments: PlanAcknowledgment[];
   currentUserRole: UserRole;
   currentTeacherId?: string; // used when role is teacher
+  /** Sene sonu devir arşivi: kapanan eğitim-öğretim yılları */
+  academicYearArchives?: AcademicYearArchive[];
 }
 
 export function buildDefaultPlan(teachers: Teacher[], areas: DutyArea[]): DutyPlan {

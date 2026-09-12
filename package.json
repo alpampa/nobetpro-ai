@@ -10,7 +10,9 @@
     "test:engine": "esbuild tests/engine.test.ts --bundle --platform=node --format=cjs --outfile=tests/engine.test.cjs --log-level=error && node tests/engine.test.cjs",
     "test:backup": "esbuild tests/backup.test.ts --bundle --platform=node --format=cjs --outfile=tests/backup.test.cjs --log-level=error && node tests/backup.test.cjs",
     "test:violations": "esbuild tests/violations.test.ts --bundle --platform=node --format=cjs --outfile=tests/violations.test.cjs --log-level=error && node tests/violations.test.cjs",
-    "test": "npm run test:engine && npm run test:violations && npm run test:backup"
+    "test:features": "esbuild tests/features.test.ts --bundle --platform=node --format=cjs --outfile=tests/features.test.cjs --log-level=error && node tests/features.test.cjs",
+    "test:diag": "esbuild tests/coverage-diag.ts --bundle --platform=node --format=cjs --outfile=tests/coverage-diag.cjs --log-level=error && node tests/coverage-diag.cjs && esbuild tests/empty-diag.ts --bundle --platform=node --format=cjs --outfile=tests/empty-diag.cjs --log-level=error && node tests/empty-diag.cjs",
+    "test": "npm run test:engine && npm run test:violations && npm run test:features && npm run test:backup"
   },
   "dependencies": {
     "clsx": "^2.1.1",

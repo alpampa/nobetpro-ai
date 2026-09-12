@@ -118,6 +118,8 @@ export interface DutyArea {
   slotType: 'full_day' | 'time_slots';
   timeSlots?: DutySlot[];
   color?: string;
+  /** Sabit Nöbet Yeri: bu alana her zaman aynı öğretmen atanır (ör. idare nöbeti) */
+  fixedTeacherId?: string;
 }
 
 export interface CalendarEvent {
@@ -172,6 +174,10 @@ export interface DutyAssignment {
   isLocked: boolean;
   /** Yönetici bu hücreyi elle boşalttı: yeniden planlamada boş ve kilitli kalır. */
   manuallyCleared?: boolean;
+  /** Yönetici bu hücreyi elle "çift nöbet" olarak işaretledi (otomatik tespite ek). */
+  manualDoubleDuty?: boolean;
+  /** Yönetici bu hücredeki otomatik çift nöbet işaretini kaldırdı. */
+  manualDoubleDutyOff?: boolean;
   isSubstitute?: boolean;
   explanation?: string; // "Neden bu öğretmen atandı?"
   conflictLevel: 'none' | 'warning' | 'critical';
@@ -234,6 +240,9 @@ export interface DutyPlan {
   jokerByWeek?: Record<string, string>;
   status: 'draft' | 'published' | 'archived';
   isArchived?: boolean;
+  /** Çizelge kilidi: kilitliyken hücre düzenlemeleri (sürükle-bırak, değiştir, temizle) engellenir */
+  isTableLocked?: boolean;
+  tableLockedAt?: string;
   assignments: DutyAssignment[];
   fairnessScore: FairnessScoreResult;
   signature?: string;

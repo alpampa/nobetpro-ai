@@ -12,6 +12,7 @@ import { TeacherPortalView } from './features/teacherPortal/TeacherPortalView';
 import { ReportsView } from './features/reports/ReportsView';
 import { ExportHubView } from './features/exportHub/ExportHubView';
 import { SettingsView } from './features/settings/SettingsView';
+import { NotificationCenterView } from './features/notifications/NotificationCenterView';
 import { SchedulingWizardModal } from './features/dutyPlans/SchedulingWizardModal';
 import {
   getInitialState,
@@ -29,6 +30,10 @@ import {
 import { generateId } from './lib/utils';
 import { DutyPlan, Teacher, AppNotification } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
+import {
+  performYearRollover,
+  YearRolloverSummary,
+} from './services/yearRolloverService';
 
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState>(() => getInitialState());
@@ -75,6 +80,14 @@ export const App: React.FC = () => {
     state.currentPlan?.assignments.filter(
       (a) => !a.teacherId || a.conflictLevel === 'critical'
     ).length || 0;
+
+  // Bildirim Merkezi sayaçları ve plan başlığı haritası
+  const unreadNotificationCount = state.notifications.filter((n) => !n.read).length;
+  const planTitleById: Record<string, string> = {};
+  if (state.currentPlan) planTitleById[state.currentPlan.id] = state.currentPlan.title;
+  state.savedPlans.forEach((p) => {
+    planTitleById[p.id] = p.title;
+  });
 
   // Plan oluşturulduğunda
   const handlePlanGenerated = (newPlan: DutyPlan) => {
@@ -190,6 +203,13 @@ export const App: React.FC = () => {
     }));
   };
 
+  const handleMarkAllNotificationsRead = () => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
+    }));
+  };
+
   const handleDeleteNotification = (notifId: string) => {
     setState((prev) => ({
       ...prev,
@@ -285,6 +305,7 @@ export const App: React.FC = () => {
           setIsCollapsed={setIsSidebarCollapsed}
           isTeacherMode={isTeacherMode}
           pendingSubstitutionCount={pendingSubstitutions}
+          unreadNotificationCount={unreadNotificationCount}
         />
       </div>
 
@@ -317,12 +338,25 @@ export const App: React.FC = () => {
             onDeleteNotification={handleDeleteNotification}
             onClearAllNotifications={handleClearAllNotifications}
             onNotificationClick={handleNotificationClick}
+            onOpenNotificationCenter={() => setActiveTab('notifications')}
           />
         </div>
 
         {/* Scrollable View Area */}
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
           <div className="max-w-7xl mx-auto">
+            {activeTab === 'notifications' && (
+              <NotificationCenterView
+                notifications={state.notifications}
+                onMarkRead={handleMarkNotificationRead}
+                onMarkAllRead={handleMarkAllNotificationsRead}
+                onDelete={handleDeleteNotification}
+                onClearAll={handleClearAllNotifications}
+                onNavigateToTab={(tab) => setActiveTab(tab)}
+                planTitleById={planTitleById}
+              />
+            )}
+
             {activeTab === 'dashboard' && (
               <DashboardView
                 school={state.school}
@@ -423,6 +457,7 @@ export const App: React.FC = () => {
             {activeTab === 'dutyAreas' && (
               <DutyAreasView
                 areas={state.areas}
+                teachers={state.teachers}
                 onUpdateAreas={(updated) => setState((prev) => ({ ...prev, areas: updated }))}
               />
             )}
@@ -483,12 +518,24 @@ export const App: React.FC = () => {
               <SettingsView
                 school={state.school}
                 auditLogs={state.auditLogs}
+                teachers={state.teachers}
+                savedPlans={state.savedPlans}
+                academicYearArchives={state.academicYearArchives || []}
                 onUpdateSchool={(updated) => setState((prev) => ({ ...prev, school: updated }))}
                 onExportBackup={() => exportBackup(state)}
                 onExportZipBackup={() => exportZipBackup(state)}
                 onImportBackup={(content) => setState((prev) => importBackupData(content, prev))}
                 onResetToDemo={() => setState((prev) => resetToFactoryDefaults(prev))}
                 onSaveAsFactoryBaseline={() => setState((prev) => saveAsFactoryDefaults(prev))}
+                onYearRollover={(options) => {
+                  let summary: YearRolloverSummary | undefined;
+                  setState((prev) => {
+                    const result = performYearRollover(prev, options);
+                    summary = result.summary;
+                    return result.state;
+                  });
+                  return summary;
+                }}
               />
             )}
           </div>
@@ -504,6 +551,7 @@ export const App: React.FC = () => {
         calendar={state.calendar}
         rules={state.rules}
         existingAssignments={state.currentPlan?.assignments}
+        existingJokerByWeek={state.currentPlan?.jokerByWeek}
         onPlanGenerated={handlePlanGenerated}
       />
     </div>

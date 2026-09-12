@@ -24,6 +24,7 @@ import {
   Eraser,
   RotateCcw,
   ShieldAlert,
+  Repeat,
 } from 'lucide-react';
 import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
 import {
@@ -182,7 +183,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const weekDates = activeWeekGroup.dates;
 
   // Seçili haftadaki öğretmen nöbet sayıları ve Çift Nöbetçiler
-  const weeklyTeacherDutyCounts = getWeeklyTeacherDutyCounts(plan.assignments, weekDates);
+  const weeklyTeacherDutyCounts = getWeeklyTeacherDutyCounts(
+    plan.assignments.filter((a) => !a.manualDoubleDutyOff),
+    weekDates
+  );
   const doubleDutyTeachers = Object.entries(weeklyTeacherDutyCounts)
     .filter(([_, count]) => count > 1)
     .map(([tId, count]) => {
@@ -203,8 +207,37 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       return !isSpecial;
     });
 
+  // ---- ÇİZELGE KİLİDİ (tüm tabloyu dondurma) ----
+  // Kilitliyken hücre düzenlemeleri (sürükle-bırak, değiştir, temizle, çift nöbet işareti) engellenir.
+  const isTableLocked = !!plan.isTableLocked;
+  const requireUnlocked = (): boolean => {
+    if (!isTableLocked) return true;
+    alert(
+      'Nöbet tablosu kilitli. Hücrelerin yanlışlıkla değiştirilmesini engellemek için kilit kapatılmıştır.\n\nDüzenleme yapmak için önce "Kilidi Aç" düğmesini kullanın.'
+    );
+    return false;
+  };
+
+  const handleToggleTableLock = () => {
+    const next = !isTableLocked;
+    if (
+      !confirm(
+        next
+          ? 'Nöbet tablosunun tamamı kilitlenecek.\n\nKilitliyken hücrelerde sürükle-bırak, öğretmen değiştirme ve hücre temizleme yapılamaz. Onaylıyor musunuz?'
+          : 'Nöbet tablosunun kilidi açılacak ve hücreler yeniden düzenlenebilir hale gelecek. Onaylıyor musunuz?'
+      )
+    )
+      return;
+    onUpdatePlan({
+      ...plan,
+      isTableLocked: next,
+      tableLockedAt: next ? new Date().toISOString() : undefined,
+    });
+  };
+
   // Kilit Aç / Kapat (elle boşaltılmış hücrenin kilidi açılırsa yeniden planlanabilir hale döner)
   const handleToggleLock = (assignmentId: string) => {
+    if (!requireUnlocked()) return;
     const updatedAssignments = plan.assignments.map((a) => {
       if (a.id !== assignmentId) return a;
       if (a.manuallyCleared && a.isLocked) {
@@ -215,8 +248,57 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     onUpdatePlan({ ...plan, assignments: updatedAssignments });
   };
 
+  // Çift Nöbet Olarak İşaretle / İşareti Kaldır (elle yönetim)
+  const handleToggleManualDoubleDuty = (assignmentId: string) => {
+    if (!requireUnlocked()) return;
+    const target = plan.assignments.find((a) => a.id === assignmentId);
+    if (!target) return;
+    if (!target.teacherId) {
+      alert('Boş bir hücre çift nöbet olarak işaretlenemez. Önce bir öğretmen atayın.');
+      return;
+    }
+    const updatedAssignments = plan.assignments.map((a) => {
+      if (a.id !== assignmentId) return a;
+      if (a.manualDoubleDuty) {
+        // İşareti kaldır → bu hücre otomatik çift nöbet tespitinden de düşülür
+        return { ...a, manualDoubleDuty: false, manualDoubleDutyOff: true };
+      }
+      return { ...a, manualDoubleDuty: true, manualDoubleDutyOff: false };
+    });
+    onUpdatePlan({ ...plan, assignments: updatedAssignments });
+  };
+
+  // Otomatik çift nöbet tespitini bu hücre için geri aç
+  const handleResetDoubleDutyFlag = (assignmentId: string) => {
+    if (!requireUnlocked()) return;
+    const updatedAssignments = plan.assignments.map((a) =>
+      a.id === assignmentId ? { ...a, manualDoubleDuty: false, manualDoubleDutyOff: false } : a
+    );
+    onUpdatePlan({ ...plan, assignments: updatedAssignments });
+  };
+
+  // ---- JOKER NÖBETİ: hafta bazında elle seçim ----
+  const handleSetJoker = (weekKey: string, teacherId: string) => {
+    if (!requireUnlocked()) return;
+    const nextJoker = { ...(plan.jokerByWeek || {}) };
+    if (!teacherId) {
+      delete nextJoker[weekKey];
+    } else {
+      const t = teachers.find((x) => x.id === teacherId);
+      if (t) {
+        const ok = confirm(
+          `${t.name} bu haftanın jokeri (destek/dinlenme) olarak belirlenecek.\n\nJoker öğretmen o hafta normal nöbete yazılmaz. Onaylıyor musunuz?`
+        );
+        if (!ok) return;
+      }
+      nextJoker[weekKey] = teacherId;
+    }
+    onUpdatePlan({ ...plan, jokerByWeek: nextJoker });
+  };
+
   // Hücreyi Temizle (Nöbeti Boşalt) — boşaltılan hücre kilitlenir ve yeniden planlamada korunur
   const handleClearAssignment = (assignmentId: string) => {
+    if (!requireUnlocked()) return;
     const target = plan.assignments.find((a) => a.id === assignmentId);
     if (!target) return;
     const message = target.teacherId
@@ -233,6 +315,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             teacherRole: 'Öğretmen' as const,
             isLocked: true,
             manuallyCleared: true,
+            manualDoubleDuty: false,
             conflictLevel: 'none' as const,
             conflictReason: undefined,
             explanation: `Hücreyi Temizle (${schoolAdminUser}): Bu nöbet elle boşaltıldı ve kilitlendi. Yeniden planlamada korunur.`,
@@ -248,6 +331,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   // Tek bir elle boşaltılmış hücreyi geri aç (yeniden planlanabilir)
   const handleRestoreCleared = (assignmentId: string) => {
+    if (!requireUnlocked()) return;
     const updatedAssignments = plan.assignments.map((a) =>
       a.id === assignmentId ? { ...a, isLocked: false, manuallyCleared: false } : a
     );
@@ -255,6 +339,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   };
 
   const handleReleaseAllCleared = () => {
+    if (!requireUnlocked()) return;
     if (clearedAssignments.length === 0) return;
     if (
       !confirm(
@@ -271,6 +356,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   // Sürükle-Bırak ile Nöbetçi Değişimi / Yer Değiştirme
   const handleSwapTeachers = (fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
+    if (!requireUnlocked()) return;
 
     const from = plan.assignments.find((a) => a.id === fromId);
     const to = plan.assignments.find((a) => a.id === toId);
@@ -333,6 +419,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   // Manuel Öğretmen Değiştirme
   const handleSaveManualAssignment = () => {
     if (!editingAssignment || !selectedTeacherForEdit) return;
+    if (!requireUnlocked()) return;
 
     const teacherObj = teachers.find((t) => t.id === selectedTeacherForEdit);
     if (!teacherObj) return;
@@ -445,7 +532,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     branch: string;
     role: string;
   }
-  const doubleDutyInfo: Record<string, { count: number; index: number }> = {};
+  const doubleDutyInfo: Record<string, { count: number; index: number; manual: boolean }> = {};
   const doubleStats: Record<string, DoubleStat> = {};
   {
     const byKey: Record<string, DutyAssignment[]> = {};
@@ -455,6 +542,12 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       if (!byKey[k]) byKey[k] = [];
       byKey[k].push(a);
     });
+    // Elle "çift nöbet" işaretlenen haftalar (haftada tek nöbet olsa bile rozet gösterilir)
+    const manualDoubleKeys = new Set(
+      plan.assignments
+        .filter((a) => a.manualDoubleDuty && a.teacherId)
+        .map((a) => `${weekKeyOfDate(a.date)}|${a.teacherId}`)
+    );
     Object.entries(byKey).forEach(([key, list]) => {
       const teacherId = key.split('|')[1];
       const t = teachers.find((x) => x.id === teacherId);
@@ -469,18 +562,26 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           role: t?.role || 'Öğretmen',
         };
       }
-      if (list.length >= 2) {
-        [...list]
-          .sort((x, y) => x.date.localeCompare(y.date))
-          .forEach((a, i) => {
-            doubleDutyInfo[a.id] = { count: list.length, index: i + 1 };
-          });
-        const st = doubleStats[teacherId];
-        st.count += 1; // 1 çift nöbet turu
-        st.points += list.reduce((s, a) => s + (a.areaDifficulty || 1), 0);
-        const wk = weekKeyOfDate(list[0].date);
-        if (!st.weeks.includes(wk)) st.weeks.push(wk);
-      }
+      // Elle kapatılan hücreler çift nöbet sayımından düşülür
+      const counted = list.filter((a) => !a.manualDoubleDutyOff);
+      const isDoubleWeek = counted.length >= 2 || manualDoubleKeys.has(key);
+      if (!isDoubleWeek) return;
+
+      const ordered = [...list].sort((x, y) => x.date.localeCompare(y.date));
+      const isManualOnly = counted.length < 2;
+      ordered.forEach((a) => {
+        if (a.manualDoubleDutyOff) return;
+        doubleDutyInfo[a.id] = {
+          count: counted.length,
+          index: ordered.indexOf(a) + 1,
+          manual: isManualOnly || !!a.manualDoubleDuty,
+        };
+      });
+      const st = doubleStats[teacherId];
+      st.count += 1; // 1 çift nöbet turu
+      st.points += counted.reduce((s, a) => s + (a.areaDifficulty || 1), 0);
+      const wk = weekKeyOfDate(list[0].date);
+      if (!st.weeks.includes(wk)) st.weeks.push(wk);
     });
   }
   const doubleDutyRoster = Object.entries(doubleStats)
@@ -559,6 +660,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             <Badge variant={plan.status === 'published' ? 'success' : 'warning'} size="sm">
               {plan.status === 'published' ? 'Yayında' : 'Taslak (Onay Bekliyor)'}
             </Badge>
+            {isTableLocked && (
+              <Badge variant="brand" size="sm">
+                🔒 Tablo Kilitli (Düzenlemeye Kapalı)
+              </Badge>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
             📅 Hesaplama Zamanı: <b className="text-slate-700">{formatDateTimeTR(plan.createdAt)}</b> • {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)} • {plan.assignments.length} toplam görev • Adalet Skoru:{' '}
@@ -567,6 +673,20 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={handleToggleTableLock}
+            variant={isTableLocked ? 'secondary' : 'outline'}
+            size="sm"
+            icon={
+              isTableLocked ? (
+                <Lock className="w-4 h-4 text-amber-600" />
+              ) : (
+                <Unlock className="w-4 h-4 text-slate-500" />
+              )
+            }
+          >
+            {isTableLocked ? 'Tablo Kilidini Aç' : 'Çizelgeyi Kilitle'}
+          </Button>
           <Button
             onClick={() => {
               const url = copyShareableLink(plan.id);
@@ -636,6 +756,16 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </Button>
         </div>
       </div>
+
+      {isTableLocked && (
+        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-900 text-xs font-bold shadow-sm">
+          <Lock className="w-4 h-4 text-amber-600 flex-shrink-0" />
+          <span>
+            Nöbet tablosu kilitlendi. Hücrelerin yanlışlıkla değiştirilmesini engeller (düzenlemeye kapalı).
+            {plan.tableLockedAt ? ` Kilit zamanı: ${formatDateTimeTR(plan.tableLockedAt)}` : ''}
+          </span>
+        </div>
+      )}
 
       {plan.alternativeWarning && (
         <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-900 text-xs font-bold shadow-sm">
@@ -868,6 +998,29 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                   <span className="font-normal text-purple-700">(destek/dinlenme — normal nöbete yazılmadı)</span>
                 </div>
               )}
+              {!isTableLocked && activeWeekKey && (
+                <label className="text-[11px] font-bold text-purple-900 flex items-center gap-1.5 bg-white border border-purple-200 px-2.5 py-1.5 rounded-xl">
+                  🃏 Joker Seç:
+                  <select
+                    value={activeJokerId || ''}
+                    onChange={(e) => handleSetJoker(activeWeekKey, e.target.value)}
+                    className="bg-transparent text-[11px] font-bold text-purple-900 outline-none cursor-pointer max-w-[190px]"
+                    title="Bu haftanın joker (destek/dinlenme) öğretmenini elle seç"
+                  >
+                    <option value="">Joker yok</option>
+                    {teachers
+                      .filter(
+                        (t) =>
+                          t.active && !hasFullWeekExemption(t).exempt && t.role !== 'Müdür Yardımcısı'
+                      )
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
             </div>
           </Card>
 
@@ -987,7 +1140,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                             }`}
                           >
                             <div
-                              draggable={!!assignment.teacherId && !assignment.isLocked}
+                              draggable={!!assignment.teacherId && !assignment.isLocked && !isTableLocked}
                               onDragStart={(e) => {
                                 setDragFromId(assignment.id);
                                 e.dataTransfer.effectAllowed = 'move';
@@ -1026,7 +1179,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                   : dragFromId === assignment.id
                                   ? 'bg-indigo-50/60 border-indigo-300 opacity-70 cursor-grabbing'
                                   : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:shadow-subtle'
-                              } ${!!assignment.teacherId && !assignment.isLocked ? 'cursor-grab' : ''}`}
+                              } ${!!assignment.teacherId && !assignment.isLocked && !isTableLocked ? 'cursor-grab' : ''}`}
                             >
                               <div className="flex items-start justify-between gap-1 mb-1.5">
                                 <div>
@@ -1046,10 +1199,18 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                   )}
                                   {doubleDutyInfo[assignment.id] && (
                                     <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-orange-500 text-white text-[9px] font-black tracking-wide shadow-sm">
-                                      🔁 ÇİFT NÖBET {doubleDutyInfo[assignment.id].index}/2
+                                      🔁 ÇİFT NÖBET{' '}
+                                      {doubleDutyInfo[assignment.id].count >= 2
+                                        ? `${doubleDutyInfo[assignment.id].index}/${doubleDutyInfo[assignment.id].count}`
+                                        : '(elle)'}
                                       {assignment.teacherId && doubleStats[assignment.teacherId]
                                         ? ` • ${doubleStats[assignment.teacherId].points} P`
                                         : ''}
+                                    </span>
+                                  )}
+                                  {assignment.manualDoubleDutyOff && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md mt-1">
+                                      Çift nöbet sayılmadı
                                     </span>
                                   )}
                                   {isDoubleDutyInWeek && (
@@ -1081,6 +1242,35 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                     ) : (
                                       <Eraser className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100" />
                                     )}
+                                  </button>
+                                  <button
+                                    onClick={() =>
+                                      assignment.manualDoubleDutyOff
+                                        ? handleResetDoubleDutyFlag(assignment.id)
+                                        : handleToggleManualDoubleDuty(assignment.id)
+                                    }
+                                    className={`transition-colors ${
+                                      assignment.manualDoubleDuty
+                                        ? 'text-orange-500'
+                                        : assignment.manualDoubleDutyOff
+                                        ? 'text-slate-500 hover:text-orange-500'
+                                        : 'text-slate-400 hover:text-orange-500'
+                                    }`}
+                                    title={
+                                      assignment.manualDoubleDuty
+                                        ? 'Çift Nöbet İşaretini Kaldır (Sayaçtan Düş)'
+                                        : assignment.manualDoubleDutyOff
+                                        ? 'Otomatik Çift Nöbet Tespitini Geri Aç'
+                                        : 'Çift Nöbet Olarak İşaretle'
+                                    }
+                                  >
+                                    <Repeat
+                                      className={`w-3.5 h-3.5 ${
+                                        assignment.manualDoubleDuty
+                                          ? ''
+                                          : 'opacity-0 group-hover:opacity-100'
+                                      }`}
+                                    />
                                   </button>
                                   <button
                                     onClick={() => handleToggleLock(assignment.id)}
@@ -1201,7 +1391,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       {!assignment.manuallyCleared && <span>({assignment.teacherRole})</span>}
                       {doubleDutyInfo[assignment.id] && (
                         <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black">
-                          🔁 ÇİFT NÖBET {doubleDutyInfo[assignment.id].index}/2
+                          🔁 ÇİFT NÖBET{' '}
+                          {doubleDutyInfo[assignment.id].count >= 2
+                            ? `${doubleDutyInfo[assignment.id].index}/${doubleDutyInfo[assignment.id].count}`
+                            : '(elle)'}
                         </span>
                       )}
                     </p>

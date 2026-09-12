@@ -1,4 +1,4 @@
-import { CalendarEvent, DutyRuleConfig, SchoolProfile } from '../types';
+import { CalendarEvent, DutyRuleConfig, SchoolProfile, SoftConstraints } from '../types';
 import { getCurrentAcademicYear } from './utils';
 
 /**
@@ -190,3 +190,83 @@ export const DEFAULT_RULES: DutyRuleConfig = {
     prioritizeLongestRest: true,
   },
 };
+
+/**
+ * Adalet modu presetleri (masaüstü program etiketleriyle uyumlu).
+ * Tek tıkla tüm soft constraint ağırlıklarını birlikte uygular.
+ */
+export const FAIRNESS_PRESETS: {
+  id: string;
+  label: string;
+  description: string;
+  soft: SoftConstraints;
+}[] = [
+  {
+    id: 'maximum_fairness',
+    label: 'Maksimum Adalet',
+    description:
+      'Tüm adalet kriterleri en yüksek ağırlıkta: nöbet sayısı, zorluk, alan rotasyonu, gün dağılımı ve Cuma/Pazartesi dengesi birlikte optimize edilir.',
+    soft: {
+      balanceTotalDutiesWeight: 10,
+      balanceDifficultyWeight: 10,
+      balanceAreaRotationWeight: 10,
+      balanceDayDistributionWeight: 10,
+      balanceFridayFairnessWeight: 10,
+      balanceMondayFairnessWeight: 10,
+      prioritizeLongestRest: true,
+    },
+  },
+  {
+    id: 'high_fairness_balance',
+    label: 'Yüksek Adalet & Denge',
+    description:
+      'Yüksek adalet ağırlıklarıyla dengeli dağıtım; günlük yük ve dinlenme dengesi öne çıkar, ekstrem yoğunlaşma engellenir.',
+    soft: {
+      balanceTotalDutiesWeight: 9,
+      balanceDifficultyWeight: 8,
+      balanceAreaRotationWeight: 8,
+      balanceDayDistributionWeight: 8,
+      balanceFridayFairnessWeight: 8,
+      balanceMondayFairnessWeight: 7,
+      prioritizeLongestRest: true,
+    },
+  },
+  {
+    id: 'full_staff_balanced',
+    label: 'Kadro Tam Dengeli',
+    description:
+      'Kadro/limit uyumunu önceleyip toplam nöbet dağılımını eşitler; çift nöbeti minimize eder, rotasyon ağırlığı bir miktar geri çekilir.',
+    soft: {
+      balanceTotalDutiesWeight: 10,
+      balanceDifficultyWeight: 9,
+      balanceAreaRotationWeight: 5,
+      balanceDayDistributionWeight: 7,
+      balanceFridayFairnessWeight: 6,
+      balanceMondayFairnessWeight: 5,
+      prioritizeLongestRest: false,
+    },
+  },
+  {
+    id: 'friday_focus',
+    label: 'Cuma Odaklı',
+    description:
+      'Cuma nöbeti adaletini en yüksek ağırlığa çeker; Cuma günü yükünün belirli öğretmenlerde birikmesini engeller.',
+    soft: {
+      balanceTotalDutiesWeight: 8,
+      balanceDifficultyWeight: 7,
+      balanceAreaRotationWeight: 7,
+      balanceDayDistributionWeight: 7,
+      balanceFridayFairnessWeight: 10,
+      balanceMondayFairnessWeight: 8,
+      prioritizeLongestRest: true,
+    },
+  },
+];
+
+/** Verilen soft ağırlıklar bir preset ile birebir aynıysa preset id'sini, aksi halde null döndürür. */
+export function matchFairnessPresetId(soft: SoftConstraints): string | null {
+  const preset = FAIRNESS_PRESETS.find((p) =>
+    (Object.keys(p.soft) as (keyof SoftConstraints)[]).every((key) => p.soft[key] === soft[key])
+  );
+  return preset ? preset.id : null;
+}

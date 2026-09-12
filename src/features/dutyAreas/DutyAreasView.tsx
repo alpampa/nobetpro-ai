@@ -9,8 +9,9 @@ import {
   Info,
   Clock,
   ShieldAlert,
+  Pin,
 } from 'lucide-react';
-import { DutyArea } from '../../types';
+import { DutyArea, Teacher } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -20,13 +21,14 @@ import { generateId } from '../../lib/utils';
 interface DutyAreasViewProps {
   areas: DutyArea[];
   onUpdateAreas: (areas: DutyArea[]) => void;
+  teachers?: Teacher[];
 }
 
-export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAreas }) => {
+export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAreas, teachers = [] }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingArea, setEditingArea] = useState<DutyArea | null>(null);
 
-  const [formData, setFormData] = useState<Omit<DutyArea, 'id'>>({
+  const emptyForm: Omit<DutyArea, 'id'> = {
     block: 'İlkokul',
     name: '',
     description: '',
@@ -36,21 +38,14 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
     activeDays: [1, 2, 3, 4, 5],
     slotType: 'full_day',
     color: '#3b82f6',
-  });
+    fixedTeacherId: undefined,
+  };
+
+  const [formData, setFormData] = useState<Omit<DutyArea, 'id'>>(emptyForm);
 
   const handleOpenAdd = () => {
     setEditingArea(null);
-    setFormData({
-      block: 'İlkokul',
-      name: '',
-      description: '',
-      isShared: false,
-      requiredTeachers: 1,
-      difficultyWeight: 3,
-      activeDays: [1, 2, 3, 4, 5],
-      slotType: 'full_day',
-      color: '#3b82f6',
-    });
+    setFormData({ ...emptyForm });
     setIsModalOpen(true);
   };
 
@@ -66,6 +61,7 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
       activeDays: area.activeDays,
       slotType: area.slotType,
       color: area.color || '#3b82f6',
+      fixedTeacherId: area.fixedTeacherId,
     });
     setIsModalOpen(true);
   };
@@ -173,6 +169,14 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
                     <span className="font-bold text-teal-700">🤝 Ortak Alan (Kademeler Paylaşır)</span>
                   </div>
                 )}
+                {area.fixedTeacherId && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">📌 Sabit Nöbet Yeri:</span>
+                    <span className="font-bold text-indigo-700">
+                      {teachers.find((t) => t.id === area.fixedTeacherId)?.name || 'Tanımsız öğretmen'}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-400">Aktif Günler:</span>
                   <span className="font-semibold text-indigo-600">Hafta İçi (5 Gün)</span>
@@ -261,6 +265,34 @@ export const DutyAreasView: React.FC<DutyAreasViewProps> = ({ areas, onUpdateAre
               </p>
             </div>
           </label>
+
+          {teachers.length > 0 && (
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                📌 Sabit Nöbet Yeri (İsteğe Bağlı)
+              </label>
+              <select
+                value={formData.fixedTeacherId || ''}
+                onChange={(e) =>
+                  setFormData({ ...formData, fixedTeacherId: e.target.value || undefined })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl outline-none bg-white"
+              >
+                <option value="">Sabit öğretmen yok (dönerli atanır)</option>
+                {teachers
+                  .filter((t) => t.active)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} — {t.branch} ({t.role})
+                    </option>
+                  ))}
+              </select>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Seçilirse bu nöbet yerine her zaman yalnızca o öğretmen atanır (ör. nöbetçi müdür
+                yardımcısı alanı) ve diğer öğretmenler bu alana yazılmaz.
+              </p>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">

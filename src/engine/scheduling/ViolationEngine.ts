@@ -141,6 +141,29 @@ export class ViolationEngine {
     });
 
     // ------------------------------------------------------------------
+    // 1b) SABİT NÖBET YERİ — alana kalıcı atanmış öğretmen kontrolü
+    // ------------------------------------------------------------------
+    const areaById = new Map(areas.map((a) => [a.id, a]));
+    assignments.forEach((a) => {
+      const area = areaById.get(a.areaId);
+      if (!area?.fixedTeacherId) return;
+      if (a.manuallyCleared) return;
+      const fixedTeacher = teachers.find((t) => t.id === area.fixedTeacherId);
+      if (a.teacherId === area.fixedTeacherId) return;
+      violations.push({
+        id: `fixed-area-${a.id}`,
+        severity: a.teacherId ? 'warning' : 'info',
+        category: 'cell',
+        title: 'Sabit nöbet yeri kuralı sağlanmadı',
+        detail: `${getDayNameTR(a.date)} ${a.areaName} alanı${fixedTeacher ? ` ${fixedTeacher.name}` : ''} için sabit nöbet yeri olarak tanımlı, ancak ${a.teacherId ? `${a.teacherName} atanmış` : 'öğretmen atanmamış'}.`,
+        scope: { date: a.date, dayName: getDayNameTR(a.date), areaName: a.areaName },
+        suggestion: fixedTeacher
+          ? 'Bu hücreyi sabit atanmış öğretmene verin veya "Nöbet Alanları" ekranından sabit öğretmen tanımını kaldırın.'
+          : 'Sabit atanmış öğretmen kaydı bulunamadı; öğretmen silinmiş olabilir. Alan tanımını güncelleyin.',
+      });
+    });
+
+    // ------------------------------------------------------------------
     // 2) HAFTALIK KAPSAMA — her öğretmen her hafta en az 1 nöbet
     // ------------------------------------------------------------------
     const weekKeySet = Array.from(new Set(assignments.map((a) => this.weekKeyOf(a.date)))).sort();

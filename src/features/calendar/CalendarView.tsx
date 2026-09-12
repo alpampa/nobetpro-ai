@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Plus,
   Trash2,
+  Pencil,
   Sparkles,
   Calendar,
   AlertCircle,
@@ -29,6 +30,7 @@ interface CalendarViewProps {
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEvents }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>(getCurrentAcademicYear());
 
   const [formData, setFormData] = useState<Omit<CalendarEvent, 'id'>>({
@@ -37,19 +39,59 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
     endDate: toLocalDateISO(new Date()),
     type: 'holiday',
     isNoDutyDay: true,
+    halfDay: false,
   });
 
   const startYear = parseInt(selectedAcademicYear.split('-')[0], 10) || 2026;
   const endYear = startYear + 1;
 
+  const handleOpenNew = () => {
+    setEditingEvent(null);
+    setFormData({
+      title: '',
+      startDate: toLocalDateISO(new Date()),
+      endDate: toLocalDateISO(new Date()),
+      type: 'holiday',
+      isNoDutyDay: true,
+      halfDay: false,
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEdit = (event: CalendarEvent) => {
+    setEditingEvent(event);
+    setFormData({
+      title: event.title,
+      startDate: event.startDate,
+      endDate: event.endDate,
+      type: event.type,
+      isNoDutyDay: event.isNoDutyDay,
+      halfDay: event.halfDay ?? false,
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setEditingEvent(null);
+  };
+
+  // Upsert: editingEvent varsa mevcut kaydı günceller, yoksa yeni kayıt ekler.
   const handleSave = () => {
     if (!formData.title) return alert('Lütfen etkinlik / tatil başlığı giriniz.');
-    const newEvent: CalendarEvent = {
-      id: generateId(),
-      ...formData,
-    };
-    onUpdateEvents([...events, newEvent]);
-    setIsModalOpen(false);
+    if (formData.endDate < formData.startDate) {
+      return alert('Bitiş tarihi başlangıç tarihinden önce olamaz.');
+    }
+
+    const payload: Omit<CalendarEvent, 'id'> = { ...formData };
+    if (!payload.halfDay) delete payload.halfDay;
+
+    if (editingEvent) {
+      onUpdateEvents(events.map((e) => (e.id === editingEvent.id ? { ...payload, id: e.id } : e)));
+    } else {
+      onUpdateEvents([...events, { id: generateId(), ...payload }]);
+    }
+    handleCloseModal();
   };
 
   const handleDelete = (id: string) => {
@@ -118,7 +160,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
           </Button>
 
           <Button
-            onClick={() => setIsModalOpen(true)}
+            onClick={handleOpenNew}
             variant="primary"
             size="sm"
             icon={<Plus className="w-4 h-4" />}
@@ -165,6 +207,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
                       <Badge variant={e.isNoDutyDay ? 'danger' : 'info'} size="sm">
                         {e.isNoDutyDay ? 'Nöbet Yok' : 'Özel Gün'}
                       </Badge>
+                      {e.halfDay && (
+                        <Badge variant="warning" size="sm">
+                          Yarım Gün
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {formatDateTR(e.startDate)}
@@ -173,13 +220,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleDelete(e.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                  title="Sil"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => handleOpenEdit(e)}
+                    className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                    title="Düzenle"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(e.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    title="Sil"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -189,9 +245,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
       {/* Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Yeni Tatil / Özel Gün Tanımla"
-        description="Nöbet yazılmayacak resmî tatil veya özel okul etkinliği ekleyin."
+        onClose={handleCloseModal}
+        title={editingEvent ? 'Tatil / Özel Gün Düzenle' : 'Yeni Tatil / Özel Gün Tanımla'}
+        description={
+          editingEvent
+            ? 'Mevcut kaydı güncelleyin. Değişiklikler kaydedildiğinde takvime anında yansır.'
+            : 'Nöbet yazılmayacak resmî tatil veya özel okul etkinliği ekleyin.'
+        }
       >
         <div className="space-y-4">
           <div>
@@ -238,12 +298,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ events, onUpdateEven
             </label>
           </div>
 
+          <div>
+            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
+              <input
+                type="checkbox"
+                checked={!!formData.halfDay}
+                onChange={(e) => setFormData({ ...formData, halfDay: e.target.checked })}
+                className="w-4 h-4 text-indigo-600 rounded"
+              />
+              <span>Yarım Gün</span>
+            </label>
+            <p className="text-[11px] text-slate-500 mt-1 ml-6">
+              Nöbet planını engellemez, bilgilendirme amaçlıdır (örn. 28 Ekim, arefe günü).
+            </p>
+          </div>
+
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-            <Button variant="outline" onClick={() => setIsModalOpen(false)}>
-              Vazgeç
+            <Button variant="outline" onClick={handleCloseModal}>
+              {editingEvent ? 'Vazgeç' : 'İptal'}
             </Button>
             <Button variant="primary" onClick={handleSave}>
-              Kaydet
+              {editingEvent ? 'Güncelle' : 'Kaydet'}
             </Button>
           </div>
         </div>

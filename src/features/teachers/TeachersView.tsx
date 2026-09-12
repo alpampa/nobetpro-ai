@@ -26,8 +26,19 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { TeacherDetailModal } from './TeacherDetailModal';
 import { TeacherEmailAnnouncementModal } from './TeacherEmailAnnouncementModal';
-import { generateId, generateTeacherEmail } from '../../lib/utils';
+import { generateId, generateTeacherEmail, toLocalDateISO, formatDateTR } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
+
+/** Uygunluk matrisi anahtarları (1: Pzt ... 6: Cmt, 0: Paz) → Türkçe gün adı */
+const WEEKDAY_LABELS: Record<number, string> = {
+  1: 'Pazartesi',
+  2: 'Salı',
+  3: 'Çarşamba',
+  4: 'Perşembe',
+  5: 'Cuma',
+  6: 'Cumartesi',
+  0: 'Pazar',
+};
 
 interface TeachersViewProps {
   school?: SchoolProfile;
@@ -153,6 +164,92 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     XLSX.writeFile(wb, 'NobetPro_Ogretmen_Sablonu.xlsx');
   };
 
+  // Mevcut Kadroyu Excel'e Aktarma (ekranda uygulanan filtre ve sıralama korunur)
+  const handleExportTeacherList = () => {
+    const list = filteredTeachers.length > 0 ? sortedTeachers : teachers;
+    const todayIso = toLocalDateISO(new Date());
+
+    const header = [
+      'Adı Soyadı',
+      'Branşı',
+      'Rolü',
+      'Sınıf / Şube',
+      'Sabit Blok',
+      'Haftalık Nöbet Limiti',
+      'E-posta',
+      'Telefon',
+      'TC Kimlik No',
+      'Aktif',
+      'Toplam Geçmiş Nöbet',
+      'Toplam Zorluk Puanı',
+      'Muafiyetler',
+      'Nöbete Kapalı Günler',
+      'Çift Nöbetten Muaf',
+    ];
+
+    const rows = list.map((t) => {
+      const exemptions =
+        (t.exemptions || [])
+          .filter((e) => e.active)
+          .map((e) => e.type)
+          .join(', ') || '-';
+
+      const unavailableDays =
+        [1, 2, 3, 4, 5, 6, 0]
+          .filter((d) => t.availability?.[d] === 'unavailable')
+          .map((d) => WEEKDAY_LABELS[d] ?? String(d))
+          .join(', ') || 'Yok';
+
+      return [
+        t.name,
+        t.branch,
+        t.role,
+        t.sinifSube || '-',
+        t.fixedBlock || '-',
+        t.weeklyLimit,
+        t.email || '-',
+        t.phone || '-',
+        t.nationalId || '-',
+        t.active ? 'Evet' : 'Hayır',
+        t.totalPastDuties,
+        t.totalDifficultyScore,
+        exemptions,
+        unavailableDays,
+        t.doubleDutyExempt ? 'Evet' : 'Hayır',
+      ];
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet([
+      [`${school.okulAdi} — Öğretmen Kadro Listesi`],
+      [`Rapor Tarihi: ${formatDateTR(todayIso)}  •  Listelenen Öğretmen: ${list.length}`],
+      [],
+      header,
+      ...rows,
+    ]);
+
+    ws['!cols'] = [
+      { wch: 26 },
+      { wch: 20 },
+      { wch: 16 },
+      { wch: 14 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 30 },
+      { wch: 16 },
+      { wch: 14 },
+      { wch: 8 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 34 },
+      { wch: 32 },
+      { wch: 12 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Öğretmen Listesi');
+    XLSX.writeFile(wb, `Nobet_Ogretmen_Listesi_${todayIso}.xlsx`);
+  };
+
   // Excel'den İçe Aktarma
   const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -273,6 +370,15 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             icon={<Download className="w-4 h-4" />}
           >
             Excel Şablonu
+          </Button>
+          <Button
+            onClick={handleExportTeacherList}
+            variant="outline"
+            size="sm"
+            icon={<FileSpreadsheet className="w-4 h-4 text-emerald-600" />}
+            title="Ekrandaki filtrelenmiş kadroyu Excel dosyası olarak indirir"
+          >
+            Listeyi Excel'e Aktar
           </Button>
           <Button
             onClick={() => fileInputRef.current?.click()}

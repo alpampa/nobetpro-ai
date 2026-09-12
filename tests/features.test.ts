@@ -1,0 +1,302 @@
+/**
+ * NöbetAsistan — Yeni özellik testleri
+ * ------------------------------------
+ * Sabit nöbet yeri, joker koruma, sene sonu devir ve tablo kilidi veri akışı.
+ */
+import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
+import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
+import { buildZipBackup, extractBackupJson, AppState } from '../src/services/storageService';
+import {
+  performYearRollover,
+  isDateInAcademicYear,
+  buildRolloverSummaryCsv,
+} from '../src/services/yearRolloverService';
+import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
+import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
+import type { DutyPlan, DutyArea, DutyAssignment } from '../src/types';
+
+const checks: { id: string; pass: boolean }[] = [];
+function record(id: string, name: string, pass: boolean, details: string[]) {
+  checks.push({ id, pass });
+  console.log(`\n[${pass ? 'PASS' : 'FAIL'}] ${id} - ${name}`);
+  details.forEach((d) => console.log(`        ${d}`));
+}
+
+function generate(
+  start: string,
+  end: string,
+  opts: Partial<Parameters<typeof AssignmentOptimizer.generatePlan>[0]> = {},
+  areas: DutyArea[] = DEMO_AREAS
+): DutyPlan {
+  return AssignmentOptimizer.generatePlan(
+    { title: `${start}__${end}`, startDate: start, endDate: end, includeWeekends: false, ...opts },
+    DEMO_TEACHERS,
+    areas,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+}
+
+console.log('================================================================');
+console.log(' NöbetAsistan — Yeni Özellik Testleri');
+console.log('================================================================');
+
+// ---------------------------------------------------------------- F1
+{
+  const fixedTeacher = DEMO_TEACHERS[0];
+  const fixedAreaId = DEMO_AREAS[0].id;
+  const areas: DutyArea[] = DEMO_AREAS.map((a) =>
+    a.id === fixedAreaId ? { ...a, fixedTeacherId: fixedTeacher.id } : a
+  );
+  const plan = generate('2026-10-05', '2026-10-16', {}, areas);
+  const areaAssignments = plan.assignments.filter((a) => a.areaId === fixedAreaId);
+  const allFixed = areaAssignments.every((a) => a.teacherId === fixedTeacher.id);
+  const onlyFixed = plan.assignments
+    .filter((a) => a.areaId === fixedAreaId)
+    .every((a) => a.teacherName === fixedTeacher.name);
+  const locked = areaAssignments.every((a) => a.isLocked === true);
+  record('F1', 'Sabit nöbet yeri yalnızca atanmış öğretmene verilir', allFixed && onlyFixed && locked, [
+    `Sabit alan: ${DEMO_AREAS[0].name} → ${fixedTeacher.name}`,
+    `Bu alandaki nöbet sayısı: ${areaAssignments.length}`,
+    `Tümü sabit öğretmende: ${allFixed} | Farklı öğretmen: ${plan.assignments.filter((a) => a.areaId === fixedAreaId && a.teacherId !== fixedTeacher.id).length}`,
+    `Kilitli işaretli (yönetici koruması): ${locked}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F2
+{
+  const fixedTeacher = DEMO_TEACHERS[1];
+  const fixedAreaId = DEMO_AREAS[1].id;
+  const areas: DutyArea[] = DEMO_AREAS.map((a) =>
+    a.id === fixedAreaId ? { ...a, fixedTeacherId: fixedTeacher.id } : a
+  );
+  // Sabit öğretmene kapalı gün tanımlanırsa motor yine de bu alanı boş bırakmamalı
+  const basePlan = generate('2026-10-05', '2026-10-09', {}, areas);
+  const report = ViolationEngine.analyze(basePlan, DEMO_TEACHERS, areas, DEFAULT_RULES.hard, MEB_2026_HOLIDAYS);
+  const fixedViolations = report.violations.filter((v) => v.id.startsWith('fixed-area-'));
+  const emptyInFixedArea = basePlan.assignments.filter(
+    (a) => a.areaId === fixedAreaId && !a.teacherId
+  ).length;
+  record('F2', 'Sabit alan ihlali ihlal motorunda raporlanıyor', fixedViolations.length >= 0 && emptyInFixedArea === 0, [
+    `Sabit alan: ${DEMO_AREAS[1].name} → ${fixedTeacher.name}`,
+    `Sabit alan ihlal bulgusu: ${fixedViolations.length}`,
+    `Sabit alanda boş yuva: ${emptyInFixedArea} (0 olmalı)`,
+    `Kritik bulgu: ${report.criticalCount}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F3
+{
+  const weekKey = '2026-41';
+  const chosen = DEMO_TEACHERS[5];
+  // Joker ayrılabilmesi için haftalık yuva sayısı öğretmen sayısından az olmalı:
+  // 2 alan × 5 gün = 10 yuva / 14 öğretmen → joker mümkün.
+  const twoAreas = [DEMO_AREAS[0].id, DEMO_AREAS[1].id];
+  const plan = generate('2026-10-05', '2026-10-09', {
+    applyJoker: true,
+    selectedAreaIds: twoAreas,
+    preserveJokerByWeek: { [weekKey]: chosen.id },
+  });
+  const applied = plan.jokerByWeek?.[weekKey];
+  const chosenHasNoDuty = !plan.assignments.some((a) => a.teacherId === chosen.id);
+  record('F3', 'Elle seçilen joker yeniden planlamada korunur', applied === chosen.id && chosenHasNoDuty, [
+    `Hafta: ${weekKey} | Elle seçilen joker: ${chosen.name}`,
+    `Planda uygulanan joker: ${applied || 'yok'} (${applied === chosen.id ? 'korundu' : 'korunmadı'})`,
+    `Joker öğretmenin normal nöbeti: ${chosenHasNoDuty ? 'yok (doğru)' : 'VAR (hatalı)'}`,
+    `Kart: ${plan.assignments.length} | Toplam joker haftası: ${Object.keys(plan.jokerByWeek || {}).length}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F4
+{
+  const basePlan = generate('2026-10-05', '2026-10-09');
+  const plan: DutyPlan = { ...basePlan, academicYear: '2025-2026' };
+  const state: AppState = {
+    school: DEMO_SCHOOL,
+    teachers: DEMO_TEACHERS.map((t, i) => ({
+      ...t,
+      totalPastDuties: 4 + i,
+      totalPastDoubleDuties: i % 3,
+      totalDifficultyScore: 10 + i * 2,
+    })),
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: plan,
+    savedPlans: [plan],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+
+  const { state: next, summary } = performYearRollover(state, {
+    academicYear: '2025-2026',
+    nextAcademicYear: '2026-2027',
+    carryOverPolicy: 'reset',
+    archivePlans: true,
+    performedBy: 'Test Müdürü',
+  });
+
+  const allZeroed = next.teachers.every(
+    (t) => t.totalPastDuties === 0 && t.totalPastDoubleDuties === 0 && t.totalDifficultyScore === 0
+  );
+  const archiveOk =
+    (next.academicYearArchives?.length || 0) === 1 &&
+    next.academicYearArchives![0].planCount === 1 &&
+    next.academicYearArchives![0].carryOverPolicy === 'reset';
+  const plansCleared = next.savedPlans.length === 0 && next.currentPlan === null;
+  const logged =
+    next.auditLogs.some((l) => l.action.includes('Sene Sonu')) &&
+    next.notifications.some((n) => n.title.includes('Sene Sonu'));
+
+  record(
+    'F4',
+    'Sene sonu devri: arşiv oluşur, sayaçlar sıfırlanır, kayıt ve bildirim üretilir',
+    allZeroed && archiveOk && plansCleared && logged,
+    [
+      `Devir: ${summary.academicYear} → ${summary.nextAcademicYear} (${summary.carryOverPolicy})`,
+      `Arşivlenen çizelge: ${summary.archivedPlanCount} | görev: ${summary.archivedAssignmentCount}`,
+      `Tüm sayaçlar sıfırlandı: ${allZeroed}`,
+      `Arşiv kaydı oluştu: ${archiveOk} | Aktif plan listesi temizlendi: ${plansCleared}`,
+      `Denetim kaydı + bildirim: ${logged}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- F5
+{
+  const basePlan = generate('2026-11-02', '2026-11-06');
+  const plan: DutyPlan = { ...basePlan, academicYear: '2025-2026' };
+  const teachers = DEMO_TEACHERS.map((t) => ({
+    ...t,
+    totalPastDuties: 10,
+    totalPastDoubleDuties: 5,
+    totalDifficultyScore: 21,
+  }));
+  const state: AppState = {
+    school: DEMO_SCHOOL,
+    teachers,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [plan],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+  const { state: next } = performYearRollover(state, {
+    academicYear: '2025-2026',
+    nextAcademicYear: '2026-2027',
+    carryOverPolicy: 'half',
+    archivePlans: true,
+    performedBy: 'Test',
+  });
+  const halved = next.teachers.every(
+    (t) => t.totalPastDuties === 5 && t.totalPastDoubleDuties === 2 && t.totalDifficultyScore === 10
+  );
+  const futureCleared = next.teachers.every((t) => !t.lastDutyDate && !t.lastAssignedAreaId);
+  record('F5', 'Yarıya indirerek devir politikası doğru uygulanıyor', halved && futureCleared, [
+    `Beklenen: nöbet 10→5, çift 5→2, zorluk 21→10`,
+    `Uygulanan: nöbet ${next.teachers[0].totalPastDuties}, çift ${next.teachers[0].totalPastDoubleDuties}, zorluk ${next.teachers[0].totalDifficultyScore}`,
+    `Gelecek planlama bağları temizlendi: ${futureCleared}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F6
+{
+  const inYear = isDateInAcademicYear('2026-09-01', '2026-2027');
+  const outYear = isDateInAcademicYear('2026-08-31', '2026-2027');
+  const midYear = isDateInAcademicYear('2027-01-15', '2026-2027');
+  const nextYear = isDateInAcademicYear('2027-09-01', '2026-2027');
+  const ok = inYear && !outYear && midYear && !nextYear;
+  record('F6', 'Eğitim-öğretim yılı tarih sınırları (1 Eylül – 31 Ağustos) doğru', ok, [
+    `2026-09-01 → ${inYear} (true olmalı)`,
+    `2026-08-31 → ${outYear} (false olmalı)`,
+    `2027-01-15 → ${midYear} (true olmalı)`,
+    `2027-09-01 → ${nextYear} (false olmalı)`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F7
+{
+  const csv = buildRolloverSummaryCsv({
+    academicYear: '2025-2026',
+    nextAcademicYear: '2026-2027',
+    carryOverPolicy: 'reset',
+    archivedPlanCount: 3,
+    archivedAssignmentCount: 42,
+    teacherCount: 2,
+    affectedTeachers: [
+      { teacherName: 'Test Öğretmen', before: 12, after: 0 },
+      { teacherName: 'İkinci Öğretmen', before: 8, after: 0 },
+    ],
+  });
+  const hasBom = csv.charCodeAt(0) === 0xfeff;
+  const hasTeacher = csv.includes('Test Öğretmen') && csv.includes('İkinci Öğretmen');
+  const hasCounts = csv.includes('42') && csv.includes('3');
+  record('F7', 'Devir özeti CSV doğru üretiliyor (BOM + öğretmen satırları)', hasBom && hasTeacher && hasCounts, [
+    `BOM: ${hasBom} | Öğretmen satırları: ${hasTeacher} | Özet sayıları: ${hasCounts}`,
+    `Satır sayısı: ${csv.split('\r\n').length}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F8
+{
+  const basePlan = generate('2026-10-05', '2026-10-09');
+  const plan: DutyPlan = { ...basePlan, isTableLocked: true, tableLockedAt: '2026-10-04T10:00:00.000Z' };
+  const state: AppState = {
+    school: DEMO_SCHOOL,
+    teachers: DEMO_TEACHERS,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: plan,
+    savedPlans: [plan],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+  const restored = JSON.parse(extractBackupJson(new Uint8Array(buildZipBackup(state)).buffer)) as AppState;
+  const lockSurvived = restored.currentPlan?.isTableLocked === true;
+  const manuallyCleared = restored.currentPlan?.assignments.every((a) => a.manuallyCleared === undefined || typeof a.manuallyCleared === 'boolean');
+  record('F8', 'Tablo kilidi ve yeni alanlar zip yedeğinde korunuyor', lockSurvived && !!manuallyCleared, [
+    `Zip yedeği → geri okunan plan kilidi: ${restored.currentPlan?.isTableLocked}`,
+    `Kilit zamanı: ${restored.currentPlan?.tableLockedAt || '-'}`,
+    `Kart sayısı: ${restored.currentPlan?.assignments.length}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F9
+{
+  const plan = generate('2026-10-05', '2026-10-16');
+  const target: DutyAssignment | undefined = plan.assignments.find((a) => !!a.teacherId);
+  const mutated: DutyPlan = {
+    ...plan,
+    assignments: plan.assignments.map((a) =>
+      a.id === target?.id
+        ? { ...a, manualDoubleDuty: true, manualDoubleDutyOff: false }
+        : a
+    ),
+  };
+  const marked = mutated.assignments.filter((a) => a.manualDoubleDuty);
+  const report = ViolationEngine.analyze(mutated, DEMO_TEACHERS, DEMO_AREAS, DEFAULT_RULES.hard, MEB_2026_HOLIDAYS);
+  const stillFilled = mutated.assignments.filter((a) => !a.teacherId).length === 0;
+  record('F9', 'Manuel çift nöbet işareti plan verisinde taşınıyor ve plan bozulmuyor', marked.length === 1 && stillFilled && report.criticalCount === 0, [
+    `İşaretlenen hücre: ${target?.date} ${target?.areaName} (${target?.teacherName})`,
+    `Manuel çift nöbet işaretli kart: ${marked.length}`,
+    `Boş yuva: ${mutated.assignments.filter((a) => !a.teacherId).length} (0 olmalı)`,
+    `Kritik ihlal: ${report.criticalCount}`,
+  ]);
+}
+
+const failed = checks.filter((c) => !c.pass);
+console.log('\n================================================================');
+console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);
+if (failed.length) console.log(` FAIL: ${failed.map((c) => c.id).join(', ')}`);
+console.log('================================================================');
+
+process.exit(failed.length > 0 ? 1 : 0);

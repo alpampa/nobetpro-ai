@@ -8,40 +8,53 @@ import {
   FileArchive,
   FileSpreadsheet,
   RotateCcw,
+  CalendarClock,
   CheckCircle2,
   Trash2,
   ShieldAlert,
   History,
 } from 'lucide-react';
-import { SchoolProfile, AuditLog } from '../../types';
+import { SchoolProfile, AuditLog, Teacher, DutyPlan } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { formatDateLongTR, cleanSignatureBackground } from '../../lib/utils';
 import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 import { exportAuditLogExcel } from '../exportHub/dutyDirective';
+import { YearRolloverModal } from './YearRolloverModal';
+import { AcademicYearArchive } from '../../services/storageService';
+import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 
 interface SettingsViewProps {
   school: SchoolProfile;
   auditLogs: AuditLog[];
+  teachers?: Teacher[];
+  savedPlans?: DutyPlan[];
+  academicYearArchives?: AcademicYearArchive[];
   onUpdateSchool: (school: SchoolProfile) => void;
   onExportBackup: () => void;
   onExportZipBackup?: () => void;
   onImportBackup: (content: ArrayBuffer | string) => void;
   onResetToDemo: () => void;
   onSaveAsFactoryBaseline?: () => void;
+  onYearRollover?: (options: YearRolloverOptions) => YearRolloverSummary | void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   school,
   auditLogs,
+  teachers = [],
+  savedPlans = [],
+  academicYearArchives = [],
   onUpdateSchool,
   onExportBackup,
   onExportZipBackup,
   onImportBackup,
   onResetToDemo,
   onSaveAsFactoryBaseline,
+  onYearRollover,
 }) => {
+  const [isRolloverOpen, setIsRolloverOpen] = useState(false);
   const [formData, setFormData] = useState<SchoolProfile>({ ...school });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [activeSignatureModal, setActiveSignatureModal] = useState<'mudur' | 'mudurYrd' | null>(null);
@@ -379,6 +392,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               Fabrika Ayarlarına Sıfırla
             </Button>
+            {onYearRollover && (
+              <Button
+                onClick={() => setIsRolloverOpen(true)}
+                variant="outline"
+                size="sm"
+                icon={<CalendarClock className="w-4 h-4 text-indigo-600" />}
+              >
+                Sene Sonu Devir Sihirbazı
+              </Button>
+            )}
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
             💡 Girdiğiniz veya içe aktardığınız veriler otomatik olarak varsayılan fabrika ayarınız kabul edilir. İsterseniz yukarıdaki buton ile mevcut durumu dilediğiniz an Fabrika Ayarı olarak kitleyebilirsiniz.
@@ -464,6 +487,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               setFormData((prev) => ({ ...prev, mudurYrdImza: base64 }));
             }
           }}
+        />
+      )}
+      {/* Sene Sonu Devir Sihirbazı */}
+      {isRolloverOpen && onYearRollover && (
+        <YearRolloverModal
+          schoolName={school.okulAdi}
+          teachers={teachers}
+          savedPlans={savedPlans}
+          archives={academicYearArchives}
+          onClose={() => setIsRolloverOpen(false)}
+          onComplete={(options) => onYearRollover(options)}
         />
       )}
     </div>

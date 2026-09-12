@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
-import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignment } from '../../types';
+import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft, Wand2 } from 'lucide-react';
+import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignment, SoftConstraints } from '../../types';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -11,6 +11,7 @@ import {
   getCurrentSemester,
   getAcademicYearsList,
 } from '../../lib/utils';
+import { FAIRNESS_PRESETS, matchFairnessPresetId } from '../../lib/constants';
 
 interface SchedulingWizardModalProps {
   isOpen: boolean;
@@ -20,6 +21,8 @@ interface SchedulingWizardModalProps {
   calendar: CalendarEvent[];
   rules: DutyRuleConfig;
   existingAssignments?: DutyAssignment[];
+  /** Mevcut çizelgede elle/otomatik belirlenmiş jokerler (yeniden planlamada korunur) */
+  existingJokerByWeek?: Record<string, string>;
   onPlanGenerated: (plan: DutyPlan) => void;
 }
 
@@ -31,6 +34,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   calendar,
   rules,
   existingAssignments,
+  existingJokerByWeek,
   onPlanGenerated,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -62,6 +66,15 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const [preserveLocked, setPreserveLocked] = useState(true);
 
   const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>(areas.map((a) => a.id));
+
+  // Adalet modu: 'default' → kural ekranındaki kayıtlı ağırlıklar, aksi halde preset id'si
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(
+    matchFairnessPresetId(rules.soft) ?? 'default'
+  );
+
+  const selectedPreset = FAIRNESS_PRESETS.find((p) => p.id === selectedPresetId);
+  const effectiveSoft: SoftConstraints = selectedPreset ? selectedPreset.soft : rules.soft;
+  const effectiveRules: DutyRuleConfig = { ...rules, soft: effectiveSoft };
 
   const lockedCount = existingAssignments?.filter((a) => a.isLocked).length || 0;
 
@@ -129,11 +142,12 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             applyJoker,
             selectedAreaIds,
             preserveLockedAssignments: lockedToPreserve,
+            preserveJokerByWeek: applyJoker ? existingJokerByWeek : undefined,
           },
           teachers,
           areas,
           calendar,
-          rules
+          effectiveRules
         );
 
         newPlan.academicYear = academicYear;
@@ -389,6 +403,54 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
               </label>
             )}
 
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5 text-indigo-600" />
+                  Adalet Modu
+                </span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  {selectedPreset ? selectedPreset.label : 'Kayıtlı Ağırlıklar'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPresetId('default')}
+                  className={`text-left p-2.5 rounded-xl border transition-all ${
+                    selectedPresetId === 'default'
+                      ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-200'
+                      : 'border-slate-200 bg-white hover:border-indigo-200'
+                  }`}
+                >
+                  <p className="text-xs font-bold text-slate-800">Kural Ekranındaki Ağırlıklar</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                    Kural & Kısıt Yapılandırması ekranında kaydedilen güncel soft ağırlıklar kullanılır.
+                  </p>
+                </button>
+                {FAIRNESS_PRESETS.map((preset) => {
+                  const isActive = preset.id === selectedPresetId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setSelectedPresetId(preset.id)}
+                      className={`text-left p-2.5 rounded-xl border transition-all ${
+                        isActive
+                          ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-200'
+                          : 'border-slate-200 bg-white hover:border-indigo-200'
+                      }`}
+                    >
+                      <p className={`text-xs font-bold ${isActive ? 'text-indigo-700' : 'text-slate-800'}`}>
+                        {preset.label}
+                      </p>
+                      <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">{preset.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
                 Planlama Özeti
@@ -404,7 +466,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                   • <b>Alanlar:</b> {selectedAreaIds.length} Nöbet Konumu
                 </p>
                 <p>
-                  • <b>Adalet Motoru:</b> Nöbet sayısı, dönerli alan rotasyonu (A-B-A-B) ve Cuma adaleti tam dengelenecek.
+                  • <b>Adalet Motoru:</b> {selectedPreset ? `${selectedPreset.label} modu` : 'Kayıtlı kural ağırlıkları'} ile nöbet sayısı, dönerli alan rotasyonu (A-B-A-B) ve Cuma adaleti dengelenir.
                 </p>
               </div>
             </div>

@@ -15,12 +15,14 @@ import {
   ChevronRight,
   GraduationCap,
   ShieldCheck,
+  Bell,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Badge } from '../ui/Badge';
 
 export type NavTabId =
   | 'dashboard'
+  | 'notifications'
   | 'dutyPlans'
   | 'teachers'
   | 'dutyAreas'
@@ -47,6 +49,7 @@ interface SidebarProps {
   setIsCollapsed: (c: boolean) => void;
   isTeacherMode: boolean;
   pendingSubstitutionCount?: number;
+  unreadNotificationCount?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -56,9 +59,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsCollapsed,
   isTeacherMode,
   pendingSubstitutionCount = 0,
+  unreadNotificationCount = 0,
 }) => {
+  const notificationBadge =
+    unreadNotificationCount > 0 ? unreadNotificationCount : undefined;
+
   const adminNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    {
+      id: 'notifications',
+      label: 'Bildirim Merkezi',
+      icon: Bell,
+      countBadge: notificationBadge,
+    },
     { id: 'dutyPlans', label: 'Nöbet Çizelgesi', icon: CalendarDays, badge: 'AI Motoru' },
     { id: 'teachers', label: 'Öğretmenler', icon: Users },
     { id: 'dutyAreas', label: 'Nöbet Alanları', icon: MapPin },
@@ -78,6 +91,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const teacherNavItems: NavItem[] = [
     { id: 'teacherPortal', label: 'Nöbetlerim & Durum', icon: GraduationCap },
     { id: 'dutyPlans', label: 'Genel Çizelge', icon: CalendarDays },
+    {
+      id: 'notifications',
+      label: 'Bildirim Merkezi',
+      icon: Bell,
+      countBadge: notificationBadge,
+    },
     { id: 'exportHub', label: 'Yazdır / İndir', icon: Printer },
   ];
 

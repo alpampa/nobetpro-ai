@@ -27,6 +27,7 @@ interface HeaderProps {
   onDeleteNotification?: (id: string) => void;
   onClearAllNotifications?: () => void;
   onNotificationClick?: (n: AppNotification) => void;
+  onOpenNotificationCenter?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -43,6 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
   onDeleteNotification,
   onClearAllNotifications,
   onNotificationClick,
+  onOpenNotificationCenter,
 }) => {
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
@@ -189,6 +191,20 @@ export const Header: React.FC<HeaderProps> = ({
                     ))
                   )}
                 </div>
+
+                {/* Bildirim Merkezi'ne git */}
+                {onOpenNotificationCenter && (
+                  <button
+                    onClick={() => {
+                      setShowNotifDropdown(false);
+                      onOpenNotificationCenter();
+                    }}
+                    className="w-full mt-2 pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
+                  >
+                    <span>Bildirim Merkezi'ni Aç</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                )}
               </div>
             </>
           )}

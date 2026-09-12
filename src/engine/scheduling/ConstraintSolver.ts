@@ -22,6 +22,8 @@ export interface PlanGenerationOptions {
   preserveLockedAssignments?: DutyAssignment[];
   /** Joker nöbeti: her hafta bir öğretmen destek/dinlenme jokeri olarak belirlenir */
   applyJoker?: boolean;
+  /** Elle seçilmiş jokerler: hafta anahtarı → öğretmen id (yeniden planlamada korunur) */
+  preserveJokerByWeek?: Record<string, string>;
   variationIndex?: number;
   excludedSignatures?: string[];
 }
@@ -238,6 +240,12 @@ export class ConstraintSolver {
     const remainingQuota = (t: Teacher) => (quota[t.id] || 0) - (periodCount[t.id] || 0);
     const forcedSlots = new Set<string>();
     const borrowedSlots = new Set<string>();
+    /** Sabit nöbet yeri olan yuvalar (alana kalıcı atanmış öğretmen) */
+    const fixedAreaSlots = new Set<string>();
+    const fixedAreaTeacher: Record<string, string> = {};
+    activeAreas.forEach((a) => {
+      if (a.fixedTeacherId) fixedAreaTeacher[a.id] = a.fixedTeacherId;
+    });
 
     // --- JOKER NÖBETİ: her hafta bir destek/dinlenme öğretmeni ---
     // Joker o hafta normal nöbete yazılmaz; rotasyon en az joker olan öğretmene verilir.
@@ -263,6 +271,23 @@ export class ConstraintSolver {
         if (!pick) return;
         jokerByWeek[wk] = pick.id;
         jokerCount[pick.id] = (jokerCount[pick.id] || 0) + 1;
+      });
+    }
+
+    // --- ELLE SEÇİLMİŞ JOKERLER: yeniden planlamada yönetici tercihi korunur ---
+    if (options.preserveJokerByWeek) {
+      Object.entries(options.preserveJokerByWeek).forEach(([wk, teacherId]) => {
+        const t = validTeachers.find((x) => x.id === teacherId);
+        if (!t) return;
+        const weekSlotCount = slots.filter((s) => s.weekKey === wk).length;
+        if (weekSlotCount === 0) return;
+        // Joker ayrıldığında haftayı doldurabilecek yeterli öğretmen kalmalı
+        if (validTeachers.length - 1 < 1 || weekSlotCount > validTeachers.length - 1) return;
+        const previous = jokerByWeek[wk];
+        if (previous === teacherId) return;
+        if (previous) jokerCount[previous] = Math.max(0, (jokerCount[previous] || 0) - 1);
+        jokerByWeek[wk] = teacherId;
+        jokerCount[teacherId] = (jokerCount[teacherId] || 0) + 1;
       });
     }
 
@@ -322,6 +347,8 @@ export class ConstraintSolver {
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
         if (clearedSlotKeys.has(slot.key)) return false; // Elle boşaltılan yuva doldurulamaz
+        // SABİT NÖBET YERİ: alana kalıcı atanmış öğretmen dışında kimse atanamaz
+        if (slot.area.fixedTeacherId && slot.area.fixedTeacherId !== t.id) return false;
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
         if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
         // JOKER: o hafta normal nöbete yazılmaz (son çare fazları hariç)
@@ -438,6 +465,18 @@ export class ConstraintSolver {
         if (days.length === 0) return 99;
         return Math.min(...days.map((d) => Math.abs(d - slot.dayOfWeek)));
       };
+
+      // FAZ 0 — SABİT NÖBET YERİ: alana kalıcı atanmış öğretmen doğrudan yazılır
+      weekSlots.forEach((slot) => {
+        const fixedId = slot.area.fixedTeacherId;
+        if (!fixedId || slotTeacher[slot.key]) return;
+        const t = validTeachers.find((x) => x.id === fixedId);
+        if (!t) return;
+        if (dayTaken[`${t.id}|${slot.dateStr}`]) return;
+        if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return;
+        assign(t, slot);
+        fixedAreaSlots.add(slot.key);
+      });
 
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
       const coverageOrder = [...validTeachers].sort(
@@ -636,8 +675,10 @@ export class ConstraintSolver {
           teacherId: t.id,
           teacherName: t.name,
           teacherRole: t.role,
-          isLocked: false,
-          explanation: forcedSlots.has(slot.key)
+          isLocked: fixedAreaSlots.has(slot.key),
+          explanation: fixedAreaSlots.has(slot.key)
+            ? `${slot.area.name} nöbeti; bu alana kalıcı (sabit) olarak atanmış öğretmen olduğu için yazıldı.`
+            : forcedSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; kadro/limit dengesi için zorunlu ek görev olarak atandı.`
             : borrowedSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; kapasite dengelemesi (adalet) için farklı bloktan destek olarak atandı.`
