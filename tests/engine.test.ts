@@ -167,7 +167,7 @@ log(` Demo öğretmen: ${DEMO_TEACHERS.length} | Demo alan: ${DEMO_AREAS.length}
   // Kök neden araştırması: alanların activeDays'i hafta sonunu içeriyor mu?
   const areasWithWeekend = DEMO_AREAS.filter((a) => a.activeDays?.includes(0) || a.activeDays?.includes(6));
   const probeAreas: DutyArea[] = DEMO_AREAS.map((a) =>
-    a.id === 'area-bahce' ? { ...a, activeDays: [0, 1, 2, 3, 4, 5, 6] } : a
+    a.id === DEMO_AREAS[0].id ? { ...a, activeDays: [0, 1, 2, 3, 4, 5, 6] } : a
   );
   const probePlan = generate(start, end, true, undefined, DEMO_TEACHERS, probeAreas);
   const probeWeekend = probePlan.assignments.filter((a) => isWeekend(a.date));
@@ -439,7 +439,7 @@ const planA = generate('2026-10-05', '2026-10-09', false);
 // SENARYO G: selectedAreaIds -> sadece seçili alanlara atama
 // ===================================================================
 {
-  const sel = ['area-bahce', 'area-kat-1'];
+  const sel = DEMO_AREAS.slice(0, 2).map((a) => a.id);
   const plan = generate('2026-10-05', '2026-10-09', false, sel);
   const outside = plan.assignments.filter((a) => !sel.includes(a.areaId));
   const pass = outside.length === 0 && plan.assignments.length > 0;
@@ -455,8 +455,8 @@ const planA = generate('2026-10-05', '2026-10-09', false);
 // SENARYO H: Aşırı küçük girdi (tek öğretmen + tek alan)
 // ===================================================================
 {
-  const oneTeacher: Teacher[] = [DEMO_TEACHERS.find((t) => t.id === 't-1') as Teacher];
-  const oneArea: DutyArea[] = [areaById('area-bahce') as DutyArea];
+  const oneTeacher: Teacher[] = [DEMO_TEACHERS[0]];
+  const oneArea: DutyArea[] = [DEMO_AREAS[0]];
   let crash: string | null = null;
   let plan: DutyPlan | null = null;
   try {

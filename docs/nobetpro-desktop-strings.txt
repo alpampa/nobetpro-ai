@@ -1,0 +1,1319 @@
+                Target      = "Segoe UI, Simplified Arabic"
+            Arabic                                  0600-06FF
+            Arabic                                 0600-06FF
+            Arabic                      0600-06FF
+            Arabic Pres Forms-A                     FB50-FDCF
+            Arabic Pres Forms-A                     FDF0-FDFF
+            Arabic Pres Forms-A                    FB50-FDCF
+            Arabic Pres Forms-A                    FDF0-FDFF
+            Arabic Pres Forms-A         FB50-FDCF
+            Arabic Pres Forms-A         FDF0-FDFF
+            Arabic Pres Forms-B                     FE70-FEFE
+            Arabic Supplement           0750-077F
+            Imperial Aramaic               10840-1085F
+            Old South Arabian              10A60-10A7F
+            Target           = "Plantagenet Cherokee"
+            Target="Arial, Simplified Arabic, Traditional Arabic"
+            Target="Plantagenet Cherokee"
+          "ExcelNumberFormat": "1.1.0",
+          Target           = "Gadugi, Plantagenet Cherokee"
+          Target      = "Gadugi, Plantagenet Cherokee"
+ 'Ayarlar' sekmesinde okulunuza 
+ 'Excel Olarak 
+ (Çift Nöbetçi) 
+ (Çift Nöbetli)
+ (Günlük S
+ (Haftal
+ (Normal Nöbetçi) 
+ (Tarih Aral
+ [Ortak Alan Bilgisi]: 
+ [Ortak Alan Bilgisi]: Her iki kademenin de kadro fazlas
+ [Ortak Alan]
+ / Kurum Amiri i
+ / Özel Katlar + Ortak Alanlar)
+ & Ayarlar
+ 1. Gün
+ 2. Gün
+ 3. Gün
+ 4. Gün
+ 4. O Hafta 
+ 5. Kademe / Okul T
+ A4 dikey resmi Excel belgesi alabilirsiniz.
+ A4 Excel 
+ Acil Nöbet De
+ Aktif Okul:
+ Alan
+ Alanlar)
+ Aral
+ Ayarla...
+ Ayarlar Rehberi
+ beklenen Metin Ayr
+ Blok D
+ Bu Ay
+ Bu Haftaki Nöbet Yükü: 
+ Bu Tarih Çizelge Önizlemesinde Yok
+ Çift
+ Çift Nöbet
+ Çift Nöbet 
+ Çift Nöbet Da
+ Çift Nöbet Kayd
+ Çift Nöbet Modu Seç' butonuna t
+ Çift Nöbet Olarak 
+ Çift Nöbetler
+ Demo Okullar
+ DOLUDUR!
+Okuldaki tüm nöbet yerleri ve günleri dolmu
+ Düzenle
+ Düzenlenebilir (Kilit Aç
+ Ekle
+ Ekle...
+ Ekle...' ba
+ Etiket Ayarlar
+ Excel 
+ Excel dosyas
+ Excel Olarak 
+ Excel Raporu 
+ Excel'e Aktar
+ girin. Okul t
+ Gün kayd
+ Güncel Çift Nöbet Puan
+ Hafta 
+ Haftal
+ Hücreyi Temizle (Nöbeti Bo
+ içerisinde 'Çift Nöbetten TAMAMEN Muaf' tutulmu
+ için 'Kaydet' butonuna basmal
+ istatistik ve nöbet yeri analiz raporu Excel dosyas
+ Joker Görevi: 
+ Joker Haftal
+ Joker Nöbeti: Bu hafta dinlenen 
+ Kadro Tam Dengeli (Çift Nöbete Gerek Yok)
+ Kadro veya Nöbet Yeri Tan
+ Kaydet
+ Kaydet ve Kapat
+ Kaydet...
+ Kilitli (Düzenlemeye Kapal
+ listesini Excel dosyas
+ Normal Nöbet Olarak 
+ Nöbet Aç
+ Nöbet Alan
+ Nöbet Ar
+ Nöbet Birle
+ Nöbet Çizelgesi Kayd
+ Nöbet Da
+ Nöbet tablosu kilitlendi. Hücrelerin yanl
+ Nöbet tablosunun kilidi aç
+ Nöbet Yeri (Haftal
+ Nöbet Yeri Düzenle
+ Nöbet Yeri Ekle
+ Nöbet Yerleri
+ Nöbetçi Ö
+ Nöbeti
+ Okul & Genel Ayarlar
+ Okul Ad
+ Okul modu profil olu
+ Okul N
+ Okul Yap
+ Okulunuza 
+ Onay
+ Onayla ve Ar
+ Ortak Alan: '
+ Ortak Nöbet Alanlar
+ Pazartesi olan bir 
+ Raporlama Modu:
+ Resmi Tatil
+ Resmi Tatilleri D
+ Sene Sonu Ayarlar
+ SilC
+ Talimatname & Excel 
+ Talimatnameyi Excel Olarak 
+ Tarih Aral
+ Tatil Günü Kay
+ Tatiller ve 
+ Tatilleri Otomatik Ekle
+ Tatilleri Otomatik Ekle' butonuyla 29 Ekim, 23 Nisan, 19 May
+ Tatilleri Y
+ UYARISI
+
+Okul ayarlar
+ üstteki 'Kaydet' butonuna basmay
+ ve Ay ba
+ ve Kaydet
+ VE ZAMANLAMA:
+Nöbet görevi, ilk ders ba
+ veya Kaydet d
+ yapabilmek için lütfen öncelikle 'Yeni Nöbet Olu
+ Yedekleme & G
+_legacyArabicFontCollection
+_legacyArabicFonts
+_usePrivateFontCollectionForLegacyArabicFonts
+- Extraction of data from Excel documents.
+-Takvim boyutlar
+, Haftal
+:
+Nöbet süresince ya
+: Ayn
+:DocumentFormat.OpenXml.Packaging.ExcelAttachedToolbarsPart
+!Algoritma t
+!Eklenebilir olaylar uygulanmad
+!Tepsi Simgelerini Otomatik Ayarla
+??_7CapacityPlanningInstance@routing@operations_research@@6B@
+??_R0?AVCapacityPlanningInstance@routing@operations_research@@@8
+??0CapacityPlanningInstance@routing@operations_research@@QEAA@XZ
+??1CapacityPlanningInstance@routing@operations_research@@UEAA@XZ
+?Clear@CapacityPlanningInstance@routing@operations_research@@UEAAXXZ
+?kDebugStringSilentMarker@internal@protobuf@google@@3QBDB
+?kDebugStringSilentMarkerForDetection@internal@protobuf@google@@3QBDB
+?SetInsertSilentMarker@Printer@TextFormat@protobuf@google@@AEAAX_N@Z
+?Tatil Ad
+. 'Onayla ve Ar
+. Alan
+. Arama hedefi s
+. Ayn
+. Ayr
+. Gün
+.?AVCapacityPlanningInstance@routing@operations_research@@
+.Arama i
+.Haftal
+'$Ay`
+'Ayarlar' sekmesindeki '
+'Ayarlar' sekmesindeki 'YEDEK AL (Zip)' butonunu kullanarak t
+(Arabellek g
+(DBCS Alan
+(Okul Ad
+(Onay kutusunun g
+(SBCS Alan
+) Nöbet Yerleri ayarlar
+). Ortak Alanlar: 
+)Haftal
+)Velikost souboru archivu nem
+] Nöbet ar
+] UYARI: Nöbet noktalar
+@Velikost p
+*.rAy
+*Excel (Bask
+&Ekle
+&Ekle...
+&EkleC
+&EkleD
+&Kaydet
+&mzala ve Kaydet
+&SilC
+&Velikost ovl
+&Velikost tohoto sloupce nelze zm
+#Haftal
+#Silenciar el volumen del micr
+%2. Haftal
+`,f!Ay
+^ESGSHSISJSQSRSSSTSWSZSMS\S^S`SaScSfS
++ Listeye Ekle
++ Yeni Okul
++Ay i
++Velikost t
+=Okul ve otomasyon ayarlar
+$1. Haftal
+$CBufferForClipPlane_%u
+0 Tatil G
+0Aramay
+0Haftal
+1. Çift nöbet atamalar
+1. Tarih Aral
+15 Temmuz Demokrasi ve Millî Birlik Günü
+1Ayarland
+1Onay kutusu h
+1Onay kutusunun denetim i
+2. Çizelgedeki sayaç sütunu (Çift Nöbet Say
+2Aramay
+2Okul Profilinizi ve 
+3Aral
+4Aramay
+4Eklenen 
+4Modern Okul N
+5Takvimi g
+5Velikost jednotliv
+6Takvim ba
+7Etkilenen (Ortak Alanda 0 N
+8Ay i
+9Eklenen ek a
+A parser for Excel formulas
+A!A)A1A9AAAIAQAYAaAiAqAyA
+A"aCRAy
+A&9Ay
+AccessCollectionAfterShutDownÖ
+Adalet ve Y
+ADetermina la palabra clave de la Ayuda asociada con este control.
+AiABKAkSDQoFYmVnaW4YAyABKAUSCwoDZW5kGAQgASgFEkgKCHNlbWFudGlj
+AiABKAUSDQoFcGF0Y2gYAyABKAUSDgoGc3VmZml4GAQgASgJIoECChRDb2Rl
+AiADKAFCAhABIuQFCgxNUE1vZGVsUHJvdG8SNgoIdmFyaWFibGUYAyADKAsy
+Ali Öztürk
+AnchorEditorRightAccNameÇ
+AnchorEditorRightAccNameÖ
+AnchorEditorRightAccNameü
+AnchorEditorTopAccNameç
+AnchorEditorTopAccNameÜ
+Arabellek boyutu yetersiz.
+Arabic
+Arabic (864)
+Arabic (Algeria)
+Arabic (ASMO 708)
+Arabic (Bahrain)
+Arabic (DOS)
+Arabic (Egypt)
+Arabic (Iraq)
+Arabic (ISO)
+Arabic (Jordan)
+Arabic (Kuwait)
+Arabic (Lebanon)
+Arabic (Libya)
+Arabic (Mac)
+Arabic (Morocco)
+Arabic (Oman)
+Arabic (Qatar)
+Arabic (Saudi Arabia)
+Arabic (Syria)
+Arabic (Tunisia)
+Arabic (U.A.E.)
+Arabic (Windows)
+Arabic (Yemen)
+Arabic1Minus
+Arabic2Minus
+ArabicAbjad
+ArabicAlpha
+ArabicDoubleBytePeriod
+ArabicDoubleBytePlain
+ArabicJoiningGroup
+ArabicJoiningType
+ArabicLetter
+ArabicNumber
+ArabicParenBoth
+ArabicParenR
+ArabicPeriod
+ArabicPlain
+ArabicScript
+ArabicShaper
+Arabirim desteklenmiyor.
+Arakanese
+Arama
+Aramay
+ASABKAUSCwoDZW5kGAIgASgFEjcKB29wdGlvbnMYAyABKAsyJi5nb29nbGUu
+ASADKAUSDgoGY29lZmZzGAIgAygDEg4KBm9mZnNldBgDIAEoAyKUAQoTTGlu
+ASgFEgwKBGhlYWQYAiABKAUSEAoIbHBfdmFsdWUYAyABKAEiVQoXUm91dGVz
+ASgJOgAiZwoPTGluZWFyT2JqZWN0aXZlEhAKCGxpdGVyYWxzGAEgAygFEhQK
+AsPlane
+Atatürk 
+aW5kZXgYAyADKAUSEwoLcXZhcjJfaW5kZXgYBCADKAUSFAoMcWNvZWZmaWNp
+aWFibGVBc3NpZ25tZW50EgwKBHZhcnMYASADKAUSDgoGdmFsdWVzGAIgAygD
+aWxzGAEgAygFEg0KBWhlYWRzGAIgAygFEhAKCGxpdGVyYWxzGAMgAygFEg8K
+AxImportFailedç
+AxImportFailedÜ
+aXN0aWNzGAMgAygLMigub3BlcmF0aW9uc19yZXNlYXJjaC5TdWJTb2x2ZXJT
+Ay Se
+Ay Seçilmedi
+Ay&uda
+Ay3AyF&[AysAy&
+Ay4EQ
+Ay5N&
+AyABKAsyHC5nb29nbGUucHJvdG9idWYuRW51bU9wdGlvbnMSTgoOcmVzZXJ2
+AyABKAsyJC5vcGVyYXRpb25zX3Jlc2VhcmNoLk1QU29zQ29uc3RyYWludEgA
+Ayar & Kural K
+Ayarlanmad
+Ayarlar
+Ayarlar kaydedildi ve önizleme güncellendi.
+AycIW
+AyCyEy
+AygFEhMKC2NvZWZmaWNpZW50GAMgAygBIkkKGVBhcnRpYWxWYXJpYWJsZUFz
+AygJEjUKCnZpc2liaWxpdHkYBiABKA4yIS5nb29nbGUucHJvdG9idWYuU3lt
+AygLMiUuZ29vZ2xlLnByb3RvYnVmLk9uZW9mRGVzY3JpcHRvclByb3RvEjAK
+AykSR&
+Aymara
+Ayuda
+Ayuda contextual
+AZÀÖØÞ
+AZazªªººÀÖØöø
+B	Ö	
+B]~´ÉØçó
+B`iu«ÆÞðü
+B`x¢ºÏÕö
+b25zGAMgAygLMhcuZ29vZ2xlLnByb3RvYnVmLk9wdGlvbiI7CgZPcHRpb24S
+b29nbGUucHJvdG9idWYuRmVhdHVyZVNldBJfCgx2ZXJpZmljYXRpb24YAyAB
+b29sZWFuEkQKFnVzZV9yZWxvY2F0ZV9uZWlnaGJvcnMYAyABKA4yJC5vcGVy
+b2J1Zi5FZGl0aW9uEhsKE2RlcHJlY2F0aW9uX3dhcm5pbmcYAyABKAkSMQoP
+B2RlbWFuZHMYAyADKAsyLi5vcGVyYXRpb25zX3Jlc2VhcmNoLnNhdC5MaW5l
+b2x1dGlvbnMYAyABKAMSEgoKYnl0ZXNfdXNlZBgEIAEoAxIYChBkdXJhdGlv
+b2ZzGAMgAygJEigKB29wdGlvbnMYBCADKAsyFy5nb29nbGUucHJvdG9idWYu
+Bahçe
+Bahçe (Aç
+BArabellek belirtilen parametreleri uygulayamayacak kadar k
+BaseNodeNameö
+bBgGIAMoAxIMCgR2YXJzGAcgAygFEj0KBWV4cHJzGAggAygLMi4ub3BlcmF0
+bEklenen 
+Belirlenen tüm ö
+bet Alan
+bet Alanlar
+bet Atanacak Alanlar
+bet Ayarlar
+bet Modu & Ayarlar
+bet ve Rotasyon Ayarlar
+bet Yeri Ekle
+bet' sekmesindeki 'Excel 
+beti Sil (Saya
+Bf®ç
+BfÉü
+Bfr¨Àáü
+bGF1c2USEQoJY2xhdXNlX2lkGAEgASgDEhQKCGxpdGVyYWxzGAIgAygFQgIQ
+bGRPcHRpb25zLk9wdGlvblJldGVudGlvbhI/Cgd0YXJnZXRzGBMgAygOMi4u
+BHfu¨ÃÛö
+BHT`~¨®Ûö
+Bi¨Øü
+Bildirim ilkesi ihlali.
+biPlanes
+BKo¢Ïö
+bmiHeader_biPlanes
+bmPlanes
+bnRzGAQgAygLMjAub3BlcmF0aW9uc19yZXNlYXJjaC5zYXQuTGluZWFyQm9v
+BoÀç
+BOnay kenar bo
+BÖ	ê	
+Br¨ºÛü
+BT]l«Ìáö
+BTarih Aral
+BTcx®ÃÕü
+BtnExportDdExcel
+BtnExportDdExcel_Click
+BtnExportExcel_Click
+BtnExportLogsExcel_Click
+BtnExportScheduleExcel_Click
+BtnImportExcel_Click
+BTu¥Ïç
+Bu alana çift nöbet atamas
+Bu Ay
+Bu ay için detayl
+Bu aya ait nöbet bulunamad
+Bu günlerdeki normal ö
+Bu hücreyi çift nöbet olarak i
+Bu nedenle bu alana çift nöbet atamas
+BufferWriterAdvancedTooFarç
+BUGÜN Ç
+Bugün çift nöbet günü seçili de
+BUGÜN NORMAL NÖBETÇ
+Bugün okulda normal nöbetçi (Ayn
+Bülent Ersoy
+bV9yb3dzGAEgASgFEhAKCG51bV9jb2xzGAIgASgFEg8KB2VudHJpZXMYAyAD
+BW~¨½ç
+bWF0aW9uGAMgAygLMjIub3BlcmF0aW9uc19yZXNlYXJjaC5wZGxwLkluZmVh
+BWi¨½Éäöü
+bWl0X3NlY29uZHMYAyABKAESLAodZW5hYmxlX2ludGVybmFsX3NvbHZlcl9v
+BWr¨Àçü
+bWVfZXhwcnMYAyADKAsyLi5vcGVyYXRpb25zX3Jlc2VhcmNoLnNhdC5MaW5l
+bWVudHMYAyABKAkSGQoRdHJhaWxpbmdfY29tbWVudHMYBCABKAkSIQoZbGVh
+BZ¥ºÉáö
+c_FarPlaneDistance
+c_NearPlaneDistance
+c2l0aW9uU3RyYXRlZ3kuVmFsdWUSQAoRcmVjcmVhdGVfc3RyYXRlZ3kYAyAB
+c2lnbm1lbnQSFQoJdmFyX2luZGV4GAEgAygFQgIQARIVCgl2YXJfdmFsdWUY
+c3VtcHRpb25zX2Zvcl9pbmZlYXNpYmlsaXR5GBcgAygFEkQKEWludGVnZXJf
+CAIQAiIECAMQAyIECAQQBCI1Cg5DbGF1c2VPcmRlcmluZxITCg9DTEFVU0Vf
+CapacityPlanningInstance
+CEkleme i
+cGFja2FnZRgCIAEoCRISCgpkZXBlbmRlbmN5GAMgAygJEhkKEXB1YmxpY19k
+CgR2YXJzGAEgAygFEg4KBmNvZWZmcxgCIAMoARIOCgZvZmZzZXQYAyABKAES
+CgR2YXJzGAEgAygFEg4KBnZhbHVlcxgCIAMoAxI9CgVleHBycxgEIAMoCzIu
+CGxpdGVyYWxzGAEgAygFEhQKDGNvZWZmaWNpZW50cxgCIAMoAxITCgtsb3dl
+ChFHZW5lcmF0ZWRDb2RlSW5mbxJBCgphbm5vdGF0aW9uGAEgAygLMi0uZ29v
+cHJvdG9idWYuRW51bVZhbHVlEigKB29wdGlvbnMYAyADKAsyFy5nb29nbGUu
+cHJzGAEgAygLMi4ub3BlcmF0aW9uc19yZXNlYXJjaC5zYXQuTGluZWFyRXhw
+chsArabic
+ClosedXML.Excel
+ClosedXML.Excel.Caching
+ClosedXML.Excel.CalcEngine
+ClosedXML.Excel.CalcEngine.Exceptions
+ClosedXML.Excel.CalcEngine.Functions
+ClosedXML.Excel.Cells
+ClosedXML.Excel.ContentManagers
+ClosedXML.Excel.Drawings
+ClosedXML.Excel.Exceptions
+ClosedXML.Excel.InsertData
+ClosedXML.Excel.IO
+ClosedXML.Excel.IXLAddress.get_Worksheet
+ClosedXML.Excel.IXLAddress.Worksheet
+ClosedXML.Excel.IXLAddressable.get_RangeAddress
+ClosedXML.Excel.IXLAddressable.RangeAddress
+ClosedXML.Excel.IXLAutoFilter.Clear
+ClosedXML.Excel.IXLAutoFilter.Sort
+ClosedXML.Excel.IXLCell.Address
+ClosedXML.Excel.IXLCell.AsRange
+ClosedXML.Excel.IXLCell.CellAbove
+ClosedXML.Excel.IXLCell.CellBelow
+ClosedXML.Excel.IXLCell.CellLeft
+ClosedXML.Excel.IXLCell.CellRight
+ClosedXML.Excel.IXLCell.CreateComment
+ClosedXML.Excel.IXLCell.CreateRichText
+ClosedXML.Excel.IXLCell.get_Address
+ClosedXML.Excel.IXLCell.get_Worksheet
+ClosedXML.Excel.IXLCell.GetComment
+ClosedXML.Excel.IXLCell.GetRichText
+ClosedXML.Excel.IXLCell.Worksheet
+ClosedXML.Excel.IXLColumn.Cells
+ClosedXML.Excel.IXLColumn.Column
+ClosedXML.Excel.IXLColumn.ColumnLeft
+ClosedXML.Excel.IXLColumn.ColumnRight
+ClosedXML.Excel.IXLColumn.CopyTo
+ClosedXML.Excel.IXLDataValidations.get_Worksheet
+ClosedXML.Excel.IXLDataValidations.Worksheet
+ClosedXML.Excel.IXLPivotCaches.Add
+ClosedXML.Excel.IXLPivotTable.get_PivotCache
+ClosedXML.Excel.IXLPivotTable.PivotCache
+ClosedXML.Excel.IXLPivotTable.set_PivotCache
+ClosedXML.Excel.IXLPivotTables.PivotTable
+ClosedXML.Excel.IXLProtectable.Protect
+ClosedXML.Excel.IXLProtectable.Unprotect
+ClosedXML.Excel.IXLRange.Cell
+ClosedXML.Excel.IXLRange.Column
+ClosedXML.Excel.IXLRange.ColumnsUsed
+ClosedXML.Excel.IXLRange.CreateTable
+ClosedXML.Excel.IXLRange.FirstColumn
+ClosedXML.Excel.IXLRange.FirstColumnUsed
+ClosedXML.Excel.IXLRange.FirstRow
+ClosedXML.Excel.IXLRange.FirstRowUsed
+ClosedXML.Excel.IXLRange.LastColumn
+ClosedXML.Excel.IXLRange.LastColumnUsed
+ClosedXML.Excel.IXLRange.LastRow
+ClosedXML.Excel.IXLRange.LastRowUsed
+ClosedXML.Excel.IXLRange.Range
+ClosedXML.Excel.IXLRange.Ranges
+ClosedXML.Excel.IXLRange.Row
+ClosedXML.Excel.IXLRange.RowsUsed
+ClosedXML.Excel.IXLRangeAddress.FirstAddress
+ClosedXML.Excel.IXLRangeAddress.get_FirstAddress
+ClosedXML.Excel.IXLRangeAddress.get_LastAddress
+ClosedXML.Excel.IXLRangeAddress.get_Worksheet
+ClosedXML.Excel.IXLRangeAddress.LastAddress
+ClosedXML.Excel.IXLRangeAddress.Worksheet
+ClosedXML.Excel.IXLRangeBase.AsRange
+ClosedXML.Excel.IXLRangeBase.Cells
+ClosedXML.Excel.IXLRangeBase.CellsUsed
+ClosedXML.Excel.IXLRangeBase.CreatePivotTable
+ClosedXML.Excel.IXLRangeBase.FirstCell
+ClosedXML.Excel.IXLRangeBase.FirstCellUsed
+ClosedXML.Excel.IXLRangeBase.get_Worksheet
+ClosedXML.Excel.IXLRangeBase.LastCell
+ClosedXML.Excel.IXLRangeBase.LastCellUsed
+ClosedXML.Excel.IXLRangeBase.Worksheet
+ClosedXML.Excel.IXLRangeColumn.Cell
+ClosedXML.Excel.IXLRangeColumn.Cells
+ClosedXML.Excel.IXLRangeColumn.ColumnLeft
+ClosedXML.Excel.IXLRangeColumn.ColumnRight
+ClosedXML.Excel.IXLRangeRow.Cell
+ClosedXML.Excel.IXLRangeRow.Cells
+ClosedXML.Excel.IXLRangeRow.RowAbove
+ClosedXML.Excel.IXLRangeRow.RowBelow
+ClosedXML.Excel.IXLRanges.Cells
+ClosedXML.Excel.IXLRow.Cell
+ClosedXML.Excel.IXLRow.Cells
+ClosedXML.Excel.IXLRow.CopyTo
+ClosedXML.Excel.IXLRow.RowAbove
+ClosedXML.Excel.IXLRow.RowBelow
+ClosedXML.Excel.IXLSheetProtection.Protect
+ClosedXML.Excel.IXLSheetView.get_TopLeftCellAddress
+ClosedXML.Excel.IXLSheetView.get_Worksheet
+ClosedXML.Excel.IXLSheetView.set_TopLeftCellAddress
+ClosedXML.Excel.IXLSheetView.TopLeftCellAddress
+ClosedXML.Excel.IXLSheetView.Worksheet
+ClosedXML.Excel.IXLStylized.get_StyleValue
+ClosedXML.Excel.IXLStylized.ModifyStyle
+ClosedXML.Excel.IXLStylized.StyleValue
+ClosedXML.Excel.IXLTable.AutoFilter
+ClosedXML.Excel.IXLTable.get_AutoFilter
+ClosedXML.Excel.IXLTableRange.FirstRow
+ClosedXML.Excel.IXLTableRange.FirstRowUsed
+ClosedXML.Excel.IXLTableRange.get_Table
+ClosedXML.Excel.IXLTableRange.LastRow
+ClosedXML.Excel.IXLTableRange.LastRowUsed
+ClosedXML.Excel.IXLTableRange.Row
+ClosedXML.Excel.IXLTableRange.RowsUsed
+ClosedXML.Excel.IXLTableRange.Table
+ClosedXML.Excel.IXLTableRow.RowAbove
+ClosedXML.Excel.IXLTableRow.RowBelow
+ClosedXML.Excel.IXLWorkbookProtection.Protect
+ClosedXML.Excel.IXLWorksheet.AutoFilter
+ClosedXML.Excel.IXLWorksheet.Cell
+ClosedXML.Excel.IXLWorksheet.Column
+ClosedXML.Excel.IXLWorksheet.DataValidations
+ClosedXML.Excel.IXLWorksheet.FirstColumn
+ClosedXML.Excel.IXLWorksheet.FirstColumnUsed
+ClosedXML.Excel.IXLWorksheet.FirstRow
+ClosedXML.Excel.IXLWorksheet.FirstRowUsed
+ClosedXML.Excel.IXLWorksheet.get_AutoFilter
+ClosedXML.Excel.IXLWorksheet.get_DataValidations
+ClosedXML.Excel.IXLWorksheet.get_SheetView
+ClosedXML.Excel.IXLWorksheet.LastColumn
+ClosedXML.Excel.IXLWorksheet.LastColumnUsed
+ClosedXML.Excel.IXLWorksheet.LastRow
+ClosedXML.Excel.IXLWorksheet.LastRowUsed
+ClosedXML.Excel.IXLWorksheet.PivotTable
+ClosedXML.Excel.IXLWorksheet.Range
+ClosedXML.Excel.IXLWorksheet.Ranges
+ClosedXML.Excel.IXLWorksheet.Row
+ClosedXML.Excel.IXLWorksheet.SheetView
+ClosedXML.Excel.Patterns
+ClosedXML.Excel.Ranges.Index
+ClosedXML.Excel.Ranges.Index.IXLRangeIndex.Contains
+ClosedXML.Excel.Ranges.Index.IXLRangeIndex.Intersects
+cmF5X3NwbGl0X3NpemUYAyABKAUSEwoLc3RvcmVfbmFtZXMYBCABKAgSGwoT
+cmFtZXRlcnMSOgoPcnVpbl9zdHJhdGVnaWVzGAEgAygLMiEub3BlcmF0aW9u
+CmRlcHJlY2F0ZWQYAyABKAg6BWZhbHNlEhEKCW1hcF9lbnRyeRgHIAEoCBIy
+cnlQcm90byIiChBDcFNvbHZlclNvbHV0aW9uEg4KBnZhbHVlcxgBIAMoAyKx
+cnMYASADKAUSDgoGY29lZmZzGAQgAygDEg4KBm9mZnNldBgCIAEoARIWCg5z
+Collectionü
+ConvertToArabic
+CreatedInExcel97
+CreateExcelFunctionCallExpression
+CreatePlane
+Cryptography_Cms_NoSignerCertSilent
+CTakvim ba
+Ctrl+Ara 
+Cüneyt Ark
+CXBhcmFtZXRlchgCIAEoCRI4Cgpwcm90b19maWxlGA8gAygLMiQuZ29vZ2xl
+CXSMSIZE
+CYSMSIZE
+Ç Á Ë'
+Ç TUTULMU
+ç Yeri (Genel Alanlar):
+ÇÇÇÇÇÇ
+ÇÈÉÊËÌÍÎÏ
+Çï
+Çift Nöbet
+Çift Nöbet Ar
+Çift nöbet atamas
+Çift Nöbet Atanamad
+Çift Nöbet Detaylar
+Çift Nöbet Ek Görev Listesi
+Çift Nöbet Günleri
+Çift nöbet kayd
+Çift Nöbet Kayd
+Çift Nöbet Listesi
+Çift nöbet listesi Excel dosyas
+Çift nöbet listesinden hariç tutulmu
+Çift Nöbet Listesini Excel Olarak Kaydet
+Çift Nöbet Modu Seçilmedi
+Çift Nöbet Muafiyet Uyar
+Çift Nöbet Muafiyeti Bilgisi
+Çift Nöbet Muafiyeti Engeli
+Çift nöbet s
+Çift Nöbet S
+Çift Nöbet Say
+Çift nöbet sayaçlar
+Çift nöbet sekmesi s
+Çift Nöbet ve Ar
+Çift Nöbet Yer Da
+Çift Nöbet Yok
+Çift Nöbeti Sil (Sayaçtan Dü
+Çift nöbetler ana nöbet çizelgesine turuncu renkle aktar
+Çoklu Kademe (
+DArabic
+dC5MaW5lYXJFeHByZXNzaW9uUHJvdG8SEQoJaW50ZXJ2YWxzGAIgAygFEj8K
+DebugAssertIsValidSupplementaryPlaneCodePoint
+Demo Okullar
+Demo Okullar Yüklendi
+dERlZmF1bHRzEk4KCGRlZmF1bHRzGAEgAygLMjwuZ29vZ2xlLnByb3RvYnVm
+desteklemiyor. Ayr
+dGlvbhgEIAEoBRJCCgRmaWxlGA8gAygLMjQuZ29vZ2xlLnByb3RvYnVmLmNv
+dGlvbl9yZWFzb24YAyABKA4yKy5vcGVyYXRpb25zX3Jlc2VhcmNoLnBkbHAu
+dGlvbnMYAyADKAsyFy5nb29nbGUucHJvdG9idWYuT3B0aW9uEg8KB3ZlcnNp
+DGNvZWZmaWNpZW50cxgCIAMoAxIRCgZvZmZzZXQYAyABKAE6ATASGQoOc2Nh
+dHJhaW50GAQgAygLMiYub3BlcmF0aW9uc19yZXNlYXJjaC5NUENvbnN0cmFp
+Dinlenen Ö
+dmFyaWFibGVfdmFsdWUYAyADKAFCAhABEjQKCnNvbHZlX2luZm8YCiABKAsy
+DocumentFormat.OpenXml.Office.Excel
+DocumentFormat.OpenXml.Office2010.Excel
+DocumentFormat.OpenXml.Office2010.Excel.Drawing
+DocumentFormat.OpenXml.Office2010.ExcelAc
+DocumentFormat.OpenXml.Office2013.Excel
+DocumentFormat.OpenXml.Office2013.ExcelAc
+DocumentFormat.OpenXml.Office2016.Excel
+DocumentFormat.OpenXml.Office2016.ExcelAc
+DocumentFormat.OpenXml.Office2019.Excel.CalcFeatures
+DocumentFormat.OpenXml.Office2019.Excel.DynamicArray
+DocumentFormat.OpenXml.Office2019.Excel.PivotDefaultLayout
+DocumentFormat.OpenXml.Office2019.Excel.RichData
+DocumentFormat.OpenXml.Office2019.Excel.RichData2
+DocumentFormat.OpenXml.Office2019.Excel.ThreadedComments
+DocumentFormat.OpenXml.Office2021.Excel.ExternalLinks
+DocumentFormat.OpenXml.Office2021.Excel.NamedSheetViews
+DocumentFormat.OpenXml.Office2021.Excel.Pivot
+DocumentFormat.OpenXml.Office2021.Excel.RichDataWebImage
+DocumentFormat.OpenXml.Office2021.Excel.RichValueRefreshIntervals
+DocumentFormat.OpenXml.Office2021.Excel.ThreadedComments2
+Dolu Nöbet Çizelgesi
+dOnay kutusunun durumunun 
+Düzenlemek için listeden bir 
+Düzenlemek için listeden bir ortak nöbet yeri seçin.
+Düzenlemek için lütfen listeden bir 
+Düzenlemek için lütfen listeden bir joker ö
+dW5pdF9pZHMYAyADKANCAhABEkYKCXJhdF9pbmZvcxgEIAMoCzIzLm9wZXJh
+dWxsX3N1YnNvbHZlcnMYpgIgASgFOgEwEhMKCnN1YnNvbHZlcnMYzwEgAygJ
+E DÖNÜ
+e Ekle
+e EkleG
+e Ekleniyor
+E-posta adresi ge
+E-posta do
+e;DAy&
+E3RvdGFsX251bV9uZWlnaGJvcnMYAyABKAMSJAocdG90YWxfbnVtX2ZpbHRl
+EAoIZl9kaXJlY3QYASADKAUSEQoJZl9pbnZlcnNlGAIgAygFIuEBChhBdXRv
+EAVCapacityPlanningInstance@12@@Z
+eBgCIAMoBRIOCgZ3ZWlnaHQYAyADKAEiIgoEVHlwZRIQCgxTT1MxX0RFRkFV
+EgwKBG5hbWUYASABKAkSDgoGbnVtYmVyGAIgASgFEjIKB29wdGlvbnMYAyAB
+EhkKEGV4dHJhX3N1YnNvbHZlcnMY2wEgAygJEhoKEWlnbm9yZV9zdWJzb2x2
+EhQKCGxpdGVyYWxzGAIgAygFQgIQASLkAQoSTHJhdEluZmVycmVkQ2xhdXNl
+eHyAy
+Ej0KBWV4cHJzGAEgAygLMi4ub3BlcmF0aW9uc19yZXNlYXJjaC5zYXQuTGlu
+EjQKBWZpZWxkGAIgAygLMiUuZ29vZ2xlLnByb3RvYnVmLkZpZWxkRGVzY3Jp
+Eklemeyi Devre D
+Eklemeyi Etkinle
+Eklenen SortDescriptions ge
+Eksik / Takviye Nöbet Alan
+EmptyPlane
+En az bir normal nöbet günü seçmelisiniz.
+en Ekle
+enekleri ve Ayarlar Rehberi
+EnJlc3BvbnNlX3N0cmVhbWluZxgFIAEoCBIoCgdvcHRpb25zGAYgAygLMhcu
+EPÖ
+er requires Simplified Arabic.
+er Uygun Aday (Çift nöbet say
+esi Ekle
+Excel 
+Excel aktar
+Excel ç
+Excel Ç
+Excel Dosyas
+Excel Formulas
+Excel okuma hatas
+Excel olu
+Excel Raporu
+Excel yazma hatas
+Excel'den 
+Excel1900LeapMaxDate
+Excel1900LeapMinDate
+Excel1900ZeroethMaxDate
+Excel1900ZeroethMinDate
+ExcelConditionalRefFunctionToken
+ExcelDateTime
+ExcelFormulaGrammar
+ExcelFormulaParser
+ExcelFunction
+ExcelNumberFormat
+ExcelNumberFormat developers
+ExcelRefFunctionToken
+ExDlgMsgSectionSeparatorÜ
+ExportDutyRulesToExcel
+ExportToExcel
+ExtrusionPlaneValues
+Eylül
+F2xvY2FsX3NlYXJjaF9zdGF0aXN0aWNzGAEgAygLMioub3BlcmF0aW9uc19y
+FAoMZmluYWxfc3RhdGVzGAMgAygDEhcKD3RyYW5zaXRpb25fdGFpbBgEIAMo
+FArabellek bellektekileri kopyalamak i
+farPlaneDistance
+FarPlaneDistance
+FarPlaneDistanceProperty
+FarPlaneDistancePropertyChanged
+Fatma Çelik
+Fazla Ö
+FEklenen 
+fNonTextPlane
+FPlanlama i
+fshqExcellent
+FT NÖBET 
+FT NÖBET GÜNÜ DE
+FT NÖBET KAYDINI S
+FT NÖBET MODUNU SEÇ
+FT NÖBET YASAKLI YERDE NÖBETÇ
+FT NÖBET YÖNERGES
+FT NÖBETÇ
+FT NÖBETTEN MUAF NÖBET YER
+GAEgASgDEhQKCHVuaXRfaWRzGAIgAygDQgIQASI9ChJMcmF0RXhwb3J0ZWRD
+GAEgAygFEg4KBmNvZWZmcxgCIAMoAxIOCgZkb21haW4YAyADKAMikQIKFkVs
+GAIgASgBEiEKGXByaW1hbF9yYXlfcXVhZHJhdGljX25vcm0YAyABKAESIgoa
+GAIgASgFEgwKBHZhcnMYAyADKAUSRAoMbGluZWFyX2luZGV4GAQgASgLMi4u
+GAQgAygLMiQuZ29vZ2xlLnByb3RvYnVmLkVudW1EZXNjcmlwdG9yUHJvdG8S
+GAyarlar
+GdAyXN
+GDsgASgFEm0KFmxvY2FsX3NlYXJjaF9vcGVyYXRvcnMYAyABKAsyTS5vcGVy
+Geçerli ba
+Geçerli bir tarih aral
+Genel Alan
+Genel Otomasyon Ayarlar
+Geri yükleme ba
+Geri yükleme hatas
+get_Arabic
+get_ArabicExtendedA
+get_ArabicExtendedB
+get_ArabicPresentationFormsA
+get_ArabicPresentationFormsB
+get_ArabicSupplement
+get_Ay
+get_CreatedInExcel97
+get_Cryptography_Cms_NoSignerCertSilent
+get_ExcelAttachedToolbarsPart
+get_ExcelConditionalRefFunctionToken
+get_ExcelFunction
+get_ExcelNonVisualContentPartShapeProperties
+get_ExcelRefFunctionToken
+get_FarPlaneDistance
+get_LegacyArabicFontCollection
+get_NearPlaneDistance
+get_PaleSilver
+get_Plane
+get_RefreshedInExcel2000
+get_Silent
+get_Silent_60
+get_Silver
+get_TargetPathOfExcel
+get_UsePrivateFontCollectionForLegacyArabicFonts
+GetArabicJoiningClass
+GetArabicShapingTrie
+GetExcelFunctionList
+GetFallbackFontForArabicLegacyFonts
+GetPlane
+GetUtf16SurrogatesFromSupplementaryPlaneCodePoint
+GetUtf16SurrogatesFromSupplementaryPlaneScalar
+Gizlilik Bildirimi: 
+Görev Rolü
+Görev Türü
+Görevli Ö
+GProporciona Ayuda en l
+Grammar for Excel Formulas
+gregorianArabic
+GregorianArabic
+GuardedDevirtualization
+Günlü
+Günlük de
+Haftal
+HAFTALIK Ç
+Haftan
+Halit Akçatepe
+Hamiyet Yüceses
+HandleSilhouetteEdge
+Hatice Ayd
+Hedef Gün
+Hedef hücre bulunamad
+Henüz ar
+Henüz olu
+hFarPlaneDistanceAnimations
+hNearPlaneDistanceAnimations
+Hücre temizlendi.
+Hücre vurgusu temizlendi.
+Hücredeki çift nöbet vurgusunu kald
+Hülya Koçyi
+Hüseyin Özdemir
+HVelikost ovl
+IAMoAxIXCg9vYmplY3RpdmVfdmFsdWUYAyABKAESHAoUYmVzdF9vYmplY3Rp
+IArabellek boyutu belirtilen parametreleri uygulayamayacak kadar k
+IBM EBCDIC (Arabic)
+Iç=h
+Imperial_Aramaic
+ImperialAramaic
+InertiaParametersUnspecified1and2Ö
+InitSilverLunaColors
+InvalidCtorParameterNoInfinityForStarSizeÖ
+InvalidExaminedOrConsumedPositionç
+InvalidNullArgumentÇ
+IsArabic
+IsArabicPresentationForms-A
+IsArabicPresentationForms-B
+IsLegacyArabicFont
+i / Çift Nöbet Çak
+i Günler (Say
+i Olana O Hafta 
+i yok. Ayarlanacak 
+iAy a
+ik Kademe Modu (1. Kademe + 2. Kademe + Ortak Alanlar)
+ik Kademe Modu (Kademe 1 + Kademe 2 + Ortak Alanlar)
+ik Kurumlar
+iklikleri Kaydet
+iklikleri Kaydet ve Kapat
+ili Ay
+iliyi Sil
+im Ara
+imi Onay
+in sadece Cuma) se
+in, Ekle'yi t
+ini Ayarla
+iniz bitince 'Sil' butonuyla kald
+itleme Ayar
+iv Geri Yükleme Onay
+iv Sil
+ive Kaydedin ve Resmi Excel 
+ive Kaydet
+ive Kaydet' butonu aktifle
+ive Kaydet' butonuna bas
+ive Kaydet' butonuna basmal
+ive Kaydet' ve '
+ivini Sil
+J3;wzeuN/Ay
+JIT Hata Ay
+JitEnableExactDevirtualization
+JitEnableGuardedDevirtualization
+JitGuardedDevirtualizationChainLikelihood
+JitGuardedDevirtualizationChainStatements
+JitGuardedDevirtualizationMaxTypeChecks
+JKLMNOPQR¹û\ùúÿü÷STUVWXYZ²Ô#ÒÓÕ0123456789³Û"ÙÚ
+Joker Görev / Destek Günleri:
+Joker Görevi
+Joker Gün Kapsama Uyar
+Joker ö
+Joker Ö
+JwoaaW1wcm92ZV9wZXJ0dXJiZWRfc29sdXRpb24YAyABKAhIAIgBARJXCiZy
+k Alan)
+k EkleG
+K GEÇM
+k Gün Kayd
+k Maksimum Nöbet Say
+k Nöbet Limiti (1/1)
+K USULÜ:
+Sa
+K VE ÇEVRE KONTROLÜ:
+Görev alan
+k Yer Rotasyonu Ayarlar
+k), Ortak Alan nöbetleri kadro fazlas
+k). Çift Nöbet gereklidir.
+KAESFgoOZHVhbF9vYmplY3RpdmUYAyABKAESIAoYY29ycmVjdGVkX2R1YWxf
+Karar günlü
+Karar Günlü
+Kategorilere Ayr
+KAUilAEKDVN5bW1ldHJ5UHJvdG8SRQoMcGVybXV0YXRpb25zGAEgAygLMi8u
+Kaydet
+kenin Etki Alan
+KKAT: Çift nöbet s
+kla Zip Yedek Alma ve Geri Y
+Klasik Okullar
+Kolay Ay Se
+ksek Adalet & Denge
+ktan sonra 'Kaydet' butonuna bas
+kte Ara:
+L MÜDAHALE:
+Nöbet esnas
+l Sonu Devir Sihirbaz
+labilmesi için lütfen 'Nöbet Yerleri' sekmesinden bu alan
+lamaz. Çift nöbet yaz
+lan Okul
+lan Okul N
+LazyArabicShapingTrie
+LBAtSgQILRAuSgQILhAvSgQIMRAySgQINxA4SgQIQRBCSgQIQxBEIqgBChZS
+Lðòóôõö÷øú
+leminde ToolStrip MenuItem Ekleme.
+LER.
+2. Tüm ö
+lerini takip eder. Görevine gelmeyen ö
+lgelere Planl
+Lk5hbWVQYXJ0EhgKEGlkZW50aWZpZXJfdmFsdWUYAyABKAkSGgoScG9zaXRp
+LkZlYXR1cmVTZXQSQwoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQu
+lmayan Tarih Aral
+LME KONTROLÜ
+
+
+LocalizedControlTypeCalendarÖ
+LocalizedControlTypeCheckBoxö
+LocalizedControlTypeComboBoxö
+LocalizedControlTypeDataGridÖ
+LocalizedControlTypeDataGridü
+LocalizedControlTypeImageü
+Lö½	
+lshqExcellent
+Lütfen bir ay seçin.
+Lütfen geçerli ba
+Lütfen geçerli bir ba
+Lütfen geçerli bir pozitif tam say
+Lütfen geri dönmek istedi
+Lütfen müsait (ye
+Lütfen önce istatistikleri hesaplay
+Lütfen önce listeden bir ö
+Lütfen öncelikle silinecek ay
+m 2/2: SON ONAY
+
+Yedek al
+m Gün)
+M SÜREKL
+m ve Alan Doluluk Durumu:
+M:
+Nöbetçi ö
+ma Günü
+mAEGmAEHmAEImAEJogEREgxTVFlMRV9MRUdBQ1kYhAeiAQ4SCVNUWUxFMjAy
+Maksimum Adalet
+ManichaeanAyin
+MarkerArabic
+Maske Ayarla...
+Merve Çetin
+Mevcut önizleme ar
+MILPropertyItemIdPlanarConfig
+MILPropertyItemIdThumbnailPlanarConfig
+MILPropertyItemIdThumbnailPlanes
+Microsoft Excel
+MNOPQR¹û~ùúÿ\÷STUVWXYZ²ÔÖÒÓÕ0123456789³ÛÜÙÚ
+MNOPQR¹û~ùúÿÉ÷STUVWXYZ²Ô@ÒÓÕ0123456789³ÛÜÙÚ
+MOD B (Tüm Bo
+Müdür
+Müdür Yard
+Münir Özkul
+Müzeyyen Senar
+mza Ekle
+mzala ve Kaydet...
+N
+
+Çift nöbet hesaplamas
+n Ayr
+n Ayuda.
+N DURUMLARI / GEREKÇELER
+n durumunu kontrol eder. Nöbet süresince okul bahçe kap
+N ONAYLI NÖBET AR
+NA¤¬´¼ÄÌÔÜäìô
+nda 'Çift Nöbetten TAMAMEN Muaf Tut' olarak i
+nda Excel olarak kaydeder.
+nda Okul M
+nearPlaneDistance
+NearPlaneDistance
+NearPlaneDistanceProperty
+NearPlaneDistancePropertyChanged
+nemli Ayar
+neri Algoritmas
+NISMS
+nleri Ayarlar
+nleri Takvimi
+Nobet_Programi_Verileri
+NonSilent
+Normal Nöbet
+Normal nöbet günü oldu
+Normal Nöbet Günü:
+Not Ekle
+Nöbet Ar
+Nöbet Çizelgesi
+Nöbet çizelgesi önizlemesi olu
+Nöbet Da
+Nöbet Günleri (Çoklu Gün Seçimi):
+Nöbet Günleri (Gün Kayd
+Nöbet Günleri: (Tüm Günler - Günlük S
+Nöbet Günü Dolu
+Nöbet için kadro fazlas
+Nöbet Talimatnamesi
+Nöbet Talimatnamesi resmi A4 format
+Nöbet Talimatnamesini Excel Olarak Kaydet
+Nöbet Yap
+Nöbet Yeri
+Nöbet Yeri 
+Nöbet yeri ad
+Nöbet Yeri Çak
+Nöbet Yeri Düzenle
+Nöbet Yeri Sabit mi? (TRUE/FALSE)
+Nöbet Yeri Sil
+Nöbet Yerleri
+NÖBETÇ
+NPCÇC
+nPlanes
+NumberOfPlanes
+O Hafta 
+O hafta çift nöbet yasakl
+OÁÂÄÅÆÇÈÉ
+OgUxZS0wNkICGAESJwoUZXBzX29wdGltYWxfcmVsYXRpdmUYAyABKAE6BTFl
+Okul ad
+Okul Ad
+Okul bünyesindeki aktif nöbet yeri kontenjan
+Okul Kademesi (Primary / Secondary)
+OKUL MÜDÜRLÜ
+Okul Müdürü
+Okul nöbet talimatnamesi ba
+Okulda en d
+Okulda haftal
+Okulunuza ait n
+Okulunuzun fiziksel yap
+Okulunuzun n
+Old_North_Arabian
+Old_South_Arabian
+OldNorthArabian
+OldSouthArabian
+Onay i
+Onayl
+Onaylanmam
+OÖP×P
+OPDÇD
+operations_research.routing.CapacityPlanningInstance
+Ortak Alan 
+Ortak Bahçe ve Kantin
+Ortak Nöbet Alan
+Ortak Nöbet Yeri Sil
+OZa1Ay
+Ö×ØÙÚÛÜ
+Öjklmnopqr
+Ömer Kara
+Önce ar
+Önce çizelgeyi olu
+Önemli Uyar
+Öneri almak için a
+Önerilen: 
+Önizleme ba
+Önizleme ve entegre çift nöbetler temizlendi.
+ÖÚ×
+ÖÜø£Ø
+ÖÜø£Ø×¤
+Özel Tatil / 
+PalestinianAramaic
+Parçal
+Pazartesi
+pbSilent
+Plane
+PlanFeatures
+Planlama Paneli
+PlanPostprocessingFeatures
+PlanPreprocessingFeatures
+Plantagenet Cherokee
+PÖ
+PPEÇE
+previousStrongIsArabic
+PreviousStrongIsArabic
+ProfessionalColorsStatusStripGradientBeginDescrÜ
+Profil Silme
+PropertyCategoryScaleÜ
+ptal et (Nöbet yap
+ptal: Çift Nöbet sekmesinde kal
+ptal: Nöbet sekmesinde kal
+PTAL]: Silme i
+put_Silent
+put_Silent_61
+qAyAf6
+QÐ"Ü"
+qEklenen 
+QPFÇF
+QÜ"ñ"
+r A4 Excel N
+r A4 Otomatik Kaydet)
+r Ekle
+r: Kaydetmeden geçer ve ar
+r: Kaydetmeden geçer, 
+r. Ayr
+r. Haftal
+R2VuZXJhdG9yUmVxdWVzdBIYChBmaWxlX3RvX2dlbmVyYXRlGAEgAygJEhEK
+ra Listesini Excel Olarak Kaydet
+radan Sil
+Rapor Tarihi: 
+ReadKeyParameterSilent
+RefreshedInExcel2000
+RefreshPreviewSilently
+Resmî Tatiller Yüklendi
+retmen Ara:
+retmen Ara...
+retmen Ayarlar
+retmen Düzenle
+retmen Düzenle 
+retmen Ekle
+retmen Ekle 
+RETMEN GÖREV, YETK
+retmen listesi Excel'e aktar
+retmen listesini Excel dosyas
+retmen Sil
+retmen veya Tarih Ara...
+retmenlerinizi ekleyin (veya Excel'den i
+rk Ortaokulu', '2025-2026'). Excel 
+rlamadan beri #Eklenenler - #Kald
+rlanacak.
+Onayl
+rma Ayarlar
+rma modunda birden fazla gün seçebilirsiniz (Haftalar aras
+rma veya Çoklu Gün Seçimi kapal
+RME VE Ç
+rn: Kar Tatili, Seminer)
+rn: Okul M
+rnek Okul Profilleri
+RomanToArabic
+RVNUQVJUX0NIT0lDRV9SRVNUQVJUX1RPX0FWRVJBR0UQAyrxAQoJUG9pbnRU
+S'Sil' eylemini harekete ge
+Sabit Nöbet Yeri (
+Safiye Ayla
+SAoPZXh0ZW5zaW9uX3JhbmdlGAUgAygLMi8uZ29vZ2xlLnByb3RvYnVmLkRl
+Sayaç Düzenle
+Sayaç puanlar
+Sayaç Sistemi
+Sayaç:
+Sayaçlar geçici olarak s
+Sayfadaki atanan çift nöbetler temizlendi.
+Seçilen aral
+Seçilen tarih aral
+Seçilen tarih ve yer için en adil ve en az nöbet tutan uygun ö
+Seçili ay
+Seçili hücredeki ö
+Seçti
+Sekme Ekle
+set_Ay
+set_CreatedInExcel97
+set_ExcelNonVisualContentPartShapeProperties
+set_FarPlaneDistance
+set_NearPlaneDistance
+set_RefreshedInExcel2000
+set_Silent
+SetExcelDefaults
+Silenciar volumen
+Silent
+SilentlySetValue
+Silindi
+Silinecek çift nöbet kayd
+Silme Shape'i bo
+Silme vuru
+Silmek için lütfen listeden bir 
+Silmek için lütfen listeden bir joker ö
+Silmek için lütfen listeden bir ortak nöbet yeri seçin.
+Silmeyi Devre D
+Silmeyi Etkinle
+SilteGurage
+Silver
+SilverColorScheme
+Simplified Arabic
+Simplified Arabic Fixed
+Sistem Bildirimi
+SM_CXSMSIZE
+SM_CYSMSIZE
+SMSQT
+Son Onay
+st bardaki '+ Yeni Okul' butonuna t
+statistikler & Raporlar 
+sterir. Ayarlad
+stKrkt+Ara 
+STUVWXYZ½öôûùü0123456789ÿçÇ
+SVRJT05fMjAyNBDpBxIXChNFRElUSU9OXzFfVEVTVF9PTkxZEAESFwoTRURJ
+SwadayaAramaic
+TableLayoutPanel &Sil
+Takvim d
+Takvim g
+Takvimi G
+Tarih Aral
+Tarih Seçilmedi
+Tatil G
+Tatil Takvimi
+TEFSEAISCQoFTUFST1MQAyJ5ChRDb3N0U2NhbGluZ0FsZ29yaXRobRITCg9O
+Tek Okul T
+TemplateCannotHaveNestedContentPresenterAndGridViewRowPresenterö
+ToExcelFormat
+ToExcelString
+TokenExcelConditionalRefFunction
+TokenExcelRefFunction
+tOkulunuza ait n
+tomArabic
+tomListNumberAsArabic
+tomListNumberedArabic1
+tomListNumberedArabic2
+tomListNumberedArabicWide
+ToolStripButton Ekle
+ToolStripStatusLabel Ekle
+Toplam Nöbet
+TöTúTþT
+Traditional Arabic
+tu. Ayr
+tun Ekle
+tun Ekle...
+tun): Okul M
+tur.
+
+Nöbet için kadro fazlas
+tur. Nöbet için fazla ö
+turma Ayarlar
+turma ve Rotasyon Ayarlar
+TuroyoAramaic
+turuldu. Kaydetmek için 'Ar
+Tüm günlerde ortak alan dengesizli
+Tüm kay
+Tüm Nöbet Yerleri Dolu (Joker Belirleyin)
+Tüm Nöbet Yerleri Dolu (Joker Önerisi)
+Tüm ö
+Tüm sayaç puanlar
+Tüm sayaçlar s
+Tümünü Temizle
+Türkan 
+u Anki Çift Nöbet Say
+u için Ortak Alan nöbetleri her iki kademenin ö
+u'na Ekle
+u'na Galeri Ekle
+UGFydGlhbFZhcmlhYmxlQXNzaWdubWVudBJACgphbm5vdGF0aW9uGAkgAygL
+UHJvdG8SRwoPc2VhcmNoX3N0cmF0ZWd5GAUgAygLMi4ub3BlcmF0aW9uc19y
+UnicodeArabicAlef
+UnicodeArabicAlefHamzaAbove
+UnicodeArabicAlefHamzaBelow
+UnicodeArabicAlefMaddaAbove
+UnicodeArabicKashida
+uOkul ders program
+UwoScmVzdGFydF9hbGdvcml0aG1zGD0gAygOMjcub3BlcmF0aW9uc19yZXNl
+Uygula ve Kaydet
+Ü VE 
+Ü%'
+Ü¨stuvwxyz
+Ü$Ê
+Üá½ËÙ
+ÜLSÜN MÜ (eksiltilsin mi)?
+
+
+ÜÝÝ
+ÜÝÞÇÈÉ
+VÂVuYÖYÒYÎYuYæYÊY
+Velikost obr
+Velikost oken v zobrazen
+Velikost polo
+Velikost:
+Veri Yedekleme ve Geri Y
+VHlwZRIUCgx0YXJnZXRfaW5kZXgYAiABKAUSEwoLdGFyZ2V0X25hbWUYAyAB
+VmFyaWFibGVBc3NpZ25tZW50EhMKC2Fzc3VtcHRpb25zGAcgAygFEjgKCHN5
+VÖV¢V¸VÚVÞV
+VUedlk¬«·¶ÍÌÎÌÏÌÑÐÖÕæåíìóòõôöô÷ôøô
+VVelikost vyrovn
+WH_SYSMSGFILTER
+wPlanes
+X1NJWkUQAhIQCgxMSVRFX1JVTlRJTUUQAyoJCOgHEICAgIACSgQIKhArSgQI
+X3Byb2plY3Rpb25zGAIgAygBQgIQARIjChdyYW5kb21fZHVhbF9wcm9qZWN0
+xAyGyHyzy
+XLParser.Resources.ExcelBuiltinFunctionList.txt
+Yedek Al
+Yedek Dosyas
+Yedek Hatas
+Yedekleme hatas
+Yedekleme tamamland
+Yedekten Geri Yükle
+Yedekten geri yükleme i
+Yemekhane, Ana Bahçe Kap
+Yeni Joker Ekle 
+Yeni Joker Ö
+Yeni Nöbet Yeri Ekle
+Yeni Okul / Profil Ad
+Yeni Okul Profili Olu
+Yeni Ortak Alan Ekle 
+Yeni Ortak Nöbet Alan
+Yeni Ö
+Yenilenecek önizleme verisi yok. Bu aya ait nöbet henüz olu
+Yerel Ayar:
+Yine de bu tarihler için YEN
+yla Excel'e aktar
+YOnay kutular
+yor. Ayr
+Yorucu Alan Korumas
+Yü!
+YW5nZU9wdGlvbnMSQwoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQu
+z, 'Yeni Okul' k
+Zaten Nöbet Yap
+zca Ayr
+zda 'Haftal
+Zeki Müren
+zel Alan (
+zel Alan / Havuz D
+zel Alan N
+zel Alanlar
+zel Katlar + Ortak Alanlar)
+zel Tatil Ekle:
+zel Tatil Ekle' kutusundan tarih ve isim yaz
+zen Ayarlar
+zenle (Excel Al)
+zenlemek ve Excel 
+ZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xlLnByb3RvYnVmLlVuaW50ZXJwcmV0
+zFarPlane
+zin / Özel Tatil
+zNearPlane
+ZÖZ¢Z¸ZÚZÞZ
+ZW50GAUgAygBEhkKC2xvd2VyX2JvdW5kGAYgASgBOgQtaW5mEhgKC3VwcGVy
+ZWN0aXZlEhMKC3F2YXIxX2luZGV4GAEgAygFEhMKC3F2YXIyX2luZGV4GAIg
+ZWN0aXZlX3ZhbHVlGAEgASgBEhoKDnZhcmlhYmxlX3ZhbHVlGAIgAygBQgIQ
+ZXBlbmRlbmN5GAogAygFEhcKD3dlYWtfZGVwZW5kZW5jeRgLIAMoBRIZChFv
+ZXgYBiADKAVCAhABEhcKC2NvZWZmaWNpZW50GAcgAygBQgIQARIZCgtsb3dl
+ZXMYAyADKAsyPy5vcGVyYXRpb25zX3Jlc2VhcmNoLk1QTW9kZWxEZWx0YVBy
+ZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xlLnByb3RvYnVmLlVuaW50ZXJw

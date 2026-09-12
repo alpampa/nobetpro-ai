@@ -74,3 +74,4 @@ dist/
 # Test bundle (uretilmis)
 tests/engine.test.cjs
 tests/fairness.analysis.cjs
+.tmp-import/
