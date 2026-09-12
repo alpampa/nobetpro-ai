@@ -136,17 +136,20 @@ export class ConstraintSolver {
     const areaCount: Record<string, Record<string, number>> = {};
     const dayHistory: Record<string, Record<number, number>> = {};
     const lastDutyDate: Record<string, string> = {};
+    const lastAssignedAreaId: Record<string, string> = {};
+    const lastAssignedAreaType: Record<string, string> = {};
     validTeachers.forEach((t) => {
       periodCount[t.id] = 0;
       periodDifficulty[t.id] = 0;
-      areaCount[t.id] = {};
-      dayHistory[t.id] = {};
+      areaCount[t.id] = t.dutyAreaHistory ? { ...t.dutyAreaHistory } : {};
+      dayHistory[t.id] = t.dutyDayHistory ? { ...t.dutyDayHistory } : {};
+      if (t.lastDutyDate) lastDutyDate[t.id] = t.lastDutyDate;
+      if (t.lastAssignedAreaId) lastAssignedAreaId[t.id] = t.lastAssignedAreaId;
+      if (t.lastAssignedAreaType) lastAssignedAreaType[t.id] = t.lastAssignedAreaType;
     });
 
     const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
 
-    // --- ADALET 1. KURAL: dönem kotası ---
-    // Tüm yuvalar öğretmenlere eşit dağıtılır: öğretmen başına fark en fazla 1 nöbet olur.
     const quota: Record<string, number> = {};
     {
       const denom = Math.max(1, validTeachers.length);
@@ -166,9 +169,6 @@ export class ConstraintSolver {
     const remainingQuota = (t: Teacher) => (quota[t.id] || 0) - (periodCount[t.id] || 0);
     const forcedSlots = new Set<string>();
     const borrowedSlots = new Set<string>();
-
-    const lastAssignedAreaId: Record<string, string> = {};
-    const lastAssignedAreaType: Record<string, string> = {};
 
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();

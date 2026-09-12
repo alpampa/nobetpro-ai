@@ -164,3 +164,59 @@ export function importBackup(fileContent: string, currentState: AppState): AppSt
   saveState(newState);
   return newState;
 }
+
+/**
+ * Applies an approved DutyPlan to state, updating persistent rotation state for teachers and saving state.
+ */
+export function applyPlanToState(plan: DutyPlan, state: AppState): AppState {
+  const teacherMap: Record<string, Teacher> = {};
+  state.teachers.forEach((t) => {
+    teacherMap[t.id] = {
+      ...t,
+      dutyDayHistory: { ...(t.dutyDayHistory || {}) },
+      dutyAreaHistory: { ...(t.dutyAreaHistory || {}) },
+    };
+  });
+
+  const weekTeacherCounts: Record<string, Record<string, number>> = {};
+
+  plan.assignments.forEach((a) => {
+    if (!a.teacherId || !teacherMap[a.teacherId]) return;
+    const t = teacherMap[a.teacherId];
+    t.totalPastDuties += 1;
+    t.lastDutyDate = a.date;
+    t.dutyDayHistory![a.dayOfWeek] = (t.dutyDayHistory![a.dayOfWeek] || 0) + 1;
+    t.dutyAreaHistory![a.areaId] = (t.dutyAreaHistory![a.areaId] || 0) + 1;
+    t.lastAssignedAreaId = a.areaId;
+    const areaType = a.areaName.toLowerCase().includes('bahçe') ? 'bahce' : 'kat';
+    t.lastAssignedAreaType = areaType;
+
+    const d = new Date(a.date + 'T00:00:00');
+    const wk = `${d.getFullYear()}-W${Math.ceil(d.getDate() / 7)}`;
+    if (!weekTeacherCounts[wk]) weekTeacherCounts[wk] = {};
+    weekTeacherCounts[wk][a.teacherId] = (weekTeacherCounts[wk][a.teacherId] || 0) + 1;
+  });
+
+  // Calculate double duty counts
+  Object.values(weekTeacherCounts).forEach((wkCounts) => {
+    Object.entries(wkCounts).forEach(([tId, count]) => {
+      if (count > 1 && teacherMap[tId]) {
+        const extra = count - 1;
+        teacherMap[tId].totalPastDoubleDuties = (teacherMap[tId].totalPastDoubleDuties || 0) + extra;
+      }
+    });
+  });
+
+  const updatedTeachers = Object.values(teacherMap);
+  const updatedSavedPlans = [plan, ...state.savedPlans.filter((p) => p.id !== plan.id)];
+
+  const newState: AppState = {
+    ...state,
+    teachers: updatedTeachers,
+    currentPlan: plan,
+    savedPlans: updatedSavedPlans,
+  };
+
+  saveState(newState);
+  return newState;
+}

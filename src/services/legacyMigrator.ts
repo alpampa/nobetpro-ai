@@ -50,7 +50,12 @@ export function migrateLegacyBackup(legacyJson: any): {
         leaves: [],
         exemptions: [],
         totalPastDuties: Number(p.count || 0),
+        totalPastDoubleDuties: 0,
         totalDifficultyScore: Number(p.count || 0) * 3,
+        dutyDayHistory: {},
+        dutyAreaHistory: {},
+        lastAssignedAreaId: undefined,
+        lastAssignedAreaType: undefined,
       });
     });
   }

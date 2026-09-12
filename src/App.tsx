@@ -16,6 +16,7 @@ import { SchedulingWizardModal } from './features/dutyPlans/SchedulingWizardModa
 import {
   getInitialState,
   saveState,
+  applyPlanToState,
   resetToDemo,
   exportBackup,
   importBackup,
@@ -100,24 +101,13 @@ export const App: React.FC = () => {
       ...state.notifications,
     ];
 
-    // Öğretmen kadro yönetimindeki nöbet sayılarını anında senkronize et
-    const teacherCountsInPlan: Record<string, number> = {};
-    newPlan.assignments.forEach((a) => {
-      if (a.teacherId) {
-        teacherCountsInPlan[a.teacherId] = (teacherCountsInPlan[a.teacherId] || 0) + 1;
-      }
-    });
-
-    const updatedTeachers = state.teachers.map((t) => ({
-      ...t,
-      totalPastDuties: teacherCountsInPlan[t.id] !== undefined ? teacherCountsInPlan[t.id] : (t.totalPastDuties || 0),
-    }));
+    const appliedState = applyPlanToState(newPlan, state);
 
     setState((prev) => ({
       ...prev,
-      teachers: updatedTeachers,
+      teachers: appliedState.teachers,
       currentPlan: newPlan,
-      savedPlans: [newPlan, ...prev.savedPlans.filter((p) => p.id !== newPlan.id)],
+      savedPlans: appliedState.savedPlans,
       auditLogs: updatedLogs,
       notifications: updatedNotifs,
     }));

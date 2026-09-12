@@ -58,6 +58,10 @@ export interface Teacher {
   totalDifficultyScore: number; // accumulated difficulty weight
   lastDutyDate?: string;
   lastDoubleDutyDate?: string;
+  dutyDayHistory?: Record<number, number>; // 1: Pzt ... 5: Cum past duty count
+  dutyAreaHistory?: Record<string, number>; // areaId -> past duty count
+  lastAssignedAreaId?: string;
+  lastAssignedAreaType?: string;
   lastEmailSentAt?: string;
 }
 
