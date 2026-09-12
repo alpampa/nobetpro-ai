@@ -93,7 +93,10 @@ export class ConstraintSolver {
     const allSlots: RequiredSlot[] = [];
     activeDates.forEach(({ dateStr, dayOfWeek, weekNum }) => {
       activeAreas.forEach((area) => {
-        if (!area.activeDays || area.activeDays.includes(dayOfWeek)) {
+        // includeWeekends=true ise hafta sonu günleri için alanın activeDays kısıtı esnetilir
+        const weekendOverride =
+          options.includeWeekends && (dayOfWeek === 0 || dayOfWeek === 6);
+        if (weekendOverride || !area.activeDays || area.activeDays.includes(dayOfWeek)) {
           let requiredCount = area.requiredTeachers || 1;
 
           const isAnaokuluArea =
@@ -179,7 +182,9 @@ export class ConstraintSolver {
     // Attempt Solver runs
     let bestPlan: DutyPlan | null = null;
     let bestValidation: ValidationReport | null = null;
-    const maxAttempts = 15;
+    // PERFORMANS: Geri izleme (backtracking) büyük planlarda üstel büyür; her deneme
+    // için zaman bütçesi verilir, süre aşılırsa hızlı (greedy) doldurma devreye girer.
+    const maxAttempts = 4;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const assignedTeachersPerSlot: (Teacher | null)[] = new Array(allSlots.length).fill(null);
@@ -199,6 +204,9 @@ export class ConstraintSolver {
         teacherAreaCounts[t.id] = {};
         if (t.lastDutyDate) lastDutyDateTracker[t.id] = t.lastDutyDate;
       });
+
+      // Her deneme için arama zaman bütçesi (ms) — UI kilitlenmesini önler
+      const attemptDeadline = Date.now() + 2500;
 
       // Helper: Hard Constraint Check for Backtracking Candidate
       const isCandidateAllowed = (teacher: Teacher, slot: RequiredSlot): boolean => {
@@ -228,6 +236,12 @@ export class ConstraintSolver {
         const isMdArea = slot.area.block === 'İdare' || slot.area.name.toLowerCase().includes('müdür yardımcısı');
         if (isMdArea && teacher.role !== 'Müdür Yardımcısı') return false;
         if (!isMdArea && teacher.role === 'Müdür Yardımcısı') return false;
+
+        // Haftalık limit KESİN bir üst sınırdır (özel bloklar dahil): limit dolduysa atama yapılamaz.
+        {
+          const weekCountNow = (teacherWeeklyDays[teacher.id]?.[slot.weekNum] || []).length;
+          if (weekCountNow >= teacher.weeklyLimit) return false;
+        }
 
         // Leaves & Exemptions (gün bazlı kısmi muafiyet destekli)
         if (isExemptOnDay(teacher, slot.dayOfWeek).exempt) return false;
@@ -284,8 +298,9 @@ export class ConstraintSolver {
                 return false;
               }
 
-              // ARDIŞIK GÜN ÇİFT NÖBETİ YASAK! (En az 1 gün boşluk olmak zorunda)
-              if (maxDay - minDay <= 1) {
+              // ARDIŞIK GÜN ÇİFT NÖBETİ YASAK! (minDaysBetweenDuties kuralına göre boşluk)
+              const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
+              if (maxDay - minDay < requiredGap) {
                 return false;
               }
             }
@@ -319,6 +334,11 @@ export class ConstraintSolver {
 
       // Recursive Backtracking function
       const backtrack = (slotIdx: number): boolean => {
+        // Zaman bütçesi aşıldıysa aramayı bırak (greedy doldurma devralır)
+        if (Date.now() > attemptDeadline) {
+          return false;
+        }
+
         if (slotIdx >= allSlots.length) {
           return true; // All slots filled!
         }
@@ -449,6 +469,46 @@ export class ConstraintSolver {
       };
 
       const solved = backtrack(0);
+
+      // Zaman aşımı nedeniyle çözülemediyse: kalan boş yuvaları hızlı doldur
+      // (Aday filtreleri aynen uygulanır: Pzt+Cuma, ardışık gün, alan rotasyonu vb.)
+      if (!solved) {
+        for (let i = 0; i < allSlots.length; i++) {
+          if (assignedTeachersPerSlot[i]) continue;
+
+          const slot = allSlots[i];
+          const cands = validTeachers.filter((t) => isCandidateAllowed(t, slot));
+          cands.sort((a, b) => {
+            const wa = (teacherWeeklyDays[a.id]?.[slot.weekNum] || []).length;
+            const wb = (teacherWeeklyDays[b.id]?.[slot.weekNum] || []).length;
+            if (wa !== wb) return wa - wb;
+            return (periodDutyTracker[a.id] || 0) - (periodDutyTracker[b.id] || 0);
+          });
+
+          const pick = cands[0];
+          if (!pick) continue;
+
+          assignedTeachersPerSlot[i] = pick;
+          periodDutyTracker[pick.id] = (periodDutyTracker[pick.id] || 0) + 1;
+
+          if (!dailyAssigned[slot.dateStr]) dailyAssigned[slot.dateStr] = [];
+          dailyAssigned[slot.dateStr].push(pick.id);
+
+          if (!teacherWeeklyAreas[pick.id][slot.weekNum]) teacherWeeklyAreas[pick.id][slot.weekNum] = [];
+          teacherWeeklyAreas[pick.id][slot.weekNum].push(slot.area.id);
+
+          if (!teacherWeeklyDays[pick.id][slot.weekNum]) teacherWeeklyDays[pick.id][slot.weekNum] = [];
+          teacherWeeklyDays[pick.id][slot.weekNum].push(slot.dayOfWeek);
+
+          if (!teacherAreaCounts[pick.id][slot.area.id]) teacherAreaCounts[pick.id][slot.area.id] = 0;
+          teacherAreaCounts[pick.id][slot.area.id] += 1;
+
+          lastDutyDateTracker[pick.id] = slot.dateStr;
+          teacherLastAreaId[pick.id] = slot.area.id;
+          teacherLastAreaType[pick.id] = slot.areaType;
+        }
+      }
+
       const assignments: DutyAssignment[] = [];
 
       allSlots.forEach((slot, index) => {

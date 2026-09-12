@@ -70,3 +70,6 @@ dist/
 .dataconnect
 
 .vercel
+
+# Test bundle (uretilmis)
+tests/engine.test.cjs
