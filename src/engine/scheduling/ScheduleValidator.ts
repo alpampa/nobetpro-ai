@@ -337,27 +337,54 @@ export class ScheduleValidator {
     });
 
     // -------------------------------------------------------------
-    // TEST 7: Sıfır Nöbet İhlali (Tüm aktif öğretmenlere en az 1 nöbet verilmeli)
+    // TEST 7: Haftalık Sıfır Nöbet İhlali (Her Hafta Herkese En Az 1 Nöbet)
     // -------------------------------------------------------------
+    const weeklyTeacherAssignments: Record<string, Record<number, number>> = {};
+    assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const dObj = new Date(a.date + 'T00:00:00');
+      const weekIndex = Math.floor(dObj.getTime() / (7 * 24 * 60 * 60 * 1000));
+      if (!weeklyTeacherAssignments[a.teacherId]) {
+        weeklyTeacherAssignments[a.teacherId] = {};
+      }
+      weeklyTeacherAssignments[a.teacherId][weekIndex] = (weeklyTeacherAssignments[a.teacherId][weekIndex] || 0) + 1;
+    });
+
+    const allWeekIndices = Array.from(
+      new Set(
+        assignments.map((a) => {
+          const dObj = new Date(a.date + 'T00:00:00');
+          return Math.floor(dObj.getTime() / (7 * 24 * 60 * 60 * 1000));
+        })
+      )
+    );
+
     Object.keys(blockGroups).forEach((block) => {
       const blockTeachers = blockGroups[block];
-      const zeroDutyTeachers = blockTeachers.filter(
-        (t) => (teacherDutyCounts[t.id] || 0) === 0 && !t.exemptions?.some((e) => e.active)
-      );
+      if (blockTeachers.length <= 1) return;
 
-      const hasDoubleDutyTeachers = blockTeachers.some(
-        (t) => (teacherDutyCounts[t.id] || 0) >= 2
-      );
-
-      if (zeroDutyTeachers.length > 0 && hasDoubleDutyTeachers) {
-        totalDutyBalancePass = false;
-        violations.push({
-          testId: 'TEST_7_ZERO_DUTY',
-          testName: 'Sıfır Nöbet İhlali (Tüm Kadro Nöbet Almama Sorunu)',
-          severity: 'error',
-          message: `${block} kademesinde bazı öğretmenler çift nöbet almışken, ${zeroDutyTeachers.map((z) => z.name).join(', ')} öğretmen(ler)ine 0 nöbet verilmiştir. Tüm kadro 1 nöbet almadan kimseye çift nöbet verilemez!`,
+      allWeekIndices.forEach((wIdx) => {
+        const zeroDutyInWeek = blockTeachers.filter((t) => {
+          if (!t.active || t.exemptions?.some((e) => e.active)) return false;
+          const countInWeek = weeklyTeacherAssignments[t.id]?.[wIdx] || 0;
+          return countInWeek === 0;
         });
-      }
+
+        const doubleDutyInWeek = blockTeachers.some((t) => {
+          const countInWeek = weeklyTeacherAssignments[t.id]?.[wIdx] || 0;
+          return countInWeek >= 2;
+        });
+
+        if (zeroDutyInWeek.length > 0 && doubleDutyInWeek) {
+          totalDutyBalancePass = false;
+          violations.push({
+            testId: 'TEST_7_WEEKLY_ZERO_DUTY',
+            testName: 'Haftalık Sıfır Nöbet İhlali',
+            severity: 'error',
+            message: `${block} kademesinde bazı öğretmenler çift nöbet almışken, ${zeroDutyInWeek.map((z) => z.name).join(', ')} öğretmen(ler)ine ilgili haftada HİÇBİR nöbet yazılmamıştır! Her aktif öğretmenin HER HAFTA en az 1 nöbeti olmak zorundadır.`,
+          });
+        }
+      });
     });
 
     const passed =

@@ -346,7 +346,7 @@ export class ConstraintSolver {
           const qPriorityB = qManager.getQueuePriority(b.id, block);
           if (qPriorityA !== qPriorityB) return qPriorityB - qPriorityA;
 
-          // Tier 4: Double Duty Day Spacing Bonus (Prefer 2-day gap: Pzt-Prş [1,4] or Salı-Cuma [2,5])
+          // Tier 4: Double Duty Day Spacing Bonus (Varied valid pairs: Pzt-Prş, Sal-Cum, Pzt-Çrş, Sal-Prş, Çrş-Cum)
           if (weekDaysA > 0 && weekDaysB > 0) {
             const existingDaysA = teacherWeeklyDays[a.id]?.[slot.weekNum] || [];
             const existingDaysB = teacherWeeklyDays[b.id]?.[slot.weekNum] || [];
@@ -354,13 +354,15 @@ export class ConstraintSolver {
             let bonusA = 0;
             if (existingDaysA.length > 0) {
               const gapA = Math.abs(existingDaysA[0] - slot.dayOfWeek);
-              if (gapA === 3) bonusA = 100; // İdeal 2 gün boşluk (Pzt-Prş veya Salı-Cuma)
+              if (gapA === 3) bonusA = 100; // Pzt-Prş (1,4) veya Salı-Cuma (2,5)
+              else if (gapA === 2) bonusA = 80; // Pzt-Çrş (1,3), Salı-Prş (2,4) veya Çrş-Cuma (3,5)
             }
 
             let bonusB = 0;
             if (existingDaysB.length > 0) {
               const gapB = Math.abs(existingDaysB[0] - slot.dayOfWeek);
               if (gapB === 3) bonusB = 100;
+              else if (gapB === 2) bonusB = 80;
             }
 
             if (bonusA !== bonusB) return bonusB - bonusA;
