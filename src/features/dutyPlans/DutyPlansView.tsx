@@ -326,6 +326,16 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   };
   const eligibleTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
 
+  // ---- JOKER NÖBETİ (haftanın destek/dinlenme öğretmeni) ----
+  const jokerWeeks = Object.entries(plan.jokerByWeek || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  const jokerNameOf = (id: string) => teachers.find((t) => t.id === id)?.name || '-';
+  const jokerCounts: Record<string, number> = {};
+  jokerWeeks.forEach(([, id]) => {
+    jokerCounts[id] = (jokerCounts[id] || 0) + 1;
+  });
+  const activeWeekKey = weekDates.length > 0 ? weekKeyOfDate(weekDates[0]) : '';
+  const activeJokerId = activeWeekKey ? plan.jokerByWeek?.[activeWeekKey] : undefined;
+
   // 1) Her öğretmen her hafta en az 1 nöbet almalı
   const weeklyMisses: { teacherName: string; week: string }[] = [];
   eligibleTeachers.forEach((t) => {
@@ -333,7 +343,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       plan.assignments.filter((a) => a.teacherId === t.id).map((a) => weekKeyOfDate(a.date))
     );
     planWeekKeys.forEach((wk) => {
-      if (!teacherWeeks.has(wk)) weeklyMisses.push({ teacherName: t.name, week: weekLabelOf(wk) });
+      // Joker olan öğretmen o hafta dinlenir (kapsama açığı sayılmaz)
+      if (!teacherWeeks.has(wk) && plan.jokerByWeek?.[wk] !== t.id) {
+        weeklyMisses.push({ teacherName: t.name, week: weekLabelOf(wk) });
+      }
     });
   });
 
@@ -464,6 +477,24 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     ws['!cols'] = header.map(() => ({ wch: 22 }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Çift Nöbet');
+
+    // Joker listesi sayfası
+    if (jokerWeeks.length > 0) {
+      const jHeader = ['Sıra', 'Hafta', 'Joker Öğretmen', 'Branş', 'Rol', 'Kaç Kez Joker Oldu?'];
+      const jRows = jokerWeeks.map(([wk, id], i) => {
+        const t = teachers.find((x) => x.id === id);
+        return [i + 1, weekLabelOf(wk), t?.name || '-', t?.branch || '-', t?.role || '-', jokerCounts[id] || 0];
+      });
+      const wsJ = XLSX.utils.aoa_to_sheet([
+        ['JOKER NÖBETİ LİSTESİ (Destek / Dinlenme)'],
+        [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
+        [],
+        jHeader,
+        ...jRows,
+      ]);
+      wsJ['!cols'] = jHeader.map(() => ({ wch: 22 }));
+      XLSX.utils.book_append_sheet(wb, wsJ, 'Joker');
+    }
     XLSX.writeFile(wb, `Cift_Nobet_Listesi_${plan.startDate}.xlsx`);
   };
 
@@ -645,6 +676,9 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               <Badge variant={doubleIssues.length === 0 ? 'success' : 'warning'} size="sm">
                 Çift nöbet aralığı: {doubleIssues.length === 0 ? 'Uygun' : `${doubleIssues.length} ihlal`}
               </Badge>
+              <Badge variant={jokerWeeks.length > 0 ? 'brand' : 'neutral'} size="sm">
+                🃏 Joker: {jokerWeeks.length > 0 ? `${jokerWeeks.length} hafta` : 'Kapalı'}
+              </Badge>
               <Badge variant={doubleDutyRoster.length === 0 ? 'success' : 'brand'} size="sm">
                 {doubleDutyRoster.length === 0
                   ? 'Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
@@ -724,6 +758,13 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               ) : (
                 <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100">
                   ✓ Bu hafta tüm öğretmenler tek nöbet tutmaktadır.
+                </div>
+              )}
+
+              {activeJokerId && (
+                <div className="text-[11px] text-purple-800 font-bold flex items-center gap-1.5 bg-purple-50 px-3 py-1.5 rounded-xl border border-purple-200">
+                  🃏 Bu Haftanın Jokeri: <b>{jokerNameOf(activeJokerId)}</b>
+                  <span className="font-normal text-purple-700">(destek/dinlenme — normal nöbete yazılmadı)</span>
                 </div>
               )}
             </div>
@@ -1198,6 +1239,41 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {jokerWeeks.length > 0 && (
+            <div className="pt-3 border-t border-slate-100">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-purple-700 mb-2">
+                🃏 Joker Nöbeti (Destek / Dinlenme)
+              </h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-purple-50 border-b border-purple-200 text-purple-700 font-bold uppercase">
+                    <tr>
+                      <th className="p-2.5">Sıra</th>
+                      <th className="p-2.5">Hafta</th>
+                      <th className="p-2.5">Joker Öğretmen</th>
+                      <th className="p-2.5">Branş</th>
+                      <th className="p-2.5 text-center">Kaç Kez Joker?</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {jokerWeeks.map(([wk, id], idx) => {
+                      const t = teachers.find((x) => x.id === id);
+                      return (
+                        <tr key={wk}>
+                          <td className="p-2.5 text-slate-400 font-bold">{idx + 1}</td>
+                          <td className="p-2.5">{weekLabelOf(wk)}</td>
+                          <td className="p-2.5 font-bold text-purple-900">{t?.name || '-'}</td>
+                          <td className="p-2.5 text-slate-500">{t?.branch || '-'}</td>
+                          <td className="p-2.5 text-center font-black text-purple-700">{jokerCounts[id] || 0}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 

@@ -58,6 +58,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const [startDate, setStartDate] = useState(toLocalDateStr(currentMonthStart));
   const [endDate, setEndDate] = useState(toLocalDateStr(currentMonthEnd));
   const [includeWeekends, setIncludeWeekends] = useState(false);
+  const [applyJoker, setApplyJoker] = useState(false);
   const [preserveLocked, setPreserveLocked] = useState(true);
 
   const [selectedAreaIds, setSelectedAreaIds] = useState<string[]>(areas.map((a) => a.id));
@@ -125,6 +126,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             startDate,
             endDate,
             includeWeekends,
+            applyJoker,
             selectedAreaIds,
             preserveLockedAssignments: lockedToPreserve,
           },
@@ -304,6 +306,21 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                 <p className="text-xs font-bold text-slate-900">Hafta Sonu Günlerini Dahil Et</p>
                 <p className="text-[11px] text-slate-500">
                   Varsayılan olarak hafta sonları resmi tatil kabul edilir.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-purple-200 bg-purple-50/50 hover:bg-purple-50 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={applyJoker}
+                onChange={(e) => setApplyJoker(e.target.checked)}
+                className="w-4 h-4 text-purple-600 rounded"
+              />
+              <div>
+                <p className="text-xs font-bold text-purple-950">🃏 Joker Nöbeti Uygula</p>
+                <p className="text-[11px] text-purple-900/80">
+                  Her hafta bir öğretmen destek/dinlenme jokeri olarak belirlenir ve o hafta normal nöbete yazılmaz.
                 </p>
               </div>
             </label>

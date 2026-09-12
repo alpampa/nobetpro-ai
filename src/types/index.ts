@@ -226,6 +226,8 @@ export interface DutyPlan {
   academicYear?: string;
   semester?: '1. Dönem' | '2. Dönem';
   includeWeekends: boolean;
+  /** Joker nöbeti: hafta anahtarı (YYYY-HaftaNo) → o hafta dinlenen/destek öğretmenin id'si */
+  jokerByWeek?: Record<string, string>;
   status: 'draft' | 'published' | 'archived';
   isArchived?: boolean;
   assignments: DutyAssignment[];

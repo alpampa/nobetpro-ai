@@ -20,6 +20,8 @@ export interface PlanGenerationOptions {
   includeWeekends: boolean;
   selectedAreaIds?: string[];
   preserveLockedAssignments?: DutyAssignment[];
+  /** Joker nöbeti: her hafta bir öğretmen destek/dinlenme jokeri olarak belirlenir */
+  applyJoker?: boolean;
   variationIndex?: number;
   excludedSignatures?: string[];
 }
@@ -237,10 +239,38 @@ export class ConstraintSolver {
     const forcedSlots = new Set<string>();
     const borrowedSlots = new Set<string>();
 
+    // --- JOKER NÖBETİ: her hafta bir destek/dinlenme öğretmeni ---
+    // Joker o hafta normal nöbete yazılmaz; rotasyon en az joker olan öğretmene verilir.
+    const jokerByWeek: Record<string, string> = {};
+    const jokerCount: Record<string, number> = {};
+    validTeachers.forEach((t) => {
+      jokerCount[t.id] = 0;
+    });
+    if (options.applyJoker) {
+      Array.from(new Set(slots.map((s) => s.weekKey)))
+        .sort()
+        .forEach((wk) => {
+        const weekSlotCount = slots.filter((s) => s.weekKey === wk).length;
+        // Joker ayrıldığında haftayı doldurabilecek yeterli öğretmen kalmalı
+        if (validTeachers.length - 1 < 1 || weekSlotCount > validTeachers.length - 1) return;
+        const pool = [...validTeachers].sort(
+          (a, b) =>
+            (jokerCount[a.id] || 0) - (jokerCount[b.id] || 0) ||
+            (periodCount[b.id] || 0) - (periodCount[a.id] || 0) ||
+            a.name.localeCompare(b.name, 'tr')
+        );
+        const pick = pool[0];
+        if (!pick) return;
+        jokerByWeek[wk] = pick.id;
+        jokerCount[pick.id] = (jokerCount[pick.id] || 0) + 1;
+      });
+    }
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
       const weekSlots = slots.filter((s) => s.weekKey === wk);
+      const jokerId = jokerByWeek[wk];
       const weekCount: Record<string, number> = {};
       const weekDays: Record<string, number[]> = {};
       const dayTaken: Record<string, boolean> = {};
@@ -248,11 +278,20 @@ export class ConstraintSolver {
       const canAssign = (
         t: Teacher,
         slot: Slot,
-        opts?: { ignoreLimit?: boolean; ignoreGap?: boolean; ignoreBlock?: boolean; allowPreBorrow?: boolean; ignoreAreaRotation?: boolean }
+        opts?: {
+          ignoreLimit?: boolean;
+          ignoreGap?: boolean;
+          ignoreBlock?: boolean;
+          allowPreBorrow?: boolean;
+          ignoreJoker?: boolean;
+          ignoreAreaRotation?: boolean;
+        }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
         if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
+        // JOKER: o hafta normal nöbete yazılmaz (son çare fazları hariç)
+        if (!opts?.ignoreJoker && jokerId && t.id === jokerId) return false;
         // ÇİFT NÖBETTEN MUAF: aynı hafta ikinci nöbet kesinlikle yazılmaz
         if ((weekCount[t.id] || 0) >= 1 && t.doubleDutyExempt) return false;
         if (!opts?.ignoreLimit && (weekCount[t.id] || 0) >= t.weeklyLimit) return false;
@@ -447,10 +486,13 @@ export class ConstraintSolver {
       });
 
       // FAZ 3 — BOŞ YUVA BIRAKMA: blok içinde haftalık limit esnetilir (HARD CONSTRAINTS KESİNLİKLE KORUNUR)
+      // FAZ 3 — BOŞ YUVA BIRAKMA: blok içinde haftalık limit esnetilir (joker de esnetilir)
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
-          const candidates = validTeachers.filter((t) => canAssign(t, slot, { ignoreLimit: true }));
+          const candidates = validTeachers.filter((t) =>
+            canAssign(t, slot, { ignoreLimit: true, ignoreBlock: true, ignoreJoker: true })
+          );
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) =>
@@ -520,6 +562,10 @@ export class ConstraintSolver {
       if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
       if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
       if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+      // JOKER: o hafta dinlenen öğretmene dengeleme sırasında da görev devredilmez
+      if (jokerByWeek[`${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`] === t.id) {
+        return false;
+      }
       // ÇİFT NÖBETTEN MUAF: dengeleme sırasında da ikinci nöbet verilmez
       if ((counts[t.id] || 0) >= 1 && t.doubleDutyExempt) return false;
       
@@ -630,6 +676,7 @@ export class ConstraintSolver {
       startDate: options.startDate,
       endDate: options.endDate,
       includeWeekends: options.includeWeekends,
+      ...(Object.keys(jokerByWeek).length > 0 ? { jokerByWeek } : {}),
       status: 'draft',
       assignments,
       fairnessScore,
@@ -637,7 +684,9 @@ export class ConstraintSolver {
         {
           version: 1,
           timestamp: new Date().toISOString(),
-          note: 'Haftalık Kapsama & Adalet Motoru (v2): her öğretmen haftada 1, gün çiftleri serbest.',
+          note: Object.keys(jokerByWeek).length > 0
+            ? 'Haftalık Kapsama & Adalet Motoru (v2) + Joker Nöbeti: her hafta bir destek/dinlenme öğretmeni.'
+            : 'Haftalık Kapsama & Adalet Motoru (v2): her öğretmen haftada 1, gün çiftleri serbest.',
           assignments: [...assignments],
           fairnessScore,
         },
