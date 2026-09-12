@@ -1,5 +1,15 @@
 import { Teacher, DoubleDutyState } from '../../types';
 
+export function isFirstGradeTeacher(t: Teacher): boolean {
+  const text = `${t.branch || ''} ${t.fixedBlock || ''} ${t.name || ''}`.toLowerCase();
+  return (
+    text.includes('1. sınıf') ||
+    text.includes('1.sınıf') ||
+    text.includes('1-a') || text.includes('1-b') || text.includes('1-c') || text.includes('1-d') ||
+    text.includes('1/a') || text.includes('1/b') || text.includes('1/c') || text.includes('1/d')
+  );
+}
+
 export class DoubleDutyQueueManager {
   private states: Record<string, DoubleDutyState> = {};
 
@@ -26,9 +36,14 @@ export class DoubleDutyQueueManager {
 
     Object.keys(blockGroups).forEach((block) => {
       if (!this.states[block]) {
-        // Sort deterministically by past duties or name
+        // Sort deterministically: 1st grade teachers go LAST in double duty queue
         const teacherIds = blockGroups[block]
-          .sort((a, b) => (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name))
+          .sort((a, b) => {
+            const aIs1 = isFirstGradeTeacher(a) ? 1 : 0;
+            const bIs1 = isFirstGradeTeacher(b) ? 1 : 0;
+            if (aIs1 !== bIs1) return aIs1 - bIs1;
+            return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
+          })
           .map((t) => t.id);
 
         this.states[block] = {
