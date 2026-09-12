@@ -155,6 +155,13 @@ export interface DutyAssignment {
   conflictReason?: string;
 }
 
+export interface DoubleDutyState {
+  block: string;
+  cycleNumber: number;
+  queue: string[]; // teacherIds in FIFO order
+  completedInCurrentCycle: string[]; // teacherIds who finished double duty in this cycle
+}
+
 export interface FairnessScoreResult {
   overallScore: number;        // 0-100
   dutyCountScore: number;      // 0-100
@@ -162,6 +169,8 @@ export interface FairnessScoreResult {
   dayDistributionScore: number;// 0-100
   areaRotationScore: number;   // 0-100
   fridayFairnessScore: number; // 0-100
+  doubleDutyFairnessScore?: number; // 0-100
+  restBalanceScore?: number;   // 0-100
   explanations: string[];
 }
 
