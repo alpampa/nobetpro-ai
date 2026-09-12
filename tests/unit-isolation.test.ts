@@ -8,6 +8,7 @@ import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimize
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
 import { DEMO_TEACHERS, DEMO_AREAS } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
+import { getWeekNumber } from '../src/lib/utils';
 import type { DutyArea, Teacher } from '../src/types';
 
 const blockOfArea = (a: DutyArea): string => {
@@ -166,6 +167,113 @@ const plans = [
   );
   const allBlocksUsed = Object.keys(perBlock).length === 3;
   record('U4', 'Her birim kendi yuvalarını kendi kadrosuyla dolduruyor', allBlocksUsed, detail);
+}
+
+// ---------------------------------------------------------------- U5
+{
+  // AYNI HAFTA AYNI ALAN YASAĞI: dönerli rotasyon MÜMKÜN olan birimlerde ihlal olmamalı.
+  // (2 öğretmenli tek-alanlı birimlerde matematiksel olarak zorunludur.)
+  let avoidableRepeats = 0;
+  let forcedRepeats = 0;
+  const samples: string[] = [];
+  plans.forEach((p) => {
+    const plan = AssignmentOptimizer.generatePlan(
+      { title: p.label, startDate: p.start, endDate: p.end, includeWeekends: p.label.includes('Hafta sonu') },
+      DEMO_TEACHERS,
+      DEMO_AREAS,
+      MEB_2026_HOLIDAYS,
+      DEFAULT_RULES
+    );
+    const byTeacherWeekArea: Record<string, Record<string, number>> = {};
+    plan.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const dt = new Date(a.date + 'T00:00:00');
+      const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+      const k = `${wk}|${a.teacherId}`;
+      byTeacherWeekArea[k] = byTeacherWeekArea[k] || {};
+      byTeacherWeekArea[k][a.areaId] = (byTeacherWeekArea[k][a.areaId] || 0) + 1;
+    });
+    Object.entries(byTeacherWeekArea).forEach(([k, byArea]) => {
+      const teacherId = k.split('|')[1];
+      const t = DEMO_TEACHERS.find((x) => x.id === teacherId);
+      if (!t) return;
+      const block = blockOfTeacher(t);
+      Object.entries(byArea).forEach(([areaId, count]) => {
+        if (count < 2) return;
+        const area = DEMO_AREAS.find((x) => x.id === areaId);
+        if (!area) return;
+        const blockTeachers = DEMO_TEACHERS.filter(
+          (x) => x.active && x.role !== 'Müdür Yardımcısı' && blockOfTeacher(x) === block
+        ).length;
+        const rotationPossible = blockTeachers >= 5; // 5 günlük haftada her gün farklı öğretmen
+        if (rotationPossible) {
+          avoidableRepeats++;
+          if (samples.length < 3) samples.push(`${t.name} — ${area.name} (${count} kez)`);
+        } else {
+          forcedRepeats++;
+        }
+      });
+    });
+  });
+  record(
+    'U5',
+    'Aynı hafta aynı alan: dönerli rotasyon mümkün olan birimlerde tekrar YOK',
+    avoidableRepeats === 0,
+    [
+      `Test edilen plan: ${plans.length}`,
+      `Kaçınılabilir tekrar (kadro yeterli ama tekrar var): ${avoidableRepeats} (0 olmalı)`,
+      `Zorunlu tekrar (2 öğretmen / 5 günlük alan): ${forcedRepeats}`,
+      samples.length ? `Hatalı örnekler: ${samples.join(' | ')}` : 'Kaçınılabilir tekrar yok',
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- U6
+{
+  // "Aynı hafta aynı alana ikinci nöbet yasak" MUTLAK olsaydı kaç yuva boş kalırdı?
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'Ekim', startDate: '2026-10-05', endDate: '2026-10-30', includeWeekends: false },
+    DEMO_TEACHERS,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+  const weekKeys = Array.from(
+    new Set(
+      plan.assignments.map((a) => {
+        const d = new Date(a.date + 'T00:00:00');
+        return `${d.getFullYear()}-${Math.floor(d.getTime() / 604800000)}`;
+      })
+    )
+  );
+  let unfillable = 0;
+  const details: string[] = [];
+  DEMO_AREAS.forEach((area) => {
+    const block = blockOfArea(area);
+    const staff = DEMO_TEACHERS.filter(
+      (t) => t.active && t.role !== 'Müdür Yardımcısı' && blockOfTeacher(t) === block
+    ).length;
+    // hafta başına ortalama nöbet günü
+    const areaAssignments = plan.assignments.filter((a) => a.areaId === area.id).length;
+    const daysPerWeek = Math.round(areaAssignments / Math.max(1, weekKeys.length));
+    const empty = Math.max(0, daysPerWeek - Math.min(daysPerWeek, staff));
+    if (empty > 0) {
+      unfillable += empty * weekKeys.length;
+      details.push(`${area.name}: ${daysPerWeek} gün/hafta, ${staff} öğretmen → haftada ${empty} yuva boş`);
+    }
+  });
+  const actualEmpty = plan.assignments.filter((a) => !a.teacherId).length;
+  record(
+    'U6',
+    'Kural mutlak olsaydı oluşacak boş yuva sayısı ölçüldü (karar için kanıt)',
+    actualEmpty === 0 && unfillable > 0,
+    [
+      `"Aynı hafta aynı alana ikinci nöbet yasak" MUTLAK olsaydı: ${unfillable} yuva ATANMADI olurdu`,
+      ...details,
+      `Mevcut durumda boş yuva: ${actualEmpty} (zorunlu tekrarlara izin verilerek dolduruldu)`,
+      `Sonuç: kural mutlak uygulanırsa "Atanmadı" kaçınılmazdır → kadro/gün azaltma ya da Ortak Alan gerekir.`,
+    ]
+  );
 }
 
 const failed = checks.filter((c) => !c.pass);

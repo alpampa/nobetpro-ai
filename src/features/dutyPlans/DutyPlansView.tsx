@@ -77,6 +77,9 @@ interface DutyPlansViewProps {
 
 export type ViewTab = 'week' | 'day' | 'month' | 'area' | 'teacher';
 
+/** Gün kısaltmaları (çift nöbet rozetinde gün çiftini göstermek için) */
+const DAYS_TR_SHORT = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+
 export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   school,
   plan,
@@ -570,7 +573,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     branch: string;
     role: string;
   }
-  const doubleDutyInfo: Record<string, { count: number; index: number; manual: boolean }> = {};
+  const doubleDutyInfo: Record<string, { count: number; index: number; manual: boolean; pair: string }> = {};
   const doubleStats: Record<string, DoubleStat> = {};
   {
     const byKey: Record<string, DutyAssignment[]> = {};
@@ -607,12 +610,19 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
       const ordered = [...list].sort((x, y) => x.date.localeCompare(y.date));
       const isManualOnly = counted.length < 2;
+      const dayAbbr = (d: number) => DAYS_TR_SHORT[d] || '';
       ordered.forEach((a) => {
         if (a.manualDoubleDutyOff) return;
+        // Aynı haftadaki diğer nöbet günleri → rozette "Pzt + Per" olarak gösterilir
+        const others = ordered
+          .filter((x) => x.id !== a.id && !x.manualDoubleDutyOff)
+          .map((x) => dayAbbr(x.dayOfWeek))
+          .join(' + ');
         doubleDutyInfo[a.id] = {
           count: counted.length,
           index: ordered.indexOf(a) + 1,
           manual: isManualOnly || !!a.manualDoubleDuty,
+          pair: others,
         };
       });
       const st = doubleStats[teacherId];
@@ -1236,14 +1246,30 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                     </span>
                                   )}
                                   {doubleDutyInfo[assignment.id] && (
-                                    <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-orange-500 text-white text-[9px] font-black tracking-wide shadow-sm">
-                                      🔁 ÇİFT NÖBET{' '}
-                                      {doubleDutyInfo[assignment.id].count >= 2
-                                        ? `${doubleDutyInfo[assignment.id].index}/${doubleDutyInfo[assignment.id].count}`
-                                        : '(elle)'}
-                                      {assignment.teacherId && doubleStats[assignment.teacherId]
-                                        ? ` • ${doubleStats[assignment.teacherId].points} P`
-                                        : ''}
+                                    <span
+                                      title={
+                                        doubleDutyInfo[assignment.id].pair
+                                          ? `Bu öğretmenin bu haftaki diğer nöbeti: ${doubleDutyInfo[assignment.id].pair}${
+                                              assignment.teacherId && doubleStats[assignment.teacherId]
+                                                ? ` • Toplam çift nöbet puanı: ${doubleStats[assignment.teacherId].points}`
+                                                : ''
+                                            }`
+                                          : 'Yönetici tarafından çift nöbet olarak işaretlendi'
+                                      }
+                                      className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[9px] font-black tracking-wide shadow-sm"
+                                    >
+                                      <span className="bg-white/30 rounded px-1 leading-none py-0.5">⚡²</span>
+                                      <span>
+                                        ÇİFT NÖBET{' '}
+                                        {doubleDutyInfo[assignment.id].count >= 2
+                                          ? `${doubleDutyInfo[assignment.id].index}/${doubleDutyInfo[assignment.id].count}`
+                                          : '(elle)'}
+                                      </span>
+                                      {doubleDutyInfo[assignment.id].pair && (
+                                        <span className="font-bold opacity-95">
+                                          · {doubleDutyInfo[assignment.id].pair}
+                                        </span>
+                                      )}
                                     </span>
                                   )}
                                   {assignment.manualDoubleDutyOff && (
@@ -1251,9 +1277,9 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                       Çift nöbet sayılmadı
                                     </span>
                                   )}
-                                  {isDoubleDutyInWeek && (
+                                  {isDoubleDutyInWeek && !doubleDutyInfo[assignment.id] && (
                                     <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-orange-900 bg-orange-100 border border-orange-300 px-1.5 py-0.5 rounded-md mt-1">
-                                      ⚡ Çift Nöbet (2. Görev)
+                                      ⚡² Çift Nöbet (2. Görev)
                                     </span>
                                   )}
                                 </div>
@@ -1428,11 +1454,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       )}{' '}
                       {!assignment.manuallyCleared && <span>({assignment.teacherRole})</span>}
                       {doubleDutyInfo[assignment.id] && (
-                        <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black">
-                          🔁 ÇİFT NÖBET{' '}
+                        <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[10px] font-black">
+                          <span className="bg-white/30 rounded px-1 leading-none py-0.5">⚡²</span>
+                          ÇİFT NÖBET{' '}
                           {doubleDutyInfo[assignment.id].count >= 2
                             ? `${doubleDutyInfo[assignment.id].index}/${doubleDutyInfo[assignment.id].count}`
                             : '(elle)'}
+                          {doubleDutyInfo[assignment.id].pair && (
+                            <span className="opacity-95">· {doubleDutyInfo[assignment.id].pair}</span>
+                          )}
                         </span>
                       )}
                     </p>
@@ -1599,6 +1629,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             <p className="text-[11px] text-slate-600 mt-1">
               Çift nöbetten muaf tutulan öğretmen: <b>{doubleDutyExemptTeachers.length} kişi</b>. Muafiyet, öğretmen kartındaki
               “Çift Nöbetten Muaf” anahtarı ile verilir ve bu öğretmenlere aynı hafta ikinci nöbet yazılmaz.
+            </p>
+            <p className="text-[11px] text-slate-600 mt-1">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[9px] font-black mr-1">
+                <span className="bg-white/30 rounded px-1 leading-none py-0.5">⚡²</span>
+                ÇİFT NÖBET 1/2 · Pzt + Per
+              </span>
+              rozeti, o hafta <b>iki nöbeti</b> olan öğretmenin <b>her iki nöbetinde</b> görünür. Rozetteki <b>1/2</b>
+              kaçıncı nöbet olduğunu, <b>Pzt + Per</b> ise o haftaki nöbet günlerini gösterir. Fare ile üzerine
+              gelindiğinde öğretmenin toplam çift nöbet puanı görünür.
             </p>
           </div>
 

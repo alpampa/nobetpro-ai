@@ -9,6 +9,7 @@ export type ViolationCategory =
   | 'coverage'
   | 'forbidden-pair'
   | 'rest'
+  | 'rotation'
   | 'staffing'
   | 'exemption'
   | 'balance'
@@ -377,6 +378,66 @@ export class ViolationEngine {
     });
 
     // ------------------------------------------------------------------
+    // 3b) AYNI HAFTA AYNI ALAN — dönerli rotasyon kuralı
+    //     Bir öğretmen aynı hafta içinde aynı nöbet alanına ikinci kez yazılamaz.
+    // ------------------------------------------------------------------
+    {
+      const byTeacherWeekArea: Record<string, Record<string, string[]>> = {};
+      assignments.forEach((a) => {
+        if (!a.teacherId) return;
+        const wk = this.weekKeyOf(a.date);
+        const k = `${wk}|${a.teacherId}`;
+        if (!byTeacherWeekArea[k]) byTeacherWeekArea[k] = {};
+        if (!byTeacherWeekArea[k][a.areaId]) byTeacherWeekArea[k][a.areaId] = [];
+        byTeacherWeekArea[k][a.areaId].push(a.date);
+      });
+
+      Object.entries(byTeacherWeekArea).forEach(([k, byArea]) => {
+        const [wk, teacherId] = k.split('|');
+        const t = teachers.find((x) => x.id === teacherId);
+        if (!t) return;
+        const block = this.blockOfTeacher(t);
+        const staff = blockStaffCount(block);
+
+        Object.entries(byArea).forEach(([areaId, dates]) => {
+          if (dates.length < 2) return;
+          const area = areaById.get(areaId);
+          if (!area) return;
+          // Bu alanın o hafta kaç nöbet günü var? (yuvarlanabilir mi?)
+          const areaDays = new Set(
+            assignments.filter((x) => x.areaId === areaId && this.weekKeyOf(x.date) === wk).map((x) => x.date)
+          ).size;
+          const rotationPossible = staff >= areaDays;
+          const dayList = [...dates].sort().map((d) => getDayNameTR(d)).join(', ');
+
+          if (rotationPossible) {
+            violations.push({
+              id: `area-repeat-${wk}-${teacherId}-${areaId}`,
+              severity: 'warning',
+              category: 'rotation',
+              title: 'Aynı hafta aynı alana ikinci nöbet',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${area.name} alanına ${dates.length} kez yazılmış (${dayList}). Aynı hafta aynı alana ikinci nöbet yazılmamalıdır; bu birimde kadro yeterli olduğu için dönerli çalışabilir.`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk), areaName: area.name },
+              suggestion:
+                'Nöbeti aynı birimde bu alana hiç yazılmamış bir öğretmene devredin; böylece alan içinde tam dönerli rotasyon sağlanır.',
+            });
+          } else {
+            violations.push({
+              id: `area-repeat-forced-${wk}-${teacherId}-${areaId}`,
+              severity: 'info',
+              category: 'rotation',
+              title: 'Dönerli rotasyon zorunlu tekrar: aynı hafta aynı alan',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${area.name} alanına ${dates.length} kez yazılmış (${dayList}). ${block} biriminde bu alanın ${areaDays} nöbet günü var ama yalnızca ${staff} öğretmen bulunuyor; her öğretmen alana haftada bir kez yazılsa ${areaDays - staff} yuva boş kalırdı. Boş yuva bırakmamak için tekrar zorunludur.`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk), areaName: area.name },
+              suggestion:
+                'Tam dönerli rotasyon için bu birimde kadro artırılmalı, günlük nöbetçi sayısı azaltılmalı ya da alan "Ortak Alan" yapılarak diğer birimden destek alınmalıdır.',
+            });
+          }
+        });
+      });
+    }
+
+    // ------------------------------------------------------------------
     // 4) İZİN / MUAFİYET / UYGUNLUK İHLALLERİ
     // ------------------------------------------------------------------
     assignments.forEach((a) => {
@@ -642,6 +703,15 @@ export class ViolationEngine {
             : `${violations.filter((v) => v.category === 'unit').length} ihlal`,
         ok: violations.filter((v) => v.category === 'unit').length === 0,
         severity: 'critical',
+      },
+      {
+        label: 'Dönerli alan rotasyonu',
+        value:
+          violations.filter((v) => v.category === 'rotation' && v.severity === 'warning').length === 0
+            ? 'Uygun'
+            : `${violations.filter((v) => v.category === 'rotation' && v.severity === 'warning').length} ihlal`,
+        ok: violations.filter((v) => v.category === 'rotation' && v.severity === 'warning').length === 0,
+        severity: 'warning',
       },
       {
         label: 'Kadro zorunlu çift',

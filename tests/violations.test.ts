@@ -59,10 +59,25 @@ const baseReport = ViolationEngine.analyze(
 // ---------------------------------------------------------------- V2
 {
   const plan = clone(basePlan);
-  const target = plan.assignments.find((a) => !!a.teacherId && !a.manuallyCleared)!;
+  // O hafta YALNIZCA 1 nöbeti olan bir öğretmenin nöbetini boşaltalım; böylece kesin olarak
+  // hem "boş yuva" hem "haftalık kapsama" bulgusu oluşur (2 nöbeti olan öğretmende kapsama bozulmaz).
+  const weekKeyOf = (d: string) => {
+    const dt = new Date(d + 'T00:00:00');
+    return `${dt.getFullYear()}-${dt.getMonth()}-${Math.floor(dt.getTime() / 604800000)}`;
+  };
+  const counts: Record<string, number> = {};
+  plan.assignments.forEach((a) => {
+    if (!a.teacherId) return;
+    const k = `${weekKeyOf(a.date)}|${a.teacherId}`;
+    counts[k] = (counts[k] || 0) + 1;
+  });
+  const target =
+    plan.assignments.find(
+      (a) => !!a.teacherId && counts[`${weekKeyOf(a.date)}|${a.teacherId}`] === 1
+    ) || plan.assignments.find((a) => !!a.teacherId)!;
+  const tName = target.teacherName;
   target.teacherId = null;
   target.teacherName = '';
-  const tName = basePlan.assignments.find((a) => a.id === target.id)!.teacherName;
   const report = ViolationEngine.analyze(plan, DEMO_TEACHERS, DEMO_AREAS, DEFAULT_RULES.hard, MEB_2026_HOLIDAYS);
   const emptyViolation = report.violations.find((v) => v.category === 'empty-slot');
   const coverageViolations = report.violations.filter((v) => v.category === 'coverage');

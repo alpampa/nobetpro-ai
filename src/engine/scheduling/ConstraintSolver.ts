@@ -247,6 +247,8 @@ export class ConstraintSolver {
     const remainingQuota = (t: Teacher) => (quota[t.id] || 0) - (periodCount[t.id] || 0);
     const forcedSlots = new Set<string>();
     const borrowedSlots = new Set<string>();
+    /** Aynı hafta aynı alana ikinci kez yazılan (zorunlu tekrar) yuvalar */
+    const repeatAreaSlots = new Set<string>();
     /** Sabit nöbet yeri olan yuvalar (alana kalıcı atanmış öğretmen) */
     const fixedAreaSlots = new Set<string>();
     const fixedAreaTeacher: Record<string, string> = {};
@@ -359,6 +361,8 @@ export class ConstraintSolver {
       const weekCount: Record<string, number> = {};
       const weekDays: Record<string, number[]> = {};
       const dayTaken: Record<string, boolean> = {};
+      /** Bu hafta öğretmen → alan → kaç kez (aynı alana ikinci nöbet yasağı için) */
+      const weekAreaCount: Record<string, Record<string, number>> = {};
 
       const canAssign = (
         t: Teacher,
@@ -371,6 +375,8 @@ export class ConstraintSolver {
           ignoreJoker?: boolean;
           ignoreAreaRotation?: boolean;
           ignoreProtectedArea?: boolean;
+          /** Aynı hafta aynı alana ikinci nöbet yazmaya izin ver (yalnızca son çare) */
+          allowRepeatArea?: boolean;
         }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
@@ -385,6 +391,13 @@ export class ConstraintSolver {
         if ((weekCount[t.id] || 0) >= 1 && t.doubleDutyExempt) return false;
         if (!opts?.ignoreLimit && (weekCount[t.id] || 0) >= t.weeklyLimit) return false;
         if (dayTaken[`${t.id}|${slot.dateStr}`]) return false;
+
+        // AYNI HAFTA AYNI ALAN KURALI: Bir öğretmen aynı hafta içinde aynı nöbet alanına
+        // İKİNCİ kez yazılamaz (dönerli rotasyonun temel şartı). Yalnızca boş yuva bırakmamak
+        // için son çare fazlarında esnetilir ve raporlanır.
+        if (!opts?.allowRepeatArea && (weekAreaCount[t.id]?.[slot.area.id] || 0) >= 1) {
+          return false;
+        }
 
         const isMatchingBlock = (teacher: Teacher, s: Slot): boolean => {
           const b = blockOf(s.area);
@@ -456,10 +469,15 @@ export class ConstraintSolver {
 
       const assign = (t: Teacher, slot: Slot) => {
         if (clearedSlotKeys.has(slot.key)) return; // Elle boşaltılan yuva korunur
+        // AYNI HAFTA AYNI ALAN KURALI: bu öğretmen bu hafta aynı alana ikinci kez
+        // yazılıyorsa işaretle (yalnızca boş yuva bırakmamak için son çare fazlarında olur).
+        if ((weekAreaCount[t.id]?.[slot.area.id] || 0) >= 1) repeatAreaSlots.add(slot.key);
         slotTeacher[slot.key] = t;
         weekCount[t.id] = (weekCount[t.id] || 0) + 1;
         periodCount[t.id] = (periodCount[t.id] || 0) + 1;
         periodDifficulty[t.id] = (periodDifficulty[t.id] || 0) + (slot.area.difficultyWeight || 1);
+        if (!weekAreaCount[t.id]) weekAreaCount[t.id] = {};
+        weekAreaCount[t.id][slot.area.id] = (weekAreaCount[t.id][slot.area.id] || 0) + 1;
         areaCount[t.id][slot.area.id] = (areaCount[t.id][slot.area.id] || 0) + 1;
         dayHistory[t.id][slot.dayOfWeek] = (dayHistory[t.id][slot.dayOfWeek] || 0) + 1;
         if (!weekDays[t.id]) weekDays[t.id] = [];
@@ -641,7 +659,7 @@ export class ConstraintSolver {
         });
 
       // FAZ 4 — SON ÇARE (BOŞ YUVA KESİNLİKLE BIRAKILMAZ):
-      // Gün aralığı tercihi esnetilir; birim izolasyonu ve Pazartesi+Cuma yasağı korunur.
+      // Gün aralığı ve aynı-alan tekrarı tercihi esnetilir; birim izolasyonu ve Pzt+Cuma yasağı korunur.
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
@@ -650,6 +668,7 @@ export class ConstraintSolver {
               ignoreLimit: true,
               ignoreJoker: true,
               ignoreGap: true,
+              allowRepeatArea: true,
             })
           );
           if (candidates.length === 0) return;
@@ -663,7 +682,7 @@ export class ConstraintSolver {
           forcedSlots.add(slot.key);
         });
 
-      // FAZ 5 — SON TAMAMLAMA: birim içinde limit + dinlenme tercihi tamamen esnetilir.
+      // FAZ 5 — SON TAMAMLAMA: birim içinde limit, dinlenme ve aynı-alan tercihi esnetilir.
       // Birim izolasyonu KORUNUR; hiçbir yuva boş bırakılmaz.
       weekSlots
         .filter((s) => !slotTeacher[s.key])
@@ -673,6 +692,7 @@ export class ConstraintSolver {
               ignoreLimit: true,
               ignoreJoker: true,
               ignoreGap: true,
+              allowRepeatArea: true,
             })
           );
           if (candidates.length === 0) return;
@@ -705,14 +725,19 @@ export class ConstraintSolver {
           teacherName: t.name,
           teacherRole: t.role,
           isLocked: fixedAreaSlots.has(slot.key),
-          explanation: fixedAreaSlots.has(slot.key)
+          explanation: repeatAreaSlots.has(slot.key)
+            ? `${slot.area.name} nöbeti; bu birimde haftalık yuva sayısı kadroyu aştığı için aynı alana ikinci kez yazıldı (zorunlu tekrar — boş yuva bırakılmadı).`
+            : fixedAreaSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; bu alana kalıcı (sabit) olarak atanmış öğretmen olduğu için yazıldı.`
             : forcedSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; kadro/limit dengesi için zorunlu ek görev olarak atandı.`
             : borrowedSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; kapasite dengelemesi (adalet) için farklı bloktan destek olarak atandı.`
-            : `${slot.area.name} nöbeti; haftalık kapsama ve zorluk/gün adaleti dengesiyle atandı.`,
-          conflictLevel: 'none',
+            : `${slot.area.name} nöbeti; haftalık kapsama ve dönerli rotasyon dengesiyle atandı.`,
+          conflictLevel: repeatAreaSlots.has(slot.key) ? 'warning' : 'none',
+          conflictReason: repeatAreaSlots.has(slot.key)
+            ? 'Aynı hafta aynı alana ikinci nöbet: bu birimde kadro, haftalık yuva sayısını karşılamıyor.'
+            : undefined,
         };
       }
       if (clearedSlotKeys.has(slot.key)) {
@@ -956,6 +981,18 @@ export class ConstraintSolver {
         if (!area.isShared && (b === 'Okul Öncesi' || b === 'Anaokulu') !== isPreTeacher(t)) return false;
 
         const targetMs = new Date(a.date + 'T00:00:00').getTime();
+        // AYNI HAFTA AYNI ALAN YASAĞI (dönerli rotasyon)
+        if (
+          assignments.some(
+            (x) =>
+              x.teacherId === t.id &&
+              x.areaId === a.areaId &&
+              x.id !== a.id &&
+              weekKeyOf(x.date) === weekKeyOf(a.date)
+          )
+        ) {
+          return false;
+        }
         for (const d of datesByTeacher[t.id] || []) {
           if (d === a.date) return false; // aynı gün iki nöbet olmaz
           const dayDiff = Math.abs(Math.round((targetMs - new Date(d + 'T00:00:00').getTime()) / 86400000));
@@ -1106,6 +1143,21 @@ export class ConstraintSolver {
             (x) => x.teacherId === t.id && weekKeyOf(x.date) === incomingWeek && x.id !== outgoing.id
           ).length;
           if (sameWeekDuties >= 1) return false;
+        }
+
+        // AYNI HAFTA AYNI ALAN YASAĞI: öğretmen bu hafta bu alana zaten yazılmışsa devralamaz.
+        // (Dönerli rotasyonun temel şartı.)
+        if (
+          list.some(
+            (x) =>
+              x.teacherId === t.id &&
+              x.areaId === incoming.areaId &&
+              x.id !== outgoing.id &&
+              x.id !== incoming.id &&
+              weekKeyOf(x.date) === incomingWeek
+          )
+        ) {
+          return false;
         }
 
         for (const x of list) {

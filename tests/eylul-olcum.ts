@@ -133,4 +133,55 @@ console.log(
     plan.assignments.filter((a) => DEMO_TEACHERS.find((t) => t.id === a.teacherId)?.role === 'Müdür Yardımcısı').length
   }`
 );
+
+// ---------------------------------------------------------------------------
+// AYNI HAFTA AYNI ALAN — zorunlu tekrarlar
+// ---------------------------------------------------------------------------
+console.log('\nAYNI HAFTA AYNI ALAN (DÖNERLİ ROTASYON)');
+let repeatCount = 0;
+const byTW: Record<string, Record<string, number>> = {};
+plan.assignments.forEach((a) => {
+  if (!a.teacherId) return;
+  const k = `${a.teacherId}|${weekKey(a.date)}`;
+  byTW[k] = byTW[k] || {};
+  byTW[k][a.areaId] = (byTW[k][a.areaId] || 0) + 1;
+});
+Object.entries(byTW).forEach(([k, byArea]) => {
+  const name = DEMO_TEACHERS.find((t) => t.id === k.split('|')[0])?.name || '?';
+  Object.entries(byArea).forEach(([areaId, c]) => {
+    if (c < 2) return;
+    repeatCount++;
+    const areaName = DEMO_AREAS.find((x) => x.id === areaId)?.name || '?';
+    console.log(`  ⚠️ AYNI ALANA ${c} KEZ: ${name} — ${areaName} (${k.split('|')[1]})`);
+  });
+});
+console.log(`  Zorunlu tekrar sayısı: ${repeatCount}`);
+
+// ---------------------------------------------------------------------------
+// "AYNI HAFTA AYNI ALANA İKİNCİ NÖBET YASAK" KURALI MUTLAK OLSAYDI NE OLURDU?
+// ---------------------------------------------------------------------------
+console.log('\nKURAL ÇAKIŞMA ANALİZİ — "aynı hafta aynı alana ikinci nöbet yasak" MUTLAK olsaydı:');
+const weeks = Array.from(new Set(plan.assignments.map((a) => weekKey(a.date)))).sort();
+let totalUnfillable = 0;
+weeks.forEach((wk) => {
+  DEMO_AREAS.forEach((area) => {
+    const areaDays = new Set(
+      plan.assignments.filter((a) => a.areaId === area.id && weekKey(a.date) === wk).map((a) => a.date)
+    ).size;
+    if (areaDays === 0) return;
+    const block = blockOfArea(area);
+    const staff = DEMO_TEACHERS.filter(
+      (t) => t.active && t.role !== 'Müdür Yardımcısı' && blockOfTeacher(t) === block
+    ).length;
+    const fillable = Math.min(areaDays, staff);
+    const empty = areaDays - fillable;
+    if (empty > 0) {
+      totalUnfillable += empty;
+      console.log(
+        `  ${wk}: ${area.name} (${block}) → ${areaDays} nöbet günü, ${staff} öğretmen → en fazla ${fillable} doldurulabilir, ${empty} yuva BOŞ KALIR`
+      );
+    }
+  });
+});
+console.log(`  TOPLAM: ${totalUnfillable} yuva "Atanmadı" olurdu (kabul edilemez).`);
 console.log('================================================================================');
