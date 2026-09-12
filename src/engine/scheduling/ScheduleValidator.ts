@@ -299,6 +299,15 @@ export class ScheduleValidator {
         const d2 = new Date(dates[i] + 'T00:00:00');
         const diffDays = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
 
+        const getMondayTime = (dateObj: Date) => {
+          const day = dateObj.getDay();
+          const diffToMonday = dateObj.getDate() - day + (day === 0 ? -6 : 1);
+          const mondayDate = new Date(dateObj);
+          mondayDate.setDate(diffToMonday);
+          mondayDate.setHours(0, 0, 0, 0);
+          return mondayDate.getTime();
+        };
+
         if (diffDays <= 1) {
           restPeriodPass = false;
           violations.push({
@@ -314,6 +323,14 @@ export class ScheduleValidator {
             testName: 'Cuma -> Pazartesi Hafta Sonu Sıkışması',
             severity: 'error',
             message: `${t.name} öğretmenine ${dates[i - 1]} Cuma ve ${dates[i]} Pazartesi nöbet verilmiştir. Dinlenme süresi yetersizdir.`,
+          });
+        } else if (getMondayTime(d1) === getMondayTime(d2) && Math.min(d1.getDay(), d2.getDay()) === 1 && Math.max(d1.getDay(), d2.getDay()) === 5) {
+          restPeriodPass = false;
+          violations.push({
+            testId: 'TEST_6_MONDAY_FRIDAY',
+            testName: 'Pazartesi + Cuma Çift Nöbet İhlali',
+            severity: 'error',
+            message: `${t.name} öğretmenine aynı hafta içinde Pazartesi (${dates[i - 1]}) ve Cuma (${dates[i]}) günlerinde çift nöbet yazılmıştır. Pazartesi + Cuma çift nöbeti KESİNLİKLE YASAKTIR!`,
           });
         }
       }

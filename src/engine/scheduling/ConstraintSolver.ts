@@ -173,6 +173,7 @@ export class ConstraintSolver {
       const periodDutyTracker: Record<string, number> = {};
       const dailyAssigned: Record<string, string[]> = {};
       const teacherWeeklyAreas: Record<string, Record<number, string[]>> = {};
+      const teacherWeeklyDays: Record<string, Record<number, number[]>> = {};
       const lastDutyDateTracker: Record<string, string> = {};
       const teacherLastAreaId: Record<string, string> = {};
       const teacherLastAreaType: Record<string, string> = {};
@@ -181,6 +182,7 @@ export class ConstraintSolver {
       validTeachers.forEach((t) => {
         periodDutyTracker[t.id] = 0;
         teacherWeeklyAreas[t.id] = {};
+        teacherWeeklyDays[t.id] = {};
         teacherAreaCounts[t.id] = {};
         if (t.lastDutyDate) lastDutyDateTracker[t.id] = t.lastDutyDate;
       });
@@ -253,7 +255,32 @@ export class ConstraintSolver {
           }
         }
 
-        // Consecutive days & Rest Gap
+        // KESİNLİKLE YASAK ÇİFT NÖBET GÜN KOMBİNASYONLARI (AYNI HAFTA İÇİNDE):
+        // 1) Pazartesi (1) ve Cuma (5) ÇİFT NÖBETİ KESİNLİKLE YASAKTIR!
+        // 2) Ardışık gün nöbetleri KESİNLİKLE YASAKTIR! (En az 1 veya 2 gün aralık olmalıdır)
+        if (!isSpecialBlock) {
+          const existingDaysInWeek = teacherWeeklyDays[teacher.id]?.[slot.weekNum] || [];
+          if (existingDaysInWeek.length > 0) {
+            const currentDay = slot.dayOfWeek;
+            for (const prevDay of existingDaysInWeek) {
+              const minDay = Math.min(prevDay, currentDay);
+              const maxDay = Math.max(prevDay, currentDay);
+
+              // PAZARTESİ - CUMA ÇİFT NÖBETİ KESİNLİKLE YASAK!
+              if (minDay === 1 && maxDay === 5) {
+                return false;
+              }
+
+              // ARDIŞIK GÜN ÇİFT NÖBETİ YASAK! (En az 1 gün boşluk olmak zorunda)
+              if (maxDay - minDay <= 1) {
+                return false;
+              }
+            }
+          }
+        }
+
+        // ACROSS-WEEK SPACING RULE:
+        // Cuma günü nöbet tutan öğretmen takip eden haftanın Pazartesi günü nöbet tutamaz (3 gün fark)
         if (!isSpecialBlock && lastDutyDateTracker[teacher.id]) {
           const lastD = new Date(lastDutyDateTracker[teacher.id] + 'T00:00:00');
           const currD = new Date(slot.dateStr + 'T00:00:00');
@@ -261,10 +288,8 @@ export class ConstraintSolver {
 
           if (diffDays <= 1) return false; // Consecutive workdays forbidden
 
-          // Friday to Monday tight gap check
-          if (diffDays === 3 && lastD.getDay() === 5 && currD.getDay() === 1) {
-            const weekCount = (teacherWeeklyAreas[teacher.id]?.[slot.weekNum] || []).length;
-            if (weekCount >= teacher.weeklyLimit) return false;
+          if (diffDays <= 3 && lastD.getDay() === 5 && currD.getDay() === 1) {
+            return false; // Cuma -> Pazartesi geçişi KESİNLİKLE YASAK!
           }
         }
 
@@ -290,10 +315,28 @@ export class ConstraintSolver {
 
         const block = slot.area.block || 'İlkokul';
 
-        // Tie-breaker shuffling with priority
+        // Tie-breaker shuffling with priority: Prefer 2-day gap (Pzt-Prş: 1,4 or Salı-Cuma: 2,5)
         candidateTeachers.sort((a, b) => {
           const countDiff = currentPeriodCount(a.id) - currentPeriodCount(b.id);
           if (countDiff !== 0) return countDiff;
+
+          // Double duty day spacing score preference
+          const existingDaysA = teacherWeeklyDays[a.id]?.[slot.weekNum] || [];
+          const existingDaysB = teacherWeeklyDays[b.id]?.[slot.weekNum] || [];
+          
+          let bonusA = 0;
+          if (existingDaysA.length > 0) {
+            const gapA = Math.abs(existingDaysA[0] - slot.dayOfWeek);
+            if (gapA === 3) bonusA = 100; // İdeal 2 gün boşluk (Pzt-Prş veya Salı-Cuma)
+          }
+
+          let bonusB = 0;
+          if (existingDaysB.length > 0) {
+            const gapB = Math.abs(existingDaysB[0] - slot.dayOfWeek);
+            if (gapB === 3) bonusB = 100;
+          }
+
+          if (bonusA !== bonusB) return bonusB - bonusA;
 
           const qPriorityA = qManager.getQueuePriority(a.id, block);
           const qPriorityB = qManager.getQueuePriority(b.id, block);
@@ -312,6 +355,9 @@ export class ConstraintSolver {
           if (!teacherWeeklyAreas[t.id][slot.weekNum]) teacherWeeklyAreas[t.id][slot.weekNum] = [];
           teacherWeeklyAreas[t.id][slot.weekNum].push(slot.area.id);
 
+          if (!teacherWeeklyDays[t.id][slot.weekNum]) teacherWeeklyDays[t.id][slot.weekNum] = [];
+          teacherWeeklyDays[t.id][slot.weekNum].push(slot.dayOfWeek);
+
           if (!teacherAreaCounts[t.id][slot.area.id]) teacherAreaCounts[t.id][slot.area.id] = 0;
           teacherAreaCounts[t.id][slot.area.id] += 1;
 
@@ -328,13 +374,13 @@ export class ConstraintSolver {
             return true;
           }
 
-          // Backtrack (revert state)
+          // Backtrack undo
           assignedTeachersPerSlot[slotIdx] = null;
           periodDutyTracker[t.id] -= 1;
           dailyAssigned[slot.dateStr].pop();
           teacherWeeklyAreas[t.id][slot.weekNum].pop();
+          teacherWeeklyDays[t.id][slot.weekNum].pop();
           teacherAreaCounts[t.id][slot.area.id] -= 1;
-
           if (prevLastDate) lastDutyDateTracker[t.id] = prevLastDate;
           else delete lastDutyDateTracker[t.id];
 

@@ -214,6 +214,8 @@ export class ConstraintEvaluator {
 
           if (diffDays === 1) {
             score -= 300;
+          } else if (lastDate.getDay() === 1 && currDate.getDay() === 5 && diffDays === 4) {
+            score -= 500000; // Monday + Friday in same week strictly penalized
           } else if (diffDays === 2) {
             score += 20;
           } else if (diffDays >= 3) {
