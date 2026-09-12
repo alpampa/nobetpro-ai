@@ -373,16 +373,25 @@ const planA = generate('2026-10-05', '2026-10-09', false);
   }
   details.push('(v/not) minDaysBetweenDuties motor içinde ConstraintSolver tarafından okunmuyor; yalnızca sabit diffDays<=1 kontrolü var.');
 
-  // (vi) enforceFixedBlockOnly
+  // (vi) Blok uyumu: genel alanlara kapasite desteği SERBEST; Özel Eğitim ve İdare KORUMALIDIR
+  const GENERAL_BLOCKS = ['İlkokul', 'Ortaokul', 'Lise', 'Kampüs'];
   const blockViol: string[] = [];
-  if (DEFAULT_RULES.hard.enforceFixedBlockOnly) {
-    f.forEach((a) => {
-      const t = teacherById(a.teacherId);
-      if (t?.fixedBlock && t.fixedBlock !== a.areaBlock) blockViol.push(`${a.date} ${t.name}(fixed=${t.fixedBlock}) -> ${a.areaBlock}`);
-    });
-  }
-  if (blockViol.length) { pass = false; details.push(`(vi) FAIL - Sabit blok ihlali: ${blockViol.length} -> ${blockViol.join(', ')}`); }
-  else details.push('(vi) PASS - enforceFixedBlockOnly: sabit blok dışına atama yok.');
+  f.forEach((a) => {
+    const t = teacherById(a.teacherId);
+    if (!t) return;
+    const areaBlk = a.areaBlock || 'İlkokul';
+    // Özel Eğitim sınıfına yalnızca özel eğitim, İdare'ye yalnızca müdür yardımcısı girebilir
+    if (areaBlk === 'Özel Eğitim') {
+      const ok = t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
+      if (!ok) blockViol.push(`${a.date} ${t.name} -> ÖZEL EĞİTİM (korumalı alan)`);
+    } else if (areaBlk === 'İdare') {
+      if (t.role !== 'Müdür Yardımcısı') blockViol.push(`${a.date} ${t.name} -> İDARE (korumalı alan)`);
+    } else if (GENERAL_BLOCKS.includes(areaBlk)) {
+      // Genel alan: sabit blok dışı destek adalet için serbesttir (sadece bilgi amaçlı sayılır)
+    }
+  });
+  if (blockViol.length) { pass = false; details.push(`(vi) FAIL - Korumalı alan ihlali: ${blockViol.length} -> ${blockViol.join(', ')}`); }
+  else details.push('(vi) PASS - Özel Eğitim ve İdare alanları korumalı; genel alanlarda adalet amaçlı blok dışı destek serbest.');
 
   // (vii) weeklyLimit (hafta bazında, getWeekNumber ile)
   // NOT: Boş yuva bırakmamak için yapılan "zorunlu ek görev" atamaları limit dışıdır ve ihlal sayılmaz.
