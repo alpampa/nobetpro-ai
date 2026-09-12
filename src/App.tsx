@@ -14,6 +14,7 @@ import { ExportHubView } from './features/exportHub/ExportHubView';
 import { SettingsView } from './features/settings/SettingsView';
 import { NotificationCenterView } from './features/notifications/NotificationCenterView';
 import { SchedulingWizardModal } from './features/dutyPlans/SchedulingWizardModal';
+import { DataMismatchModal } from './features/settings/DataMismatchModal';
 import {
   getInitialState,
   saveState,
@@ -26,6 +27,8 @@ import {
   exportZipBackup,
   importBackup,
   importBackupData,
+  hasRosterMismatch,
+  isMismatchNoticeDismissed,
   AppState,
 } from './services/storageService';
 import { generateId } from './lib/utils';
@@ -41,6 +44,9 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
+  const [mismatchDismissed, setMismatchDismissed] = useState<boolean>(() =>
+    isMismatchNoticeDismissed()
+  );
 
   // URL parametresi veya hash kontrolü: Öğretmen Direkt İzleme Modu (Tek sayfa linki)
   const [standalonePlanId, setStandalonePlanId] = useState<string | null>(() => {
@@ -556,6 +562,21 @@ export const App: React.FC = () => {
         existingJokerByWeek={state.currentPlan?.jokerByWeek}
         onPlanGenerated={handlePlanGenerated}
       />
+
+      {/* Tarayıcıdaki veri ile gömülü varsayılan kadro uyuşmuyorsa uyarı (öğretmen modunda gizli) */}
+      {!standalonePlanId && !mismatchDismissed && hasRosterMismatch(state) && (
+        <DataMismatchModal
+          school={state.school}
+          teacherCount={state.teachers.length}
+          areaCount={state.areas.length}
+          sampleTeachers={state.teachers.slice(0, 6).map((t) => ({ id: t.id, name: t.name }))}
+          onLoadEmbeddedDefaults={() => {
+            setMismatchDismissed(true);
+            setState(() => resetToEmbeddedDefaults());
+            setActiveTab('dashboard');
+          }}
+        />
+      )}
     </div>
   );
 };

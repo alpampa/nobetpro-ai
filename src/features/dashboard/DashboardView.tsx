@@ -124,7 +124,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <Users className="w-4 h-4 text-indigo-600" />
           </div>
           <p className="text-2xl font-black text-slate-900">{activeTeachers.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">3 İdareci / 27 Öğretmen</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {activeTeachers.filter((t) => t.role === 'Müdür Yardımcısı').length} İdareci /{' '}
+            {activeTeachers.filter((t) => t.role !== 'Müdür Yardımcısı').length} Öğretmen
+          </p>
         </Card>
 
         {/* Nöbet Alanı */}

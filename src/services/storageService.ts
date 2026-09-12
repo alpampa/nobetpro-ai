@@ -20,6 +20,8 @@ import { ConstraintSolver } from '../engine/scheduling/ConstraintSolver';
 
 const STORAGE_KEY = 'nobetpro_ai_master_state_v1';
 const FACTORY_BASELINE_KEY = 'nobetpro_ai_user_factory_baseline_v1';
+/** "Tarayıcıdaki veri ile varsayılan kadro farklı" uyarısı kullanıcı tarafından kapatıldı mı? */
+const MISMATCH_DISMISSED_KEY = 'nobetpro_ai_mismatch_dismissed_v1';
 
 export interface UserFactoryBaseline {
   school: SchoolProfile;
@@ -162,6 +164,7 @@ export function getInitialState(): AppState {
         try {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(FACTORY_BASELINE_KEY);
+          localStorage.removeItem(MISMATCH_DISMISSED_KEY);
         } catch {
           /* tarayıcı erişimi kapalı olabilir; yoksay */
         }
@@ -221,10 +224,39 @@ export function getInitialState(): AppState {
   return buildEmbeddedDefaultState();
 }
 
-/** Yapay (eski demo) kadro tespiti: yalnızca "t-1", "t-2" ... biçimindeki kimlikler. */
+/**
+ * Yapay (eski demo) kadro tespiti.
+ * Eski demo kadrosu "t-1", "t-2" ... biçiminde yapay kimlikler kullanıyordu. Kadronun
+ * yarısından fazlası bu biçimdeyse kayıt gerçek okul verisi değildir (karışık kalmış demo).
+ */
 function isLegacySyntheticTeachers(list: { id: string }[] | undefined | null): boolean {
   if (!list || list.length === 0) return false;
-  return list.every((t) => /^t-\d+$/.test(t.id));
+  const synthetic = list.filter((t) => /^t-\d+$/.test(t.id)).length;
+  if (synthetic === list.length) return true;
+  return synthetic / list.length >= 0.5;
+}
+
+/** Tarayıcıdaki veri ile gömülü varsayılan kadro arasında uyuşmazlık var mı? */
+export function hasRosterMismatch(state: AppState): boolean {
+  return state.teachers.length !== DEMO_TEACHERS.length;
+}
+
+/** Uyuşmazlık uyarısı kullanıcı tarafından kapatılmış mı? */
+export function isMismatchNoticeDismissed(): boolean {
+  try {
+    return localStorage.getItem(MISMATCH_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Uyuşmazlık uyarısını kalıcı olarak kapat. */
+export function dismissMismatchNotice(): void {
+  try {
+    localStorage.setItem(MISMATCH_DISMISSED_KEY, '1');
+  } catch {
+    /* yoksay */
+  }
 }
 
 /**
@@ -372,12 +404,66 @@ export function resetToEmbeddedDefaults(): AppState {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(FACTORY_BASELINE_KEY);
+    localStorage.removeItem(MISMATCH_DISMISSED_KEY);
   } catch (e) {
     console.error('Tarayıcı verisi temizlenemedi:', e);
   }
   const fresh = getInitialState();
   saveState(fresh);
   return fresh;
+}
+
+/** Tanı için: tarayıcıda kayıtlı ham verinin özeti (kişi sayısı, ilk kayıtlar, boyut). */
+export function getStoredDataDiagnostics(): {
+  hasStoredState: boolean;
+  storedTeacherCount: number;
+  storedAreaCount: number;
+  savedPlanCount: number;
+  storedSizeKb: number;
+  sampleTeachers: { id: string; name: string }[];
+  hasFactoryBaseline: boolean;
+  syntheticRatio: number;
+} {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const baseline = getFactoryBaseline();
+    if (!raw) {
+      return {
+        hasStoredState: false,
+        storedTeacherCount: 0,
+        storedAreaCount: 0,
+        savedPlanCount: 0,
+        storedSizeKb: 0,
+        sampleTeachers: [],
+        hasFactoryBaseline: !!baseline,
+        syntheticRatio: 0,
+      };
+    }
+    const parsed = JSON.parse(raw);
+    const teachers: { id: string; name: string }[] = parsed.teachers || [];
+    const synthetic = teachers.filter((t) => /^t-\d+$/.test(t.id)).length;
+    return {
+      hasStoredState: true,
+      storedTeacherCount: teachers.length,
+      storedAreaCount: (parsed.areas || []).length,
+      savedPlanCount: (parsed.savedPlans || []).length,
+      storedSizeKb: Math.round((raw.length / 1024) * 10) / 10,
+      sampleTeachers: teachers.slice(0, 8).map((t) => ({ id: t.id, name: t.name })),
+      hasFactoryBaseline: !!baseline,
+      syntheticRatio: teachers.length > 0 ? Math.round((synthetic / teachers.length) * 100) / 100 : 0,
+    };
+  } catch {
+    return {
+      hasStoredState: false,
+      storedTeacherCount: 0,
+      storedAreaCount: 0,
+      savedPlanCount: 0,
+      storedSizeKb: 0,
+      sampleTeachers: [],
+      hasFactoryBaseline: false,
+      syntheticRatio: 0,
+    };
+  }
 }
 
 export function exportBackup(state: AppState): void {

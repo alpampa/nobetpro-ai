@@ -5,7 +5,7 @@
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
-import { buildZipBackup, extractBackupJson, getInitialState, AppState } from '../src/services/storageService';
+import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, AppState } from '../src/services/storageService';
 import {
   performYearRollover,
   isDateInAcademicYear,
@@ -390,6 +390,112 @@ console.log('================================================================');
     `Kayıtlı kadro: ${state.teachers.length} kişi`,
     `Manuel düzenlemeler korundu: ${editsPreserved}`,
     `Örnek ilk kayıt: ${state.teachers[0]?.name}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F12
+{
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  // Karışık kalıntı: 19 yapay demo + 14 gerçek öğretmen = 33 kişi (çoğunluk kuralı devreye girmeli)
+  const synthetic = Array.from({ length: 19 }, (_, i) => ({
+    ...DEMO_TEACHERS[0],
+    id: `t-${i + 1}`,
+    name: `Eski Demo ${i + 1}`,
+  }));
+  const mixed = [...synthetic, ...DEMO_TEACHERS];
+  store['nobetpro_ai_master_state_v1'] = JSON.stringify({
+    school: DEMO_SCHOOL,
+    teachers: mixed,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  });
+
+  const state = getInitialState();
+  const cleaned = state.teachers.length === DEMO_TEACHERS.length;
+  const noSynthetic = !state.teachers.some((t) => /^t-\d+$/.test(t.id));
+  record('F12', 'Karışık kalıntı kadro (19 eski + 14 gerçek = 33) da temizlenir', cleaned && noSynthetic, [
+    `Kayıtlı karışık kadro: 33 kişi (19 yapay + 14 gerçek)`,
+    `Temizlik sonrası: ${state.teachers.length} kişi`,
+    `Yapay kimlik kaldı mı: ${!noSynthetic}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F13
+{
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+  const legacy = Array.from({ length: 33 }, (_, i) => ({
+    ...DEMO_TEACHERS[0],
+    id: `t-${i + 1}`,
+    name: `Eski Demo ${i + 1}`,
+  }));
+  store['nobetpro_ai_master_state_v1'] = JSON.stringify({
+    school: DEMO_SCHOOL,
+    teachers: legacy,
+    areas: DEMO_AREAS,
+    savedPlans: [],
+  });
+
+  const diag = getStoredDataDiagnostics();
+  const ok =
+    diag.hasStoredState &&
+    diag.storedTeacherCount === 33 &&
+    diag.syntheticRatio === 1 &&
+    diag.sampleTeachers.length === 8;
+  record('F13', 'Veri teşhisi tarayıcı deposunu doğru raporluyor', ok, [
+    `Kayıtlı veri: ${diag.hasStoredState} | Kadro: ${diag.storedTeacherCount} kişi | Boyut: ${diag.storedSizeKb} KB`,
+    `Yapay kimlik oranı: %${Math.round(diag.syntheticRatio * 100)}`,
+    `Örnek kayıt sayısı: ${diag.sampleTeachers.length}`,
+    `Fabrika temeli: ${diag.hasFactoryBaseline}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F14
+{
+  const withMismatch: AppState = {
+    school: DEMO_SCHOOL,
+    teachers: Array.from({ length: 33 }, (_, i) => ({ ...DEMO_TEACHERS[0], id: `x-${i}` })),
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+  const matching: AppState = { ...withMismatch, teachers: DEMO_TEACHERS };
+  const flagged = hasRosterMismatch(withMismatch);
+  const notFlagged = !hasRosterMismatch(matching);
+  record('F14', 'Uyuşmazlık tespiti: 33 kişi uyarı verir, 14 kişi vermez', flagged && notFlagged, [
+    `33 kişilik kadro uyarı verdi: ${flagged}`,
+    `14 kişilik (varsayılan) kadro uyarı vermedi: ${notFlagged}`,
   ]);
 }
 
