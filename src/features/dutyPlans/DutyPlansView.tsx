@@ -20,7 +20,9 @@ import {
   Users,
   Mail,
   Link,
+  RefreshCw,
 } from 'lucide-react';
+import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
 import {
   DutyPlan,
   DutyAssignment,
@@ -47,6 +49,7 @@ import {
 } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { hasFullWeekExemption } from '../../lib/exemption';
+import * as XLSX from 'xlsx';
 import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
 
 interface DutyPlansViewProps {
@@ -88,12 +91,58 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [explanationAssignment, setExplanationAssignment] = useState<DutyAssignment | null>(null);
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [isDoubleDutyModalOpen, setIsDoubleDutyModalOpen] = useState(false);
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [isApprovedCheck, setIsApprovedCheck] = useState(false);
 
   // Düzenleme Modalı State'i
   const [editingAssignment, setEditingAssignment] = useState<DutyAssignment | null>(null);
   const [selectedTeacherForEdit, setSelectedTeacherForEdit] = useState<string>('');
+
+  // Alternatif Çizelge Üretimi Transient State
+  const [draftSignatures, setDraftSignatures] = useState<string[]>([]);
+  const [isGeneratingAlternative, setIsGeneratingAlternative] = useState(false);
+
+  const handleRegenerateAlternative = () => {
+    if (!plan) return;
+    setIsGeneratingAlternative(true);
+    setTimeout(() => {
+      try {
+        const currentSig = plan.signature || computePlanSignature(plan);
+        const existingSignatures = draftSignatures.includes(currentSig)
+          ? draftSignatures
+          : [...draftSignatures, currentSig];
+
+        const alternativePlan = AssignmentOptimizer.generateAlternativePlan(
+          {
+            title: plan.title,
+            startDate: plan.startDate,
+            endDate: plan.endDate,
+            includeWeekends: plan.includeWeekends,
+            selectedAreaIds: areas.map((a) => a.id),
+          },
+          teachers,
+          areas,
+          calendar,
+          { hard: hardRules, soft: { balanceTotalDutiesWeight: 9, balanceDifficultyWeight: 8, balanceAreaRotationWeight: 7, balanceDayDistributionWeight: 7, balanceFridayFairnessWeight: 8, balanceMondayFairnessWeight: 6, prioritizeLongestRest: true } },
+          existingSignatures
+        );
+
+        alternativePlan.academicYear = plan.academicYear;
+        alternativePlan.semester = plan.semester;
+        alternativePlan.status = 'draft';
+
+        const newSig = alternativePlan.signature || computePlanSignature(alternativePlan);
+        setDraftSignatures([...existingSignatures, newSig]);
+
+        onUpdatePlan(alternativePlan);
+        setIsGeneratingAlternative(false);
+      } catch (err) {
+        setIsGeneratingAlternative(false);
+        alert('Alternatif çizelge üretilirken bir sorun oluştu.');
+      }
+    }, 400);
+  };
 
   // Sürükle-Bırak State'i
   const [dragFromId, setDragFromId] = useState<string | null>(null);
@@ -325,9 +374,19 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   const rulesSatisfied = weeklyMisses.length === 0 && doubleIssues.length === 0;
 
-  // ---- ÇİFT NÖBET ROZETLERİ ----
-  // Aynı haftada 2+ nöbeti olan öğretmenin HER iki nöbeti de rozetle işaretlenir.
+  // ---- ÇİFT NÖBET ROZETLERİ + SAYAÇ/PUAN MODÜLÜ ----
+  // Aynı haftada 2+ nöbeti olan öğretmenin HER iki nöbeti de turuncu rozetle işaretlenir.
+  interface DoubleStat {
+    count: number;
+    points: number;
+    weeks: string[];
+    exempt: boolean;
+    name: string;
+    branch: string;
+    role: string;
+  }
   const doubleDutyInfo: Record<string, { count: number; index: number }> = {};
+  const doubleStats: Record<string, DoubleStat> = {};
   {
     const byKey: Record<string, DutyAssignment[]> = {};
     plan.assignments.forEach((a) => {
@@ -336,16 +395,77 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       if (!byKey[k]) byKey[k] = [];
       byKey[k].push(a);
     });
-    Object.values(byKey).forEach((list) => {
+    Object.entries(byKey).forEach(([key, list]) => {
+      const teacherId = key.split('|')[1];
+      const t = teachers.find((x) => x.id === teacherId);
+      if (!doubleStats[teacherId]) {
+        doubleStats[teacherId] = {
+          count: 0,
+          points: 0,
+          weeks: [],
+          exempt: !!t?.doubleDutyExempt,
+          name: t?.name || list[0]?.teacherName || '-',
+          branch: t?.branch || '-',
+          role: t?.role || 'Öğretmen',
+        };
+      }
       if (list.length >= 2) {
         [...list]
           .sort((x, y) => x.date.localeCompare(y.date))
           .forEach((a, i) => {
             doubleDutyInfo[a.id] = { count: list.length, index: i + 1 };
           });
+        const st = doubleStats[teacherId];
+        st.count += 1; // 1 çift nöbet turu
+        st.points += list.reduce((s, a) => s + (a.areaDifficulty || 1), 0);
+        const wk = weekKeyOfDate(list[0].date);
+        if (!st.weeks.includes(wk)) st.weeks.push(wk);
       }
     });
   }
+  const doubleDutyRoster = Object.entries(doubleStats)
+    .filter(([, s]) => s.count > 0)
+    .sort((a, b) => b[1].points - a[1].points);
+  const totalDoublePoints = doubleDutyRoster.reduce((s, [, v]) => s + v.points, 0);
+  const doubleDutyExemptTeachers = teachers.filter((t) => t.doubleDutyExempt);
+
+  // Çift Nöbet Listesi → Excel (turuncu vurgulu çizelgeyle uyumlu)
+  const handleExportDoubleDutyExcel = () => {
+    const header = [
+      'Sıra',
+      'Ad Soyad',
+      'Branş',
+      'Rol',
+      'Çift Nöbet Sayısı',
+      'Çift Nöbet Puanı',
+      'Muaf mı?',
+      'Çift Nöbet Haftaları',
+    ];
+    const rows = doubleDutyRoster.map(([, s], i) => [
+      i + 1,
+      s.name,
+      s.branch,
+      s.role,
+      s.count,
+      s.points,
+      s.exempt ? 'MUAF' : '-',
+      s.weeks.join(', '),
+    ]);
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['ÇİFT NÖBET EK GÖREV LİSTESİ'],
+      [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
+      [],
+      header,
+      ...rows,
+      [],
+      [`TOPLAM: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} çift nöbet puanı`],
+      [`Muaf tutulan öğretmen sayısı: ${doubleDutyExemptTeachers.length}`],
+    ]);
+    ws['!cols'] = header.map(() => ({ wch: 22 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Çift Nöbet');
+    XLSX.writeFile(wb, `Cift_Nobet_Listesi_${plan.startDate}.xlsx`);
+  };
 
   const schoolAdminUser = 'Okul Müdürü';
 
@@ -381,6 +501,14 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             Öğretmen İzleme Linki
           </Button>
           <Button
+            onClick={() => setIsDoubleDutyModalOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<AlertTriangle className="w-4 h-4 text-orange-500" />}
+          >
+            🔁 Çift Nöbet Listesi ({doubleDutyRoster.length})
+          </Button>
+          <Button
             onClick={() => setIsArchiveModalOpen(true)}
             variant="outline"
             size="sm"
@@ -395,6 +523,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             icon={<Printer className="w-4 h-4" />}
           >
             Yazdır / PDF / Excel
+          </Button>
+          <Button
+            onClick={handleRegenerateAlternative}
+            disabled={isGeneratingAlternative}
+            variant="outline"
+            size="sm"
+            icon={<RefreshCw className={`w-4 h-4 text-indigo-600 ${isGeneratingAlternative ? 'animate-spin' : ''}`} />}
+          >
+            {isGeneratingAlternative ? 'Alternatif Üretiliyor...' : 'Alternatif Çizelge Üret'}
           </Button>
           <Button
             onClick={onOpenScheduler}
@@ -421,6 +558,13 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </Button>
         </div>
       </div>
+
+      {plan.alternativeWarning && (
+        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-900 text-xs font-bold shadow-sm">
+          <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+          <span>{plan.alternativeWarning}</span>
+        </div>
+      )}
 
       {/* View Switcher Tabs */}
       <div className="flex items-center justify-between border-b border-slate-200">
@@ -500,6 +644,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               </Badge>
               <Badge variant={doubleIssues.length === 0 ? 'success' : 'warning'} size="sm">
                 Çift nöbet aralığı: {doubleIssues.length === 0 ? 'Uygun' : `${doubleIssues.length} ihlal`}
+              </Badge>
+              <Badge variant={doubleDutyRoster.length === 0 ? 'success' : 'brand'} size="sm">
+                {doubleDutyRoster.length === 0
+                  ? 'Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
+                  : `Çift nöbet: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} puan`}
               </Badge>
             </div>
           </div>
@@ -741,12 +890,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                                     {assignment.teacherName || '— Boş —'}
                                   </span>
                                   {doubleDutyInfo[assignment.id] && (
-                                    <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-black tracking-wide">
+                                    <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-orange-500 text-white text-[9px] font-black tracking-wide shadow-sm">
                                       🔁 ÇİFT NÖBET {doubleDutyInfo[assignment.id].index}/2
+                                      {assignment.teacherId && doubleStats[assignment.teacherId]
+                                        ? ` • ${doubleStats[assignment.teacherId].points} P`
+                                        : ''}
                                     </span>
                                   )}
                                   {isDoubleDutyInWeek && (
-                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-md mt-1">
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-orange-900 bg-orange-100 border border-orange-300 px-1.5 py-0.5 rounded-md mt-1">
                                       ⚡ Çift Nöbet (2. Görev)
                                     </span>
                                   )}
@@ -976,6 +1128,94 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             })}
         </div>
       )}
+
+      {/* ÇİFT NÖBET LİSTESİ MODALI */}
+      <Modal
+        isOpen={isDoubleDutyModalOpen}
+        onClose={() => setIsDoubleDutyModalOpen(false)}
+        title="Çift Nöbet (Ek Görev) Listesi"
+        description={`${plan.title} • Çift nöbetler ana çizelgede TURUNCU renkle işaretlenir.`}
+        maxWidth="4xl"
+      >
+        <div className="space-y-4">
+          <div
+            className={`p-4 rounded-2xl border ${
+              doubleDutyRoster.length === 0
+                ? 'bg-emerald-50 border-emerald-200'
+                : 'bg-orange-50 border-orange-200'
+            }`}
+          >
+            <p className="text-sm font-extrabold text-slate-900">
+              {doubleDutyRoster.length === 0
+                ? '✅ Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
+                : `🔁 ${doubleDutyRoster.length} öğretmen çift nöbet tutuyor • Toplam ${totalDoublePoints} çift nöbet puanı`}
+            </p>
+            <p className="text-[11px] text-slate-600 mt-1">
+              Çift nöbetten muaf tutulan öğretmen: <b>{doubleDutyExemptTeachers.length} kişi</b>. Muafiyet, öğretmen kartındaki
+              “Çift Nöbetten Muaf” anahtarı ile verilir ve bu öğretmenlere aynı hafta ikinci nöbet yazılmaz.
+            </p>
+          </div>
+
+          {doubleDutyRoster.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-6">
+              Bu planda hiç çift nöbet yok — kadro tam dengeli çalıştı.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                  <tr>
+                    <th className="p-3">Sıra</th>
+                    <th className="p-3">Ad Soyad</th>
+                    <th className="p-3">Branş</th>
+                    <th className="p-3">Rol</th>
+                    <th className="p-3 text-center">Çift Nöbet</th>
+                    <th className="p-3 text-center">Puan</th>
+                    <th className="p-3">Muaf mı?</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                  {doubleDutyRoster.map(([id, s], idx) => (
+                    <tr key={id} className="hover:bg-slate-50 transition-colors">
+                      <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
+                      <td className="p-3 font-bold text-slate-900">{s.name}</td>
+                      <td className="p-3 text-slate-500">{s.branch}</td>
+                      <td className="p-3">{s.role}</td>
+                      <td className="p-3 text-center">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-500 text-white text-[10px] font-black">
+                          {s.count}x
+                        </span>
+                      </td>
+                      <td className="p-3 text-center font-black text-orange-700">{s.points}</td>
+                      <td className="p-3">
+                        {s.exempt ? (
+                          <Badge variant="warning" size="sm">Muaf</Badge>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+            <span className="text-[11px] text-slate-400">
+              Puan = nöbet alanı zorluk ağırlığı toplamı (çift nöbet turu başına)
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={handleExportDoubleDutyExcel}>
+                Excel Olarak Kaydet
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setIsDoubleDutyModalOpen(false)}>
+                Kapat
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
 
       {/* Explanation Modal ("Neden bu öğretmen atandı?") */}
       {explanationAssignment && (

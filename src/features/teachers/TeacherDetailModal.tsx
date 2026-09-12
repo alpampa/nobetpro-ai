@@ -270,6 +270,21 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
             </div>
           </div>
 
+          <label className="flex items-start gap-3 p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!formData.doubleDutyExempt}
+              onChange={(e) => setFormData({ ...formData, doubleDutyExempt: e.target.checked })}
+              className="w-4 h-4 text-amber-600 rounded mt-0.5"
+            />
+            <div>
+              <p className="text-xs font-bold text-amber-950">🔁 Çift Nöbetten Muaf</p>
+              <p className="text-[11px] text-amber-900/80 mt-0.5">
+                İşaretlenirse bu öğretmene aynı hafta ikinci (çift) nöbet yazılmaz.
+              </p>
+            </div>
+          </label>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Haftalık Nöbet Limiti</label>

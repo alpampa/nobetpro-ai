@@ -46,6 +46,8 @@ export interface Teacher {
   email?: string;
   /** TC Kimlik No (11 hane) — KBS/ek ders puantajı için */
   nationalId?: string;
+  /** Çift nöbetten muaf: işaretliyse aynı hafta ikinci nöbet yazılmaz */
+  doubleDutyExempt?: boolean;
   sinifSube?: string; // e.g. "9/A", "10/B", "Anaokulu-A", "Özel Eğitim 1"
   active: boolean;
   fixedBlock?: string; // e.g. "İlkokul", "A Blok"
@@ -62,6 +64,8 @@ export interface Teacher {
   dutyAreaHistory?: Record<string, number>; // areaId -> past duty count
   lastAssignedAreaId?: string;
   lastAssignedAreaType?: string;
+  lastDutyWeekStart?: string; // e.g. "2026-09-14" for Vice Principal weekly duty rotation
+  vpRotationOrder?: number; // rotation order among Vice Principals
   lastEmailSentAt?: string;
 }
 
@@ -226,6 +230,8 @@ export interface DutyPlan {
   isArchived?: boolean;
   assignments: DutyAssignment[];
   fairnessScore: FairnessScoreResult;
+  signature?: string;
+  alternativeWarning?: string;
   versions: DutyPlanVersion[];
   currentVersion: number;
   createdAt: string;

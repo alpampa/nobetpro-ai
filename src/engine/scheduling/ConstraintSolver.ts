@@ -20,6 +20,17 @@ export interface PlanGenerationOptions {
   includeWeekends: boolean;
   selectedAreaIds?: string[];
   preserveLockedAssignments?: DutyAssignment[];
+  variationIndex?: number;
+  excludedSignatures?: string[];
+}
+
+export function computePlanSignature(plan: { assignments: DutyAssignment[] }): string {
+  if (!plan || !plan.assignments) return '';
+  const sorted = [...plan.assignments]
+    .filter((a) => a.teacherId && a.teacherId !== 'unassigned')
+    .map((a) => `${a.teacherId}:${a.date}:${a.areaId}`)
+    .sort();
+  return sorted.join('|');
 }
 
 interface RequiredSlot {
@@ -33,14 +44,6 @@ interface RequiredSlot {
 export class ConstraintSolver {
   /**
    * HAFTALIK KAPSAMA & ADALET MOTORU (v2)
-   *
-   * Kurallar:
-   *  1) Her uygun öğretmen her hafta EN AZ 1 nöbet alır (yeterli uygun yuva varsa).
-   *  2) Haftalık limit (weeklyLimit) kesin üst sınırdır; fazla yuvalar sırayla dağıtılır.
-   *  3) Çift nöbetler arası en az minDaysBetweenDuties+1 gün boşluk; Pazartesi+Cuma yasak.
-   *  4) İkinci nöbet Cuma olmak zorunda değil — gün çiftleri serbesttir.
-   *  5) Adalet: dönem nöbet sayısı, toplam zorluk, gün ve alan dağılımı dengelenir.
-   *  6) Deterministik: aynı girdi → aynı çizelge.
    */
   public static solve(
     options: PlanGenerationOptions,
@@ -49,7 +52,71 @@ export class ConstraintSolver {
     calendar: CalendarEvent[],
     rules: DutyRuleConfig
   ): DutyPlan {
-    return ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+    const plan = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+    plan.signature = computePlanSignature(plan);
+    return plan;
+  }
+
+  public static solveAlternative(
+    options: PlanGenerationOptions,
+    teachers: Teacher[],
+    areas: DutyArea[],
+    calendar: CalendarEvent[],
+    rules: DutyRuleConfig,
+    excludedSignatures: string[] = []
+  ): DutyPlan {
+    const candidates: { plan: DutyPlan; signature: string; score: number }[] = [];
+
+    for (let v = 0; v < 25; v++) {
+      const opts = { ...options, variationIndex: v };
+      const plan = ConstraintSolver.solveWeekly(opts, teachers, areas, calendar, rules);
+      const sig = computePlanSignature(plan);
+      plan.signature = sig;
+
+      const valReport = ScheduleValidator.validateSchedule(plan, teachers, areas, rules);
+      const hardViolations = valReport.violations.filter((x) => x.severity === 'error').length;
+
+      if (hardViolations === 0) {
+        const score = plan.fairnessScore?.overallScore || 0;
+        candidates.push({ plan, signature: sig, score });
+      }
+    }
+
+    const unseenCandidates = candidates.filter((c) => !excludedSignatures.includes(c.signature));
+    const uniqueUnseenMap = new Map<string, { plan: DutyPlan; signature: string; score: number }>();
+    unseenCandidates.forEach((c) => {
+      if (!uniqueUnseenMap.has(c.signature)) {
+        uniqueUnseenMap.set(c.signature, c);
+      }
+    });
+
+    const unseenList = Array.from(uniqueUnseenMap.values()).sort((a, b) => b.score - a.score);
+
+    if (unseenList.length > 0) {
+      const chosen = unseenList[0].plan;
+      chosen.signature = unseenList[0].signature;
+      return chosen;
+    }
+
+    const uniqueAllMap = new Map<string, { plan: DutyPlan; signature: string; score: number }>();
+    candidates.forEach((c) => {
+      if (!uniqueAllMap.has(c.signature)) {
+        uniqueAllMap.set(c.signature, c);
+      }
+    });
+
+    const allList = Array.from(uniqueAllMap.values()).sort((a, b) => b.score - a.score);
+    if (allList.length > 0) {
+      const fallback = allList[0].plan;
+      fallback.signature = allList[0].signature;
+      fallback.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+      return fallback;
+    }
+
+    const defaultPlan = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+    defaultPlan.signature = computePlanSignature(defaultPlan);
+    defaultPlan.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+    return defaultPlan;
   }
 
   private static solveWeekly(
@@ -186,6 +253,8 @@ export class ConstraintSolver {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
         if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
+        // ÇİFT NÖBETTEN MUAF: aynı hafta ikinci nöbet kesinlikle yazılmaz
+        if ((weekCount[t.id] || 0) >= 1 && t.doubleDutyExempt) return false;
         if (!opts?.ignoreLimit && (weekCount[t.id] || 0) >= t.weeklyLimit) return false;
         if (dayTaken[`${t.id}|${slot.dateStr}`]) return false;
 
@@ -451,6 +520,8 @@ export class ConstraintSolver {
       if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
       if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
       if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+      // ÇİFT NÖBETTEN MUAF: dengeleme sırasında da ikinci nöbet verilmez
+      if ((counts[t.id] || 0) >= 1 && t.doubleDutyExempt) return false;
       
       const aBlock = (areas.find((x) => x.id === a.areaId)?.block || 'İlkokul') as string;
       const isMatchingBlock = (teacher: Teacher, b: string): boolean => {
