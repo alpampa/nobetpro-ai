@@ -425,6 +425,7 @@ export class ConstraintSolver {
               ignoreBlock: true,
               ignoreGap: true,
               allowPreBorrow: true,
+              ignoreAreaRotation: true,
             })
           );
           if (candidates.length === 0) return;
@@ -436,6 +437,38 @@ export class ConstraintSolver {
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
+        });
+
+      // FAZ 6 — %100 EKSİKSİZ ATAMA GARANTİSİ (ZERO EMPTY SLOTS):
+      // Hiçbir koşulda takvimde "Atanmadı (Boş Görev)" kartı kalamaz.
+      weekSlots
+        .filter((s) => !slotTeacher[s.key])
+        .forEach((slot) => {
+          let candidates = validTeachers.filter(
+            (t) =>
+              !isExemptOnDay(t, slot.dayOfWeek).exempt &&
+              !t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate) &&
+              !dayTaken[`${t.id}|${slot.dateStr}`]
+          );
+
+          if (candidates.length === 0) {
+            candidates = validTeachers.filter((t) => !dayTaken[`${t.id}|${slot.dateStr}`]);
+          }
+
+          if (candidates.length === 0) {
+            candidates = [...validTeachers];
+          }
+
+          candidates.sort(
+            (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              a.name.localeCompare(b.name, 'tr')
+          );
+
+          if (candidates.length > 0) {
+            assign(candidates[0], slot);
+            forcedSlots.add(slot.key);
+          }
         });
     });
 
