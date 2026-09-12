@@ -117,7 +117,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const puantajRows: PuantajRow[] = teachers
     .filter((t) => t.active)
     .map((t) => {
-      const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+      // Sadece seçili ay içindeki nöbetler puantaja girer (ay sınırı taşan haftalar mükerrer sayılmaz)
+      const duties = plan.assignments.filter(
+        (a) => a.teacherId === t.id && a.date.slice(0, 7) === effectiveMonth
+      );
       const weeklyDuties: Record<string, number> = {};
       duties.forEach((d) => {
         const wk = weekKey(d.date);
@@ -139,8 +142,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       return a.teacher.name.localeCompare(b.teacher.name, 'tr');
     });
 
-  const totalEkDers = puantajRows.reduce((s, r) => s + r.ekDersHours, 0);
-  const totalDutyTeachers = puantajRows.filter((r) => r.totalDuties > 0).length;
+  const isExempt = (t: Teacher) => !!t.exemptions?.some((e) => e.active);
+
+  // Ücrete esas satırlar: nöbeti olan ve (yönetici hariç tutuluyorsa) öğretmen olanlar
+  const paidRows = puantajRows.filter(
+    (r) => r.totalDuties > 0 && (includeManagers || r.teacher.role !== 'Müdür Yardımcısı')
+  );
+  // Ücret dışı bırakılan/boş satırlar: muafiyetliler, nöbeti olmayanlar, hariç tutulan yöneticiler
+  const unpaidRows = puantajRows.filter((r) => !paidRows.includes(r));
+
+  const totalEkDers = paidRows.reduce((s, r) => s + r.ekDersHours, 0);
+  const totalDutyTeachers = paidRows.length;
+  const totalDutyDaysInMonth = paidRows.reduce((s, r) => s + r.totalDuties, 0);
+
+  const unpaidReason = (r: PuantajRow) => {
+    if (r.teacher.role === 'Müdür Yardımcısı' && !includeManagers) return 'İdari görev (ücret dışı) *';
+    if (isExempt(r.teacher)) return 'Muafiyetli';
+    return 'Bu ay nöbeti yok';
+  };
 
   // Puantajı Excel'e aktar (KBS uyumlu resmi başlık + imza bloğu)
   const handleExportPuantaj = () => {
@@ -155,7 +174,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       'Toplam Ek Ders (Saat)',
       'Öğretmen İmza',
     ];
-    const body = puantajRows.map((r, idx) => [
+    const body = paidRows.map((r, idx) => [
       idx + 1,
       r.teacher.name,
       r.teacher.branch,
@@ -165,6 +184,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       puantajHours,
       r.ekDersHours,
       '',
+    ]);
+    const unpaidBody = unpaidRows.map((r, idx) => [
+      idx + 1,
+      r.teacher.name,
+      r.teacher.branch,
+      r.teacher.role,
+      r.totalDuties,
+      r.dutyWeeks,
+      '',
+      '',
+      unpaidReason(r),
     ]);
 
     const ws = XLSX.utils.aoa_to_sheet([
@@ -176,7 +206,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       header,
       ...body,
       [],
+      ['ÜCRET DIŞI / MUAFİYETLİ KADRO'],
+      ['No', 'Ad Soyad', 'Branş', 'Rol', 'Toplam Nöbet Günü', 'Nöbetli Hafta', '', '', 'Durum / Açıklama'],
+      ...unpaidBody,
+      [],
       [`TOPLAM: ${totalDutyTeachers} öğretmen, ${totalEkDers} saat ek ders`],
+      ['* Yönetici nöbetinin ücretlendirilmesi ilgili mevzuat ve il uygulamasına göre teyit edilmelidir.'],
       [],
       [`Hazırlayan: ${school.mudurYrdAdi} (${school.mudurYrdUnvan})`],
       [`Onaylayan: ${school.mudurAdi} (${school.mudurUnvan})`],
@@ -187,7 +222,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     XLSX.utils.book_append_sheet(wb, ws, 'Ek Ders Puantajı');
     XLSX.writeFile(
       wb,
-      `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_EkDers_Puantaj_${plan.startDate}.xlsx`
+      `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_EkDers_Puantaj_${effectiveMonth}.xlsx`
     );
   };
 
@@ -374,6 +409,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  {spansMultipleMonths && (
+                    <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">
+                      <span className="text-[11px] font-bold text-amber-700">Puantaj Dönemi:</span>
+                      <select
+                        value={effectiveMonth}
+                        onChange={(e) => setSelectedMonth(e.target.value)}
+                        className="text-xs font-bold text-amber-800 bg-white border border-amber-200 rounded-lg px-2 py-1 outline-none"
+                      >
+                        {monthKeys.map((mk) => (
+                          <option key={mk} value={mk}>
+                            {monthLabelOf(mk)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   {/* Saat Seçimi */}
                   <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
                     <span className="text-[11px] font-bold text-slate-500">Nöbetli hafta başı ek ders:</span>
@@ -390,6 +442,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </select>
                   </div>
 
+                  <label className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeManagers}
+                      onChange={(e) => setIncludeManagers(e.target.checked)}
+                      className="w-3.5 h-3.5 text-indigo-600 rounded"
+                    />
+                    <span className="text-[11px] font-bold text-slate-600">Müdür yardımcılarını puantaja dahil et</span>
+                  </label>
+
                   <Button
                     onClick={handleExportPuantaj}
                     variant="primary"
@@ -403,6 +465,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </CardHeader>
 
             <CardContent>
+              {spansMultipleMonths && (
+                <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                  ⚠️ <b>Dikkat:</b> Bu plan birden fazla ayı kapsıyor ({monthKeys.map((mk) => monthLabelOf(mk)).join(', ')}).
+                  Puantaj <b>seçili dönem ({ayAdi})</b> için hesaplanır; diğer ay için yukarıdan dönem seçerek ayrı puantaj alınız.
+                </div>
+              )}
+
               {/* Özet KPI */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
@@ -411,9 +480,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                   <span className="text-[11px] font-bold text-slate-400 uppercase">Toplam Nöbet Günü</span>
-                  <p className="text-lg font-black text-slate-900 mt-0.5">
-                    {plan.assignments.filter((a) => a.teacherId).length} gün
-                  </p>
+                  <p className="text-lg font-black text-slate-900 mt-0.5">{totalDutyDaysInMonth} gün</p>
                 </div>
                 <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-100">
                   <span className="text-[11px] font-bold text-indigo-400 uppercase">Hafta Başı Ek Ders</span>
@@ -442,7 +509,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                    {puantajRows.map((r, idx) => {
+                    {paidRows.map((r, idx) => {
                       const isVp = r.teacher.role === 'Müdür Yardımcısı';
                       return (
                         <tr key={r.teacher.id} className={`hover:bg-slate-50 transition-colors ${isVp ? 'bg-indigo-50/40 font-semibold' : ''}`}>
@@ -466,9 +533,58 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         </tr>
                       );
                     })}
+                    {paidRows.length === 0 && (
+                      <tr>
+                        <td colSpan={10} className="p-6 text-center text-slate-400 italic">
+                          Bu dönem için ücrete esas nöbeti olan öğretmen bulunmuyor.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
+
+              {/* Ücret Dışı / Muafiyetli Kadro */}
+              {unpaidRows.length > 0 && (
+                <div className="mt-6">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    Ücret Dışı / Muafiyetli Kadro ({unpaidRows.length})
+                  </h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                        <tr>
+                          <th className="p-2.5">No</th>
+                          <th className="p-2.5">Ad Soyad</th>
+                          <th className="p-2.5">Rol</th>
+                          <th className="p-2.5">Branş</th>
+                          <th className="p-2.5 text-center">Nöbetli Hafta</th>
+                          <th className="p-2.5 text-center">Toplam Nöbet Günü</th>
+                          <th className="p-2.5">Durum / Açıklama</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium text-slate-500">
+                        {unpaidRows.map((r, idx) => (
+                          <tr key={r.teacher.id}>
+                            <td className="p-2.5 text-slate-400 font-bold">{idx + 1}</td>
+                            <td className="p-2.5 font-semibold text-slate-700">{r.teacher.name}</td>
+                            <td className="p-2.5">{r.teacher.role}</td>
+                            <td className="p-2.5">{r.teacher.branch}</td>
+                            <td className="p-2.5 text-center">{r.dutyWeeks}</td>
+                            <td className="p-2.5 text-center">{r.totalDuties}</td>
+                            <td className="p-2.5 italic">{unpaidReason(r)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
+                    * Müdür yardımcısı nöbetinin ek ders olarak ödenip ödenmeyeceği il/ilçe uygulamasına göre değişir;
+                    yukarıdaki anahtarla puantaja dahil edebilirsiniz. Muafiyetli personelin (süt izni, sağlık vb.) kısmi
+                    muafiyetleri puantajda ayrıca değerlendirilmelidir.
+                  </p>
+                </div>
+              )}
 
               <p className="text-[11px] text-slate-400 mt-4 leading-relaxed">
                 📌 <b>Hesaplama yöntemi:</b> Bir haftada en az 1 nöbet tutan öğretmene, tuttuğu her hafta için{' '}
