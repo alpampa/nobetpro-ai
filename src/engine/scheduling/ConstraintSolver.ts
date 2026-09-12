@@ -189,31 +189,31 @@ export class ConstraintSolver {
         if (!opts?.ignoreLimit && (weekCount[t.id] || 0) >= t.weeklyLimit) return false;
         if (dayTaken[`${t.id}|${slot.dateStr}`]) return false;
 
-        const b = blockOf(slot.area);
-        if (!opts?.ignoreBlock) {
+        const isMatchingBlock = (teacher: Teacher, s: Slot): boolean => {
+          const b = blockOf(s.area);
           if (b === 'İdare') {
-            if (t.role !== 'Müdür Yardımcısı') return false;
-          } else if (t.role === 'Müdür Yardımcısı') {
+            return teacher.role === 'Müdür Yardımcısı';
+          }
+          if (teacher.role === 'Müdür Yardımcısı') {
             return false;
           }
-          if (b === 'Özel Eğitim' && !isSpcTeacher(t)) return false;
-          if ((b === 'Okul Öncesi' || b === 'Anaokulu') && !isPreTeacher(t)) return false;
-          if (
-            (isPreTeacher(t) || isSpcTeacher(t)) &&
-            b !== 'Özel Eğitim' &&
-            b !== 'Okul Öncesi' &&
-            b !== 'Anaokulu'
-          ) {
+          if (b === 'Özel Eğitim') {
+            return isSpcTeacher(teacher);
+          }
+          if (isSpcTeacher(teacher)) {
             return false;
           }
-        } else {
-          // Blok dışı destek: güvenlik gereği bazı alanlar KORUMALIDIR
-          if (b === 'Özel Eğitim') return false; // özel eğitim sınıfına yalnızca kendi öğretmeni girer
-          if (b === 'İdare') return false; // idare nöbeti yalnızca müdür yardımcısı
           if (b === 'Okul Öncesi' || b === 'Anaokulu') {
-            // anasınıfı bölümüne dış destek yalnızca son çare fazında
-            if (!opts?.allowPreBorrow && !isPreTeacher(t)) return false;
+            return isPreTeacher(teacher);
           }
+          if (isPreTeacher(teacher)) {
+            return false;
+          }
+          return true; // General İlkokul block
+        };
+
+        if (!isMatchingBlock(t, slot)) {
+          return false; // KESİNLİKLE BLOK DIŞI ATAMA YAPILAMAZ!
         }
 
         // Kesin Dönerli Rotasyon (A-B-A-B): Bir öğretmen üst üste aynı alanda/türde nöbet tutamaz!
@@ -444,7 +444,18 @@ export class ConstraintSolver {
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
-          let candidates = validTeachers.filter(
+          const blockTeachers = validTeachers.filter((t) => {
+            const b = blockOf(slot.area);
+            if (b === 'İdare') return t.role === 'Müdür Yardımcısı';
+            if (t.role === 'Müdür Yardımcısı') return false;
+            if (b === 'Özel Eğitim') return isSpcTeacher(t);
+            if (isSpcTeacher(t)) return false;
+            if (b === 'Okul Öncesi' || b === 'Anaokulu') return isPreTeacher(t);
+            if (isPreTeacher(t)) return false;
+            return true;
+          });
+
+          let candidates = blockTeachers.filter(
             (t) =>
               !isExemptOnDay(t, slot.dayOfWeek).exempt &&
               !t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate) &&
@@ -452,11 +463,11 @@ export class ConstraintSolver {
           );
 
           if (candidates.length === 0) {
-            candidates = validTeachers.filter((t) => !dayTaken[`${t.id}|${slot.dateStr}`]);
+            candidates = blockTeachers.filter((t) => !dayTaken[`${t.id}|${slot.dateStr}`]);
           }
 
           if (candidates.length === 0) {
-            candidates = [...validTeachers];
+            candidates = [...blockTeachers];
           }
 
           candidates.sort(
