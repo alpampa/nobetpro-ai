@@ -23,6 +23,7 @@ import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
 import { AcademicYearArchive } from '../../services/storageService';
+import { getEmbeddedDefaultSnapshot } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 
 interface SettingsViewProps {
@@ -38,6 +39,8 @@ interface SettingsViewProps {
   onResetToDemo: () => void;
   onSaveAsFactoryBaseline?: () => void;
   onYearRollover?: (options: YearRolloverOptions) => YearRolloverSummary | void;
+  /** Tarayıcı verisini ve fabrika temelini silip gömülü varsayılan okul verisine döner */
+  onResetToEmbeddedDefaults?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -53,8 +56,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetToDemo,
   onSaveAsFactoryBaseline,
   onYearRollover,
+  onResetToEmbeddedDefaults,
 }) => {
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
+  const embeddedDefault = getEmbeddedDefaultSnapshot();
   const [formData, setFormData] = useState<SchoolProfile>({ ...school });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [activeSignatureModal, setActiveSignatureModal] = useState<'mudur' | 'mudurYrd' | null>(null);
@@ -367,6 +372,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               Yedekten Geri Yükle (Zip / Eski veya Yeni JSON)
             </Button>
+            {onResetToEmbeddedDefaults && (
+              <Button
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Tarayıcıdaki mevcut veriler ve fabrika ayarı temeli SİLİNECEK, uygulamanın gömülü varsayılan okul verisi yüklenecek.\n\n` +
+                        `• Gömülü varsayılan: ${embeddedDefault.schoolName} — ${embeddedDefault.teacherCount} kişi, ${embeddedDefault.areaCount} nöbet alanı\n` +
+                        `• Şu anki tarayıcı verisi: ${teachers.length} kişi, ${savedPlans.length} kayıtlı çizelge\n\n` +
+                        `Bu işlem GERİ ALINAMAZ. Devam etmek istiyor musunuz?`
+                    )
+                  ) {
+                    onResetToEmbeddedDefaults();
+                  }
+                }}
+                variant="outline"
+                size="sm"
+                icon={<RotateCcw className="w-4 h-4 text-indigo-600" />}
+              >
+                Varsayılan Okul Verisini Yükle ({embeddedDefault.teacherCount} kişi)
+              </Button>
+            )}
             {onSaveAsFactoryBaseline && (
               <Button
                 onClick={() => {
@@ -403,6 +429,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </Button>
             )}
           </div>
+          {teachers.length !== embeddedDefault.teacherCount && (
+            <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
+              <p className="font-extrabold">⚠️ Tarayıcıdaki kadro ile varsayılan kadro farklı</p>
+              <p>
+                Tarayıcıda kayıtlı: <b>{teachers.length} kişi</b> • Uygulamaya gömülü varsayılan:{' '}
+                <b>{embeddedDefault.teacherCount} kişi</b> ({embeddedDefault.schoolName})
+              </p>
+              <p className="text-amber-800">
+                Nöbet verileri tarayıcıda (localStorage) tutulur ve kayıtlı veri önceliklidir. Eski bir
+                deneme/demo verisi kaldıysa gömülü gerçek kadronuz görünmez. Düzeltmek için soldaki
+                “Varsayılan Okul Verisini Yükle” düğmesini kullanın.
+              </p>
+            </div>
+          )}
           <p className="text-[11px] text-slate-400 mt-2">
             💡 Girdiğiniz veya içe aktardığınız veriler otomatik olarak varsayılan fabrika ayarınız kabul edilir. İsterseniz yukarıdaki buton ile mevcut durumu dilediğiniz an Fabrika Ayarı olarak kitleyebilirsiniz.
           </p>

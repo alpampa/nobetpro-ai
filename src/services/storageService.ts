@@ -150,6 +150,26 @@ export function getInitialState(): AppState {
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
+
+      // --- ESKİ SENTETİK DEMO VERİSİ TEMİZLİĞİ ---
+      // Önceki demo kadrosu yalnızca "t-1", "t-2" ... "t-33" biçiminde yapay kimlikler kullanıyordu.
+      // Tarayıcıda böyle bir kadro kalmışsa bu GERÇEK okul verisi değildir; kullanıcı eski sahte
+      // kadroyu görmesin diye gömülü gerçek okul verisine geçilir.
+      const rawBaseline = getFactoryBaseline();
+      const baselineSynthetic = isLegacySyntheticTeachers(rawBaseline?.teachers);
+      const savedSynthetic = isLegacySyntheticTeachers(parsed.teachers);
+      if (baselineSynthetic || savedSynthetic) {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(FACTORY_BASELINE_KEY);
+        } catch {
+          /* tarayıcı erişimi kapalı olabilir; yoksay */
+        }
+        return buildEmbeddedDefaultState(
+          'Tarayıcıda kalan eski demo verisi (yapay kadro) otomatik olarak gerçek okul verisiyle değiştirildi.'
+        );
+      }
+
       const baseline = getFactoryBaseline();
       const defaultSchool = baseline ? baseline.school : DEMO_SCHOOL;
       const defaultTeachers = (baseline && baseline.teachers.length > 0) ? baseline.teachers : DEMO_TEACHERS;
@@ -198,6 +218,27 @@ export function getInitialState(): AppState {
   const baseCalendar = baseline ? baseline.calendar : MEB_2026_HOLIDAYS;
   const baseRules = baseline ? baseline.rules : DEFAULT_RULES;
 
+  return buildEmbeddedDefaultState();
+}
+
+/** Yapay (eski demo) kadro tespiti: yalnızca "t-1", "t-2" ... biçimindeki kimlikler. */
+function isLegacySyntheticTeachers(list: { id: string }[] | undefined | null): boolean {
+  if (!list || list.length === 0) return false;
+  return list.every((t) => /^t-\d+$/.test(t.id));
+}
+
+/**
+ * Uygulamaya gömülü varsayılan (gerçek okul) verisinden temiz bir başlangıç durumu üretir.
+ * Fabrika ayarı temeli (baseline) varsa o kullanılır.
+ */
+function buildEmbeddedDefaultState(auditNote?: string): AppState {
+  const baseline = getFactoryBaseline();
+  const baseSchool = baseline ? baseline.school : DEMO_SCHOOL;
+  const baseTeachers = (baseline && baseline.teachers.length > 0) ? baseline.teachers : DEMO_TEACHERS;
+  const baseAreas = (baseline && baseline.areas.length > 0) ? baseline.areas : DEMO_AREAS;
+  const baseCalendar = baseline ? baseline.calendar : MEB_2026_HOLIDAYS;
+  const baseRules = baseline ? baseline.rules : DEFAULT_RULES;
+
   const defaultPlan = buildDefaultPlan(baseTeachers, baseAreas);
 
   return {
@@ -213,9 +254,11 @@ export function getInitialState(): AppState {
         id: generateId(),
         timestamp: new Date().toISOString(),
         user: 'Sistem',
-        action: 'Sistem İlklendirildi',
+        action: auditNote ? 'Varsayılan Okul Verisi Yüklendi' : 'Sistem İlklendirildi',
         category: 'system',
-        details: '14 kişilik kadro ve nöbet çizelgesi arayüze otomatik olarak yüklendi.',
+        details:
+          auditNote ||
+          `${baseTeachers.length} kişilik kadro ve nöbet çizelgesi arayüze otomatik olarak yüklendi.`,
       },
     ],
     notifications: [],
@@ -305,6 +348,36 @@ export function resetToFactoryDefaults(currentState: AppState): AppState {
 export function resetToDemo(): AppState {
   const current = getInitialState();
   return resetToFactoryDefaults(current);
+}
+
+/** Uygulamaya gömülü varsayılan okul verisinin özeti (tarayıcı verisiyle karşılaştırma için). */
+export function getEmbeddedDefaultSnapshot() {
+  return {
+    schoolName: DEMO_SCHOOL.okulAdi,
+    teacherCount: DEMO_TEACHERS.length,
+    areaCount: DEMO_AREAS.length,
+    principal: DEMO_SCHOOL.mudurAdi,
+  };
+}
+
+/**
+ * Tarayıcıdaki kayıtlı veriyi VE fabrika ayarı temelini siler; uygulamaya gömülü
+ * varsayılan okul verisine döner.
+ *
+ * Neden gerekli: Uygulama verisini tarayıcının localStorage'ında tutar ve kayıtlı veri
+ * gömülü veriye göre önceliklidir. Eski bir demo/deneme verisi tarayıcıda kalmışsa yeni
+ * gömülü (gerçek) okul verisi görünmez. Bu fonksiyon o durumu temizler.
+ */
+export function resetToEmbeddedDefaults(): AppState {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(FACTORY_BASELINE_KEY);
+  } catch (e) {
+    console.error('Tarayıcı verisi temizlenemedi:', e);
+  }
+  const fresh = getInitialState();
+  saveState(fresh);
+  return fresh;
 }
 
 export function exportBackup(state: AppState): void {

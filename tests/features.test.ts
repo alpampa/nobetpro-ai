@@ -5,7 +5,7 @@
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
-import { buildZipBackup, extractBackupJson, AppState } from '../src/services/storageService';
+import { buildZipBackup, extractBackupJson, getInitialState, AppState } from '../src/services/storageService';
 import {
   performYearRollover,
   isDateInAcademicYear,
@@ -290,6 +290,106 @@ console.log('================================================================');
     `Manuel çift nöbet işaretli kart: ${marked.length}`,
     `Boş yuva: ${mutated.assignments.filter((a) => !a.teacherId).length} (0 olmalı)`,
     `Kritik ihlal: ${report.criticalCount}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F10
+{
+  // Sahte (in-memory) localStorage kurup "eski demo verisi kalmış tarayıcı" senaryosunu test ediyoruz.
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  // Eski sentetik demo kadrosu: yalnızca "t-1", "t-2" ... kimlikleri
+  const legacyTeachers = Array.from({ length: 33 }, (_, i) => ({
+    ...DEMO_TEACHERS[0],
+    id: `t-${i + 1}`,
+    name: `Sahte Öğretmen ${i + 1}`,
+  }));
+  store['nobetpro_ai_master_state_v1'] = JSON.stringify({
+    school: { okulAdi: 'Sahte Demo Okulu' },
+    teachers: legacyTeachers,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  });
+  store['nobetpro_ai_user_factory_baseline_v1'] = JSON.stringify({
+    school: { okulAdi: 'Sahte Demo Okulu' },
+    teachers: legacyTeachers,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+  });
+
+  const state = getInitialState();
+  const stillSynthetic = state.teachers.some((t) => /^t-\d+$/.test(t.id));
+  const realLoaded = state.teachers.length === DEMO_TEACHERS.length;
+  const schoolRestored = state.school.okulAdi === DEMO_SCHOOL.okulAdi;
+  const baselineCleared = !('nobetpro_ai_user_factory_baseline_v1' in store);
+  const hasPlan = !!state.currentPlan && state.currentPlan.assignments.length > 0;
+  record(
+    'F10',
+    'Tarayıcıda kalan eski demo kadrosu (t-N) otomatik gerçek veriyle değiştirilir',
+    !stillSynthetic && realLoaded && schoolRestored && baselineCleared && hasPlan,
+    [
+      `Eski demo kadrosu: 33 yapay kişi (t-1 … t-33)`,
+      `Yüklenen kadro: ${state.teachers.length} kişi (beklenen ${DEMO_TEACHERS.length})`,
+      `Yapay kimlik kaldı mı: ${stillSynthetic} | Okul adı: ${state.school.okulAdi}`,
+      `Eski fabrika ayarı temeli silindi: ${baselineCleared}`,
+      `Temiz çizelge üretildi: ${hasPlan} (${state.currentPlan?.assignments.length || 0} kart)`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- F11
+{
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  // Gerçek okul verisi kayıtlı → korunmalı (yanlışlıkla üzerine yazılmamalı)
+  const realTeachers = DEMO_TEACHERS.map((t) => ({ ...t, name: `${t.name} (düzenlendi)` }));
+  store['nobetpro_ai_master_state_v1'] = JSON.stringify({
+    school: DEMO_SCHOOL,
+    teachers: realTeachers,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  });
+
+  const state = getInitialState();
+  const editsPreserved = state.teachers.every((t) => t.name.includes('(düzenlendi)'));
+  const countKept = state.teachers.length === DEMO_TEACHERS.length;
+  record('F11', 'Gerçek okul verisi ve manuel düzenlemeler korunur (üzerine yazılmaz)', editsPreserved && countKept, [
+    `Kayıtlı kadro: ${state.teachers.length} kişi`,
+    `Manuel düzenlemeler korundu: ${editsPreserved}`,
+    `Örnek ilk kayıt: ${state.teachers[0]?.name}`,
   ]);
 }
 

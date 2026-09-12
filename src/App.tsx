@@ -20,6 +20,7 @@ import {
   applyPlanToState,
   resetToDemo,
   resetToFactoryDefaults,
+  resetToEmbeddedDefaults,
   saveAsFactoryDefaults,
   exportBackup,
   exportZipBackup,
@@ -527,6 +528,7 @@ export const App: React.FC = () => {
                 onImportBackup={(content) => setState((prev) => importBackupData(content, prev))}
                 onResetToDemo={() => setState((prev) => resetToFactoryDefaults(prev))}
                 onSaveAsFactoryBaseline={() => setState((prev) => saveAsFactoryDefaults(prev))}
+                onResetToEmbeddedDefaults={() => setState(() => resetToEmbeddedDefaults())}
                 onYearRollover={(options) => {
                   let summary: YearRolloverSummary | undefined;
                   setState((prev) => {
