@@ -136,12 +136,24 @@ export class ConstraintSolver {
 
       const slotsForBlock = allSlots.filter((slot) => {
         if (block === 'Okul Öncesi') {
-          return slot.area.block === 'Okul Öncesi' || slot.area.name.toLowerCase().includes('anasınıfı');
+          return (
+            slot.area.block === 'Okul Öncesi' ||
+            slot.area.block === 'Anaokulu' ||
+            slot.area.name.toLowerCase().includes('anasınıfı') ||
+            slot.area.name.toLowerCase().includes('okul öncesi')
+          );
         }
         if (block === 'Özel Eğitim') {
           return slot.area.block === 'Özel Eğitim' || slot.area.name.toLowerCase().includes('özel eğitim');
         }
-        return slot.area.block === 'İlkokul' || (!slot.area.block && block === 'İlkokul');
+        const isOkulOncesi =
+          slot.area.block === 'Okul Öncesi' ||
+          slot.area.block === 'Anaokulu' ||
+          slot.area.name.toLowerCase().includes('anasınıfı') ||
+          slot.area.name.toLowerCase().includes('okul öncesi');
+        const isOzelEgitim =
+          slot.area.block === 'Özel Eğitim' || slot.area.name.toLowerCase().includes('özel eğitim');
+        return !isOkulOncesi && !isOzelEgitim;
       }).length;
 
       const count = bTeachers.length;
@@ -317,32 +329,45 @@ export class ConstraintSolver {
 
         // Tie-breaker shuffling with priority: Prefer 2-day gap (Pzt-Prş: 1,4 or Salı-Cuma: 2,5)
         candidateTeachers.sort((a, b) => {
+          // Tier 1: Weekly Duty Coverage (CRITICAL)
+          // Teachers with 0 duties in THIS WEEK MUST come BEFORE teachers who already have 1 duty in this week!
+          const weekDaysA = (teacherWeeklyDays[a.id]?.[slot.weekNum] || []).length;
+          const weekDaysB = (teacherWeeklyDays[b.id]?.[slot.weekNum] || []).length;
+          if (weekDaysA !== weekDaysB) {
+            return weekDaysA - weekDaysB;
+          }
+
+          // Tier 2: Period Duty Balance
           const countDiff = currentPeriodCount(a.id) - currentPeriodCount(b.id);
           if (countDiff !== 0) return countDiff;
 
-          // Double duty day spacing score preference
-          const existingDaysA = teacherWeeklyDays[a.id]?.[slot.weekNum] || [];
-          const existingDaysB = teacherWeeklyDays[b.id]?.[slot.weekNum] || [];
-          
-          let bonusA = 0;
-          if (existingDaysA.length > 0) {
-            const gapA = Math.abs(existingDaysA[0] - slot.dayOfWeek);
-            if (gapA === 3) bonusA = 100; // İdeal 2 gün boşluk (Pzt-Prş veya Salı-Cuma)
-          }
-
-          let bonusB = 0;
-          if (existingDaysB.length > 0) {
-            const gapB = Math.abs(existingDaysB[0] - slot.dayOfWeek);
-            if (gapB === 3) bonusB = 100;
-          }
-
-          if (bonusA !== bonusB) return bonusB - bonusA;
-
+          // Tier 3: Double Duty FIFO Queue Priority
           const qPriorityA = qManager.getQueuePriority(a.id, block);
           const qPriorityB = qManager.getQueuePriority(b.id, block);
           if (qPriorityA !== qPriorityB) return qPriorityB - qPriorityA;
 
-          return (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+          // Tier 4: Double Duty Day Spacing Bonus (Prefer 2-day gap: Pzt-Prş [1,4] or Salı-Cuma [2,5])
+          if (weekDaysA > 0 && weekDaysB > 0) {
+            const existingDaysA = teacherWeeklyDays[a.id]?.[slot.weekNum] || [];
+            const existingDaysB = teacherWeeklyDays[b.id]?.[slot.weekNum] || [];
+
+            let bonusA = 0;
+            if (existingDaysA.length > 0) {
+              const gapA = Math.abs(existingDaysA[0] - slot.dayOfWeek);
+              if (gapA === 3) bonusA = 100; // İdeal 2 gün boşluk (Pzt-Prş veya Salı-Cuma)
+            }
+
+            let bonusB = 0;
+            if (existingDaysB.length > 0) {
+              const gapB = Math.abs(existingDaysB[0] - slot.dayOfWeek);
+              if (gapB === 3) bonusB = 100;
+            }
+
+            if (bonusA !== bonusB) return bonusB - bonusA;
+          }
+
+          // Tier 5: Past Duties / Deterministic Equity
+          return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
         });
 
         for (const t of candidateTeachers) {

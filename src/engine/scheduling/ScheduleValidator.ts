@@ -336,6 +336,30 @@ export class ScheduleValidator {
       }
     });
 
+    // -------------------------------------------------------------
+    // TEST 7: Sıfır Nöbet İhlali (Tüm aktif öğretmenlere en az 1 nöbet verilmeli)
+    // -------------------------------------------------------------
+    Object.keys(blockGroups).forEach((block) => {
+      const blockTeachers = blockGroups[block];
+      const zeroDutyTeachers = blockTeachers.filter(
+        (t) => (teacherDutyCounts[t.id] || 0) === 0 && !t.exemptions?.some((e) => e.active)
+      );
+
+      const hasDoubleDutyTeachers = blockTeachers.some(
+        (t) => (teacherDutyCounts[t.id] || 0) >= 2
+      );
+
+      if (zeroDutyTeachers.length > 0 && hasDoubleDutyTeachers) {
+        totalDutyBalancePass = false;
+        violations.push({
+          testId: 'TEST_7_ZERO_DUTY',
+          testName: 'Sıfır Nöbet İhlali (Tüm Kadro Nöbet Almama Sorunu)',
+          severity: 'error',
+          message: `${block} kademesinde bazı öğretmenler çift nöbet almışken, ${zeroDutyTeachers.map((z) => z.name).join(', ')} öğretmen(ler)ine 0 nöbet verilmiştir. Tüm kadro 1 nöbet almadan kimseye çift nöbet verilemez!`,
+        });
+      }
+    });
+
     const passed =
       hardRulesPass &&
       totalDutyBalancePass &&
