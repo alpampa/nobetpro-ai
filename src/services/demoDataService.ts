@@ -412,7 +412,9 @@ const rawTeachers: Teacher[] = [
         id: 'ex-sut',
         type: 'Süt İzni',
         active: true,
-        notes: 'Haftada son ders saati ve cuma günleri muaf',
+        // KISMİ muafiyet: yalnızca Cuma günleri nöbet tutmaz, diğer günlerde görev alabilir
+        appliesToDays: [5],
+        notes: 'Cuma günleri nöbetten muaf (süt izni) — diğer günlerde görev alabilir.',
       }
     ],
     totalPastDuties: 4,
@@ -425,15 +427,15 @@ const rawTeachers: Teacher[] = [
     role: 'Öğretmen',
     active: true,
     fixedBlock: 'İlkokul',
-    weeklyLimit: 0, // MEB mevzuatı gereği rehber öğretmenler nöbet tutmaz
+    weeklyLimit: 0, // Rehberlik hizmetleri nedeniyle okul kararı ile nöbetten muaf (mevzuat dayanağı teyit edilmeli)
     availability: { ...defaultAvail },
     leaves: [],
     exemptions: [
       {
         id: 'ex-rehber',
-        type: 'İdari Görev',
+        type: 'Rehberlik / PDR',
         active: true,
-        notes: 'MEB Yönetmeliği gereği rehber öğretmenler nöbetten muaftır.',
+        notes: 'Rehberlik hizmetleri nedeniyle nöbetten muaf tutulmuştur (dayanak: okul kararı; il/ilçe uygulaması ile teyit edilmelidir).',
       }
     ],
     totalPastDuties: 0,

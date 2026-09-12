@@ -1,5 +1,6 @@
 import { Teacher, DutyArea, HardConstraints, SoftConstraints } from '../../types';
 import { isFirstGradeTeacher } from './DoubleDutyQueueManager';
+import { isExemptOnDay } from '../../lib/exemption';
 
 export interface EvaluatorContext {
   dateStr: string;
@@ -79,11 +80,11 @@ export class ConstraintEvaluator {
 
     const isSpecialBlockAreaOrTeacher = isAnaokuluArea || isAnaokuluTeacher || isOzelEgitimArea || isOzelEgitimTeacher;
 
-    // 3. Muafiyet kontrolü
+    // 3. Muafiyet kontrolü (tam hafta VEYA gün bazlı kısmi muafiyet)
     if (ctx.hardRules.preventOnExempt) {
-      const activeExemption = teacher.exemptions?.find((e) => e.active);
-      if (activeExemption) {
-        return { allowed: false, reason: `Muafiyet (${activeExemption.type}): ${activeExemption.notes || ''}` };
+      const ex = isExemptOnDay(teacher, ctx.dayOfWeek);
+      if (ex.exempt) {
+        return { allowed: false, reason: `Muafiyet: ${ex.reason}` };
       }
     }
 

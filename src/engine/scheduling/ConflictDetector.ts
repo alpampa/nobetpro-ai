@@ -1,4 +1,5 @@
 import { DutyAssignment, Teacher, DutyArea, HardConstraints } from '../../types';
+import { isExemptOnDay } from '../../lib/exemption';
 
 export interface ConflictCheckResult {
   level: 'none' | 'warning' | 'critical';
@@ -99,12 +100,12 @@ export class ConflictDetector {
       };
     }
 
-    // 4. Muafiyet Kontrolü
-    const exemption = teacher.exemptions?.find((e) => e.active);
-    if (exemption) {
+    // 4. Muafiyet Kontrolü (gün bazlı kısmi muafiyetler dikkate alınır)
+    const exemptionCheck = isExemptOnDay(teacher, new Date(targetDate + 'T00:00:00').getDay());
+    if (exemptionCheck.exempt) {
       return {
         level: 'critical',
-        message: `Kritik Çakışma: Öğretmenin muafiyeti var (${exemption.type}).`,
+        message: `Kritik Çakışma: Öğretmenin muafiyeti var (${exemptionCheck.reason}).`,
       };
     }
 

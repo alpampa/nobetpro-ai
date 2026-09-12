@@ -7,6 +7,7 @@ import {
   DutyPlan,
 } from '../../types';
 import { generateId, getDayNameTR, getWeekNumber, toLocalDateISO } from '../../lib/utils';
+import { hasFullWeekExemption, isExemptOnDay } from '../../lib/exemption';
 import { DoubleDutyQueueManager, isFirstGradeTeacher } from './DoubleDutyQueueManager';
 import { FairnessCalculator } from './FairnessCalculator';
 import { ExplanationGenerator } from './ExplanationGenerator';
@@ -46,7 +47,7 @@ export class ConstraintSolver {
     );
 
     const qManager = queueManager || new DoubleDutyQueueManager(teachers);
-    const validTeachers = teachers.filter((t) => t.active && !t.exemptions?.some((e) => e.active));
+    const validTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
 
     // Group teachers by block
     const blockGroups: Record<string, Teacher[]> = {};
@@ -228,8 +229,8 @@ export class ConstraintSolver {
         if (isMdArea && teacher.role !== 'Müdür Yardımcısı') return false;
         if (!isMdArea && teacher.role === 'Müdür Yardımcısı') return false;
 
-        // Leaves & Exemptions
-        if (teacher.exemptions?.some((e) => e.active)) return false;
+        // Leaves & Exemptions (gün bazlı kısmi muafiyet destekli)
+        if (isExemptOnDay(teacher, slot.dayOfWeek).exempt) return false;
         if (teacher.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
 
         // Availability

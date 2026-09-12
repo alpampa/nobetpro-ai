@@ -1,4 +1,5 @@
 import { DutyPlan, Teacher, DutyArea, DutyRuleConfig } from '../../types';
+import { hasFullWeekExemption } from '../../lib/exemption';
 
 export interface ValidationViolation {
   testId: string;
@@ -38,7 +39,7 @@ export class ScheduleValidator {
     queueStates?: Record<string, { queue: string[]; completedInCurrentCycle: string[] }>
   ): ValidationReport {
     const violations: ValidationViolation[] = [];
-    const validTeachers = teachers.filter((t) => t.active && !t.exemptions?.some((e) => e.active));
+    const validTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
     const assignments = plan.assignments || [];
 
     let hardRulesPass = true;
@@ -365,7 +366,7 @@ export class ScheduleValidator {
 
       allWeekIndices.forEach((wIdx) => {
         const zeroDutyInWeek = blockTeachers.filter((t) => {
-          if (!t.active || t.exemptions?.some((e) => e.active)) return false;
+          if (!t.active || hasFullWeekExemption(t).exempt) return false;
           const countInWeek = weeklyTeacherAssignments[t.id]?.[wIdx] || 0;
           return countInWeek === 0;
         });

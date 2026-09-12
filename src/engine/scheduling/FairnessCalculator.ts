@@ -1,4 +1,5 @@
 import { DutyAssignment, FairnessScoreResult, Teacher, DutyArea } from '../../types';
+import { hasFullWeekExemption } from '../../lib/exemption';
 
 export class FairnessCalculator {
   static calculate(
@@ -6,9 +7,9 @@ export class FairnessCalculator {
     teachers: Teacher[],
     areas: DutyArea[]
   ): FairnessScoreResult {
-    const validTeachers = teachers.filter(
-      (t) => t.active && !t.exemptions?.some((e) => e.active)
-    );
+    // Kısmi (gün bazlı) muafiyeti olan öğretmenler adalet hesabına DAHİL edilir;
+    // yalnızca tam hafta muaf olanlar hariç tutulur.
+    const validTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
 
     if (assignments.length === 0 || validTeachers.length === 0) {
       return {

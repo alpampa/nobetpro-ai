@@ -44,9 +44,11 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
   const [newExemption, setNewExemption] = useState<{
     type: TeacherExemption['type'];
     notes: string;
+    appliesToDays: number[];
   }>({
     type: 'Süt İzni',
     notes: '',
+    appliesToDays: [],
   });
 
   const availableBlocks = Array.from(new Set(areas.map((a) => a.block).filter(Boolean)));
@@ -76,10 +78,17 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
   const handleAddExemption = () => {
     const updatedEx = [
       ...formData.exemptions,
-      { id: generateId(), type: newExemption.type, active: true, notes: newExemption.notes },
+      {
+        id: generateId(),
+        type: newExemption.type,
+        active: true,
+        notes: newExemption.notes,
+        // Boş dizi = tüm hafta muafiyeti
+        appliesToDays: newExemption.appliesToDays.length > 0 ? [...newExemption.appliesToDays].sort() : undefined,
+      },
     ];
     setFormData({ ...formData, exemptions: updatedEx });
-    setNewExemption({ type: 'Süt İzni', notes: '' });
+    setNewExemption({ type: 'Süt İzni', notes: '', appliesToDays: [] });
   };
 
   const handleToggleExemption = (exId: string) => {
@@ -451,9 +460,12 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                 >
                   <option value="Süt İzni">Süt İzni (1 Yaşından küçük)</option>
                   <option value="Sağlık / Engelli">Sağlık / Engelli Raporu</option>
+                  <option value="Hamilelik / Analık İzni">Hamilelik / Analık İzni</option>
+                  <option value="Rehberlik / PDR">Rehberlik / PDR</option>
+                  <option value="İdari Görev">İdari Görev</option>
                   <option value="Kıdem (20+ Yıl)">Kıdem (20+ Yıl Hizmet)</option>
                   <option value="Yüksek Lisans / Doktora">Yüksek Lisans / Doktora</option>
-                  <option value="İdari Görev">İdari Görev / Rehberlik</option>
+                  <option value="Okul İçi Uygulama">Okul İçi Uygulama (İsteğe Bağlı)</option>
                   <option value="Diğer">Diğer</option>
                 </select>
               </div>
@@ -467,6 +479,46 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                   className="w-full text-xs p-2 border border-slate-300 rounded-lg bg-white"
                 />
               </div>
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                Gün Kısıtı (boş bırakılırsa tüm hafta muaftır)
+              </label>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { v: 1, l: 'Pzt' },
+                  { v: 2, l: 'Sal' },
+                  { v: 3, l: 'Çar' },
+                  { v: 4, l: 'Per' },
+                  { v: 5, l: 'Cum' },
+                ].map((d) => {
+                  const on = newExemption.appliesToDays.includes(d.v);
+                  return (
+                    <button
+                      key={d.v}
+                      type="button"
+                      onClick={() =>
+                        setNewExemption({
+                          ...newExemption,
+                          appliesToDays: on
+                            ? newExemption.appliesToDays.filter((x) => x !== d.v)
+                            : [...newExemption.appliesToDays, d.v],
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                        on
+                          ? 'bg-amber-100 border-amber-300 text-amber-800'
+                          : 'bg-white border-slate-300 text-slate-500 hover:bg-slate-50'
+                      }`}
+                    >
+                      {d.l}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1">
+                Örn. süt izninde yalnızca “Cum” seçilirse öğretmen sadece Cuma günleri nöbetten muaf olur.
+              </p>
             </div>
             <div className="text-right pt-1">
               <Button onClick={handleAddExemption} variant="primary" size="sm" icon={<Plus className="w-3.5 h-3.5" />}>
@@ -495,6 +547,13 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                       </span>
                     </div>
                     {ex.notes && <p className="text-xs text-slate-500 mt-1">{ex.notes}</p>}
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      {ex.appliesToDays && ex.appliesToDays.length > 0
+                        ? `Gün kısıtı: ${ex.appliesToDays
+                            .map((d) => ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'][d])
+                            .join(', ')}`
+                        : 'Kapsam: Tüm hafta'}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button

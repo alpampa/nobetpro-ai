@@ -28,9 +28,11 @@ export interface TeacherLeave {
 
 export interface TeacherExemption {
   id: string;
-  type: 'Süt İzni' | 'Sağlık / Engelli' | 'Kıdem (20+ Yıl)' | 'Yüksek Lisans / Doktora' | 'İdari Görev' | 'Diğer';
+  type: 'Süt İzni' | 'Sağlık / Engelli' | 'Kıdem (20+ Yıl)' | 'Yüksek Lisans / Doktora' | 'İdari Görev' | 'Rehberlik / PDR' | 'Hamilelik / Analık İzni' | 'Okul İçi Uygulama' | 'Diğer';
   active: boolean;
   notes: string;
+  /** Muafiyetin geçerli olduğu günler (0: Pazar ... 5: Cuma). Boş/undefined ise TAM hafta muaftır. */
+  appliesToDays?: number[];
 }
 
 export interface Teacher {
