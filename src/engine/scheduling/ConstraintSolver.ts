@@ -30,7 +30,7 @@ interface RequiredSlot {
 
 export class ConstraintSolver {
   /**
-   * Solve scheduling problem using Recursive Backtracking (100% Filled, No Empty Slots, Equal Distribution)
+   * Solve scheduling problem using Recursive Backtracking with Strict A-B-A-B Area Rotation & Equal Duty Distribution
    */
   public static solve(
     options: PlanGenerationOptions,
@@ -162,10 +162,13 @@ export class ConstraintSolver {
     const dailyAssigned: Record<string, string[]> = {};
     const teacherWeeklyAreas: Record<string, Record<number, string[]>> = {};
     const lastDutyDateTracker: Record<string, string> = {};
+    const teacherLastAreaId: Record<string, string> = {};
+    const teacherAreaCounts: Record<string, Record<string, number>> = {};
 
     validTeachers.forEach((t) => {
       periodDutyTracker[t.id] = 0;
       teacherWeeklyAreas[t.id] = {};
+      teacherAreaCounts[t.id] = {};
       if (t.lastDutyDate) lastDutyDateTracker[t.id] = t.lastDutyDate;
     });
 
@@ -217,10 +220,23 @@ export class ConstraintSolver {
       // Budget limit check
       const currentCount = periodDutyTracker[teacher.id] || 0;
       const maxAllowed = teacherMaxBudget[teacher.id] ?? 99;
-      if (currentPeriodCount(teacher.id) >= maxAllowed) return false;
+      if (currentCount >= maxAllowed) return false;
 
-      // Special block relaxation for consecutive days
       const isSpecialBlock = isAnaokuluTeacher || isOzelEgitimTeacher;
+
+      // STRICT AREA ROTATION: A teacher CANNOT be assigned to the same area twice in a row!
+      if (!isSpecialBlock) {
+        if (teacherLastAreaId[teacher.id] === slot.area.id) {
+          return false; // Consecutive same area forbidden! Must alternate Bahçe -> Kat -> Bahçe -> Kat!
+        }
+
+        // Max area count cap per teacher per area: maxAllowed / 2 rounded up
+        const maxAreaCap = Math.ceil(maxAllowed / 2);
+        const areaCountSoFar = teacherAreaCounts[teacher.id]?.[slot.area.id] || 0;
+        if (areaCountSoFar >= maxAreaCap) {
+          return false; // Prevents unbalanced 3 Kat / 1 Bahçe assignments!
+        }
+      }
 
       // Consecutive days & Rest Gap
       if (!isSpecialBlock && lastDutyDateTracker[teacher.id]) {
@@ -232,13 +248,12 @@ export class ConstraintSolver {
 
         // Friday to Monday tight gap check
         if (diffDays === 3 && lastD.getDay() === 5 && currD.getDay() === 1) {
-          // Check if teacher will have double duty in either week
           const weekCount = getWeekCount(teacher.id, slot.weekNum);
           if (weekCount >= teacher.weeklyLimit) return false;
         }
       }
 
-      // Same week area rotation check (1st duty Bahçe => 2nd duty Kat)
+      // Same week area rotation check
       if (!isSpecialBlock) {
         const areasInWeek = teacherWeeklyAreas[teacher.id]?.[slot.weekNum] || [];
         if (areasInWeek.includes(slot.area.id)) return false;
@@ -290,8 +305,14 @@ export class ConstraintSolver {
         if (!teacherWeeklyAreas[t.id][slot.weekNum]) teacherWeeklyAreas[t.id][slot.weekNum] = [];
         teacherWeeklyAreas[t.id][slot.weekNum].push(slot.area.id);
 
+        if (!teacherAreaCounts[t.id][slot.area.id]) teacherAreaCounts[t.id][slot.area.id] = 0;
+        teacherAreaCounts[t.id][slot.area.id] += 1;
+
         const prevLastDate = lastDutyDateTracker[t.id];
         lastDutyDateTracker[t.id] = slot.dateStr;
+
+        const prevLastArea = teacherLastAreaId[t.id];
+        teacherLastAreaId[t.id] = slot.area.id;
 
         // Recurse to next slot
         if (backtrack(slotIdx + 1)) {
@@ -303,8 +324,13 @@ export class ConstraintSolver {
         periodDutyTracker[t.id] -= 1;
         dailyAssigned[slot.dateStr].pop();
         teacherWeeklyAreas[t.id][slot.weekNum].pop();
+        teacherAreaCounts[t.id][slot.area.id] -= 1;
+
         if (prevLastDate) lastDutyDateTracker[t.id] = prevLastDate;
         else delete lastDutyDateTracker[t.id];
+
+        if (prevLastArea) teacherLastAreaId[t.id] = prevLastArea;
+        else delete teacherLastAreaId[t.id];
       }
 
       return false; // Backtrack trigger
@@ -347,11 +373,10 @@ export class ConstraintSolver {
           teacherName: chosenTeacher.name,
           teacherRole: chosenTeacher.role,
           isLocked: false,
-          explanation: `${slot.area.name} nöbetine dengeli ve adil rotasyonla atandı.`,
+          explanation: `${slot.area.name} nöbetine dönüşümlü (A-B-A-B) rotasyonla atandı.`,
           conflictLevel: 'none',
         });
       } else {
-        // Fallback card if solver couldn't fill (should never happen with valid constraints)
         assignments.push({
           id: generateId(),
           date: slot.dateStr,
@@ -386,7 +411,7 @@ export class ConstraintSolver {
         {
           version: 1,
           timestamp: new Date().toISOString(),
-          note: 'Otomatik Üretim (Recursive Backtracking CSP Engine)',
+          note: 'Otomatik Üretim (Strict A-B-A-B Rotation Solver)',
           assignments: [...assignments],
           fairnessScore,
         },
