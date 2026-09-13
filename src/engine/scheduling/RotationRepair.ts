@@ -594,6 +594,17 @@ export function repairPlanRotations(
     return ids.reduce((sum, id) => sum + areaRotationScoreOf(list, id), 0);
   };
 
+  /** Bir hamleyi KOPYADA uygular; sonuçtaki alan rotasyonu ihlal sayısını döner. */
+  const moveBlockViolations = (
+    mutate: (list: DutyAssignment[]) => void,
+    block: string
+  ): number => {
+    const clone = assignments.map((a) => ({ ...a }));
+    mutate(clone);
+    realignTwoAreaBlocks(clone, teacherMap, areas);
+    return blockRotationViolationsOf(clone, block);
+  };
+
   /** Bir hamleyi KOPYADA uygulayıp alanları yeniden yerleştirir; birim ihlalsiz kalır mı? */
   const moveMakesBlockPerfect = (
     mutate: (list: DutyAssignment[]) => void,
@@ -1311,6 +1322,169 @@ export function repairPlanRotations(
       }
     }
   }
+
+  // 3) ÇİFT NÖBET ROTASYONU (ADALET 2. KURAL)
+  // ---------------------------------------
+  // KESİN: Çift nöbetler DÖNERLİ dağıtılır.
+  //  - Aynı öğretmene ÜST ÜSTE İKİ HAFTA çift nöbet yazılmaz.
+  //  - Çift nöbet sayısı dengeli tutulur (bir kişi 3 alırken başkası 0'da kalmaz).
+  // Fazla nöbet, o hafta TEK nöbeti olan ve geçen/gelecek hafta çift nöbeti olmayan bir
+  // öğretmene devredilir. Devir yalnızca alan rotasyonu (A-B-A-B) bozulmuyorsa uygulanır ve
+  // tek alanlı 2 kişilik birimlerde (çift nöbet matematiksel zorunluluk) DOKUNULMAZ.
+  {
+    const weekKeysAll = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();
+
+    const computeDoubled = (): Map<string, Set<string>> => {
+      const out = new Map<string, Set<string>>();
+      for (const wk of weekKeysAll) {
+        const counts = new Map<string, number>();
+        assignments.forEach((a) => {
+          if (!a.teacherId || weekKeyOf(a.date) !== wk) return;
+          counts.set(a.teacherId, (counts.get(a.teacherId) || 0) + 1);
+        });
+        const set = new Set<string>();
+        counts.forEach((c, id) => {
+          if (c >= 2) set.add(id);
+        });
+        out.set(wk, set);
+      }
+      return out;
+    };
+
+    let doubledMap = computeDoubled();
+    const doubleTotal = new Map<string, number>();
+    doubledMap.forEach((set) => set.forEach((id) => doubleTotal.set(id, (doubleTotal.get(id) || 0) + 1)));
+
+    const blockMinDouble = (block: string): number => {
+      const ids = teachers.filter(
+        (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === block
+      );
+      if (ids.length === 0) return 0;
+      return Math.min(...ids.map((t) => doubleTotal.get(t.id) || 0));
+    };
+
+    for (let pass = 0; pass < 3; pass += 1) {
+      let changedAny = false;
+      doubledMap = computeDoubled();
+
+      for (let wi = 0; wi < weekKeysAll.length; wi += 1) {
+        const wk = weekKeysAll[wi];
+        const doubledHere = doubledMap.get(wk);
+        if (!doubledHere || doubledHere.size === 0) continue;
+
+        const prevDoubled =
+          wi > 0 ? doubledMap.get(weekKeysAll[wi - 1]) || new Set<string>() : new Set<string>();
+        const nextDoubled =
+          wi + 1 < weekKeysAll.length
+            ? doubledMap.get(weekKeysAll[wi + 1]) || new Set<string>()
+            : new Set<string>();
+
+        for (const badId of Array.from(doubledHere)) {
+          const tBad = teacherMap.get(badId);
+          if (!tBad) continue;
+          const block = teacherBlock(tBad);
+          if ((areasPerBlock.get(block)?.size || 0) < 2) continue; // tek alanlı birim: zorunlu
+
+          const badCount = doubleTotal.get(badId) || 0;
+          const isConsecutive = prevDoubled.has(badId) || nextDoubled.has(badId);
+          const tooMany = badCount >= blockMinDouble(block) + 2;
+          if (!isConsecutive && !tooMany) continue; // sırası gelmiş, sorun yok
+
+          const badDuties = assignments.filter(
+            (a) => a.teacherId === badId && weekKeyOf(a.date) === wk && movable(a)
+          );
+          if (badDuties.length < 2) continue;
+
+          // Alıcı: aynı birim, bu hafta TAM 1 nöbeti olan, geçen/gelecek hafta çift nöbeti olmayan
+          const recipients = Array.from(
+            new Set(
+              assignments
+                .filter((a) => weekKeyOf(a.date) === wk && !!a.teacherId)
+                .map((a) => a.teacherId as string)
+            )
+          )
+            .filter((id) => id !== badId)
+            .filter((id) => {
+              const t = teacherMap.get(id);
+              if (!t || teacherBlock(t) !== block) return false;
+              if (prevDoubled.has(id) || nextDoubled.has(id)) return false;
+              const cnt = assignments.filter(
+                (a) => a.teacherId === id && weekKeyOf(a.date) === wk
+              ).length;
+              return cnt === 1;
+            })
+            .sort((a, b) => (doubleTotal.get(a) || 0) - (doubleTotal.get(b) || 0));
+
+          // Aday devirler arasında en iyisini seç:
+          //  - öncelik: alan rotasyonunu BOZMAYAN (newV <= curBlockV)
+          //  - tek alternatif varsa: en fazla 1 artıran (newV <= curBlockV + 1)
+          // Çift nöbet adaleti (kullanıcının KESİN kuralı) için küçük bir esneme tanınır; ardından
+          // alan yerleşimi yeniden tazelenir.
+          const curBlockV = blockRotationViolationsOf(assignments, block);
+          let strict: { uId: string; d: DutyAssignment } | null = null;
+          let strictV = Number.MAX_SAFE_INTEGER;
+          let relaxed: { uId: string; d: DutyAssignment } | null = null;
+          let relaxedV = Number.MAX_SAFE_INTEGER;
+          let done = false;
+
+          for (const uId of recipients) {
+            if (strict && strictV === 0) break;
+            const uTeacher = teacherMap.get(uId);
+            if (!uTeacher) continue;
+            for (const d of badDuties) {
+              if (assignments.some((x) => x.teacherId === uId && x.date === d.date && x.id !== d.id)) {
+                continue;
+              }
+              if (!canTeacherTake(uId, d)) {
+                continue;
+              }
+              if (!spacingOk(uId, d, assignments)) {
+                continue;
+              }
+
+              const newV = moveBlockViolations((list) => {
+                const target = list.find((x) => x.id === d.id);
+                if (!target) return;
+                target.teacherId = uId;
+                target.teacherName = uTeacher.name;
+                target.teacherRole = uTeacher.role;
+              }, block);
+
+              if (newV <= curBlockV && newV < strictV) {
+                strict = { uId, d };
+                strictV = newV;
+              } else if (newV <= curBlockV + 1 && newV < relaxedV) {
+                relaxed = { uId, d };
+                relaxedV = newV;
+              }
+              if (strictV === 0) break;
+            }
+          }
+
+          const chosen = strict || relaxed;
+          if (chosen) {
+            const uTeacher = teacherMap.get(chosen.uId);
+            if (uTeacher) {
+              assignTeacher(chosen.uId, chosen.d);
+              doubleTotal.set(badId, Math.max(0, badCount - 1));
+              doubleTotal.set(chosen.uId, (doubleTotal.get(chosen.uId) || 0) + 1);
+              changedAny = true;
+              done = true;
+            }
+          }
+
+          if (done) {
+            doubledMap = computeDoubled();
+          }
+        }
+      }
+
+      if (!changedAny) break;
+    }
+  }
+
+  // Devirlerden sonra alan yerleşimini tazele (öğretmen↔tarih atamaları değişti)
+  realignTwoAreaBlocks(assignments, teacherMap, areas);
 
   return { ...plan, assignments };
 }

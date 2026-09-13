@@ -20,6 +20,7 @@
     "test:bayram": "esbuild tests/bayram-haftasi-diag.ts --bundle --platform=node --format=cjs --outfile=tests/bayram-haftasi-diag.cjs --log-level=error && node tests/bayram-haftasi-diag.cjs",
     "test:alan": "esbuild tests/ayni-alan-diag.ts --bundle --platform=node --format=cjs --outfile=tests/ayni-alan-diag.cjs --log-level=error && node tests/ayni-alan-diag.cjs",
     "test:alan2": "esbuild tests/alan-rotasyon-diag.ts --bundle --platform=node --format=cjs --outfile=tests/alan-rotasyon-diag.cjs --log-level=error && node tests/alan-rotasyon-diag.cjs",
+    "test:cift": "esbuild tests/cift-nobet-diag.ts --bundle --platform=node --format=cjs --outfile=tests/cift-nobet-diag.cjs --log-level=error && node tests/cift-nobet-diag.cjs",
     "test:hafta": "esbuild tests/hafta-adaleti-diag.ts --bundle --platform=node --format=cjs --outfile=tests/hafta-adaleti-diag.cjs --log-level=error && node tests/hafta-adaleti-diag.cjs",
     "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:donerli && npm run test:rotasyon"
   },

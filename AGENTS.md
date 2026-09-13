@@ -162,8 +162,19 @@ uyarı bandı gösterir.
 - Pazartesi + Cuma yasağı (2 öğretmenli birimlerin ikili dönerli modu istisnadır).
 - Çift nöbette **her iki nöbete de rozet** konur.
 - Birden fazla müdür yardımcısı varsa **haftalık dönerli** nöbetçi (bkz. `selectVicePrincipalForDate`).
-- Adalet devri: yalnızca **yayınlanmış** çizelgeler kadroya işlenir; sonraki dönemler
+- **Adalet devri: yalnızca **yayınlanmış** çizelgeler kadroya işlenir; sonraki dönemler
   kaldığı yerden devam eder ve yıl boyu adalet korunur.
+- **ÇİFT NÖBET ROTASYONU — KESİN KURAL:** Çift nöbetler **dönerli** dağıtılır.
+  1. **Aynı öğretmene üst üste iki hafta çift nöbet yazılmaz** (`ConstraintSolver`,
+     `consecutiveDoublePenalty` → `doubleDutyRank`).
+  2. Çift nöbet alabilecek öğretmen, fazla nöbeti **yük dengesi** içinde alır — dönem toplamı
+     az olan öne alınır (F21: birim içi fark ≤ 1). Bu yüzden `periodCount` her zaman
+     `doubleDutyRank`'ten ÖNCE gelir; aksi hâlde kısa hafta adaleti bozulur.
+  3. `RotationRepair` son katmanda çift nöbetleri yeniden dengeler (üst üste ve aşırı yığılma).
+  Not: Yalnızca **Çrş+Prş** gibi ardışık iki güne müsait öğretmen **çift nöbet alamaz**
+  (ardışık gün yasağı) — 0 çift nöbet alması matematiksel zorunluluktur, ihlal değildir.
+  Tek alanlı 2 kişilik birimlerde her hafta iki öğretmen de çift nöbet alır (zorunlu).
+  Doğrulama: `npm run test:cift` (İlkokul'da üst üste çift nöbet 0 olmalı).
 - **Kısa hafta (tatil) kuralı:** Bir haftada bir birimin nöbet yuvası sayısı kadrosundan
   **azsa** (ör. 29 Ekim nedeniyle 4 iş günü × 2 alan = 8 yuva ama 9 öğretmen), o hafta
   en az `kadro - yuva` öğretmen nöbet alamaz. Bu bir hata değil, **matematiksel

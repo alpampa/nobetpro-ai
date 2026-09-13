@@ -426,6 +426,13 @@ export class ConstraintSolver {
       return true;
     };
 
+    // --- ÇİFT NÖBET ROTASYONU (ADALET 2. KURAL) ---
+    // Çift nöbetler DÖNERLİ dağıtılır: geçen hafta çift nöbet alan öğretmen bu hafta geri planda
+    // kalır; çift nöbet sayısı az olan öğretmen öne alınır. Böylece aynı kişiye üst üste çift
+    // nöbet yazılmaz ve çift nöbet yükü dönem boyunca dengelenir.
+    const doubleDutyCount: Record<string, number> = {};
+    const doubleDutyLastWeek: Record<string, string> = {};
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
@@ -436,6 +443,26 @@ export class ConstraintSolver {
       const dayTaken: Record<string, boolean> = {};
       /** Bu hafta öğretmen → alan → kaç kez (aynı alana ikinci nöbet yasağı için) */
       const weekAreaCount: Record<string, Record<string, number>> = {};
+
+      // Çift nöbet rotasyonu: bu haftanın bir önceki haftası
+      const wkIdx = weekKeys.indexOf(wk);
+      const prevWeekKey = wkIdx > 0 ? weekKeys[wkIdx - 1] : undefined;
+      /**
+       * ÇİFT NÖBET DÖNERLİ SIRA (ADALET 2. KURAL)
+       * -----------------------------------------
+       * 1) ÜST ÜSTE YASAK: geçen hafta çift nöbet alan öğretmen bu hafta (başka aday varsa)
+       *    seçilmez → aynı kişiye iki hafta üst üste çift nöbet yazılmaz.
+       * 2) YÜK DENGESİ: dönem toplamı az olan öğretmen öne alınır (F21: birim içi fark ≤ 1).
+       * 3) DÖNERLİ SIRA: çift nöbeti az alan öğretmen öne alınır (herkes sırayla alır).
+       */
+      const consecutiveDoublePenalty = (t: Teacher): number =>
+        prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
+
+      const doubleDutyRank = (t: Teacher): number => {
+        const consecutive = consecutiveDoublePenalty(t) * 1_000_000;
+        const count = (doubleDutyCount[t.id] || 0) * 100;
+        return consecutive + count;
+      };
 
       const canAssign = (
         t: Teacher,
@@ -549,6 +576,11 @@ export class ConstraintSolver {
         // AYNI HAFTA AYNI ALAN KURALI: bu öğretmen bu hafta aynı alana ikinci kez
         // yazılıyorsa işaretle (yalnızca boş yuva bırakmamak için son çare fazlarında olur).
         if ((weekAreaCount[t.id]?.[slot.area.id] || 0) >= 1) repeatAreaSlots.add(slot.key);
+        // ÇİFT NÖBET ROTASYONU: bu öğretmenin o haftaki 2. (veya sonraki) nöbeti ise kaydet.
+        if ((weekCount[t.id] || 0) >= 1) {
+          doubleDutyCount[t.id] = (doubleDutyCount[t.id] || 0) + 1;
+          doubleDutyLastWeek[t.id] = wk;
+        }
         slotTeacher[slot.key] = t;
         weekCount[t.id] = (weekCount[t.id] || 0) + 1;
         periodCount[t.id] = (periodCount[t.id] || 0) + 1;
@@ -685,9 +717,15 @@ export class ConstraintSolver {
             const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
             if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
 
-            // Yıllık Çift Nöbet Yükü Önceliği
-            const aYearlyDouble = (a.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[a.id] || 0) - 1);
-            const bYearlyDouble = (b.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[b.id] || 0) - 1);
+            // Yıllık Çift Nöbet Yükü Önceliği + DÖNERLİ SIRA (geçen hafta çift alan geri planda)
+            const aYearlyDouble =
+              (a.totalPastDoubleDuties || 0) +
+              Math.max(0, (weekCount[a.id] || 0) - 1) +
+              consecutiveDoublePenalty(a) * 1_000_000;
+            const bYearlyDouble =
+              (b.totalPastDoubleDuties || 0) +
+              Math.max(0, (weekCount[b.id] || 0) - 1) +
+              consecutiveDoublePenalty(b) * 1_000_000;
             if (aYearlyDouble !== bYearlyDouble) return aYearlyDouble - bYearlyDouble;
 
             return (
@@ -714,7 +752,6 @@ export class ConstraintSolver {
               (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
           );
           assign(candidates[0], slot);
-          borrowedSlots.add(slot.key);
         });
 
       // FAZ 3 — BOŞ YUVA BIRAKMA: birim içinde haftalık limit esnetilir (BİRİM İZOLASYONU KORUNUR)
@@ -727,10 +764,11 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              doubleDutyRank(a) - doubleDutyRank(b) ||
               getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
               remainingQuota(b) - remainingQuota(a) ||
-              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
@@ -752,9 +790,10 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              doubleDutyRank(a) - doubleDutyRank(b) ||
               remainingQuota(b) - remainingQuota(a) ||
-              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
@@ -776,9 +815,10 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              doubleDutyRank(a) - doubleDutyRank(b) ||
               remainingQuota(b) - remainingQuota(a) ||
-              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);

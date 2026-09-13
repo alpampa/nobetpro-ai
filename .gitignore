@@ -89,3 +89,4 @@ tests/bayram-haftasi-diag.cjs
 tests/ayni-alan-diag.cjs
 tests/hafta-adaleti-diag.cjs
 tests/alan-rotasyon-diag.cjs
+tests/cift-nobet-diag.cjs
