@@ -38,6 +38,46 @@ interface ExportHubViewProps {
   calendar?: CalendarEvent[];
 }
 
+/**
+ * İMZA & MÜHÜR BLOĞU
+ * ------------------
+ * İmza/mühür görseli **arka katmandadır** (metinlerin arkasında). Bu sayede tarih ile
+ * ad soyad arasındaki boşluk kapanır ve ıslak imza/mühür görünümü gerçekçi olur.
+ * Görsel büyütülmüştür; metinler onun üzerine biner.
+ */
+const SignatureBlock: React.FC<{
+  date: string;
+  name: string;
+  title: string;
+  signature?: string;
+  compact: boolean;
+}> = ({ date, name, title, signature, compact }) => (
+  <div
+    className={`relative text-center flex flex-col justify-end overflow-hidden ${
+      compact ? 'w-56 h-[30mm]' : 'w-64 h-[40mm]'
+    }`}
+  >
+    {/* ARKA KATMAN — İMZA & MÜHÜR */}
+    {signature && (
+      <img
+        src={signature}
+        alt=""
+        aria-hidden="true"
+        className={`absolute left-1/2 -translate-x-1/2 bottom-0 object-contain mix-blend-multiply contrast-[1.15] brightness-[1.02] pointer-events-none select-none ${
+          compact ? 'h-[28mm] max-w-[240px]' : 'h-[38mm] max-w-[330px]'
+        }`}
+      />
+    )}
+
+    {/* ÖN KATMAN — TARİH / AD SOYAD / UNVAN (boşluklar daraltıldı) */}
+    <div className="relative z-10 w-full leading-[1.15]">
+      <p className="text-[9.5pt] font-bold text-slate-800">{date}</p>
+      <p className="font-bold text-xs">{name}</p>
+      <p className="text-[9.5pt]">{title}</p>
+    </div>
+  </div>
+);
+
 export const ExportHubView: React.FC<ExportHubViewProps> = ({
   school,
   plan,
@@ -431,40 +471,22 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           {/* Signature Block (Sayfa 1 Altı) */}
           <div className={`flex justify-between items-end ${isCompact ? 'pt-2' : 'pt-5'} font-serif`}>
             {/* Hazırlayan */}
-            <div className="text-center w-52">
-              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
-              {school.mudurYrdImza ? (
-                <img
-                  src={school.mudurYrdImza}
-                  alt="İmza"
-                  className={`${
-                    isCompact ? 'h-[84px] max-w-[225px]' : 'h-[120px] max-w-[270px]'
-                  } w-auto object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
-                />
-              ) : (
-                <div className={isCompact ? 'h-14' : 'h-20'} />
-              )}
-              <p className="font-bold text-xs">{singleVpName}</p>
-              <p className="text-[9.5pt]">{school.mudurYrdUnvan}</p>
-            </div>
+            <SignatureBlock
+              date={documentDate}
+              name={singleVpName}
+              title={school.mudurYrdUnvan}
+              signature={school.mudurYrdImza}
+              compact={isCompact}
+            />
 
             {/* Onaylayan (Okul Müdürü) */}
-            <div className="text-center w-52">
-              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
-              {school.mudurImza ? (
-                <img
-                  src={school.mudurImza}
-                  alt="İmza & Mühür"
-                  className={`${
-                    isCompact ? 'h-[84px] max-w-[225px]' : 'h-[120px] max-w-[270px]'
-                  } w-auto object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
-                />
-              ) : (
-                <div className={isCompact ? 'h-14' : 'h-20'} />
-              )}
-              <p className="font-bold text-xs">{school.mudurAdi}</p>
-              <p className="text-[9.5pt]">{school.mudurUnvan}</p>
-            </div>
+            <SignatureBlock
+              date={documentDate}
+              name={school.mudurAdi}
+              title={school.mudurUnvan}
+              signature={school.mudurImza}
+              compact={isCompact}
+            />
           </div>
         </div>
 
@@ -532,34 +554,20 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
           {/* Signature Block (Sayfa 2 Altı) */}
           <div className="flex justify-between items-end pt-6 font-serif">
-            <div className="text-center w-52">
-              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
-              {school.mudurYrdImza ? (
-                <img
-                  src={school.mudurYrdImza}
-                  alt="İmza"
-                  className="h-[120px] w-auto max-w-[270px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
-                />
-              ) : (
-                <div className="h-16" />
-              )}
-              <p className="font-bold text-xs">{singleVpName}</p>
-              <p className="text-[9.5pt]">{school.mudurYrdUnvan}</p>
-            </div>
-            <div className="text-center w-52">
-              <p className="text-[9.5pt] font-bold text-slate-800 mb-1">{documentDate}</p>
-              {school.mudurImza ? (
-                <img
-                  src={school.mudurImza}
-                  alt="İmza & Mühür"
-                  className="h-[120px] w-auto max-w-[270px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
-                />
-              ) : (
-                <div className="h-16" />
-              )}
-              <p className="font-bold text-xs">{school.mudurAdi}</p>
-              <p className="text-[9.5pt]">{school.mudurUnvan}</p>
-            </div>
+            <SignatureBlock
+              date={documentDate}
+              name={singleVpName}
+              title={school.mudurYrdUnvan}
+              signature={school.mudurYrdImza}
+              compact={false}
+            />
+            <SignatureBlock
+              date={documentDate}
+              name={school.mudurAdi}
+              title={school.mudurUnvan}
+              signature={school.mudurImza}
+              compact={false}
+            />
           </div>
         </div>
       </div>
