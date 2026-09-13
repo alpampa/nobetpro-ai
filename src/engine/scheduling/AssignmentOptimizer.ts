@@ -7,6 +7,7 @@ import {
   DutyRuleConfig,
 } from '../../types';
 import { ConstraintSolver, PlanGenerationOptions, computePlanSignature } from './ConstraintSolver';
+import { repairPlanRotations } from './RotationRepair';
 
 export type { PlanGenerationOptions };
 export { computePlanSignature };
@@ -19,7 +20,10 @@ export class AssignmentOptimizer {
     calendar: CalendarEvent[],
     rules: DutyRuleConfig
   ): DutyPlan {
-    return ConstraintSolver.solve(options, teachers, areas, calendar, rules);
+    const plan = ConstraintSolver.solve(options, teachers, areas, calendar, rules);
+    // Yük-nötr takas onarımı: çok alanlı birimlerde "aynı hafta aynı alan" ve "üst üste gün"
+    // ihlallerini, nöbet sayılarını değiştirmeden düzeltir (adalet korunur).
+    return repairPlanRotations(plan, teachers, areas, rules);
   }
 
   static generateAlternativePlan(
@@ -30,6 +34,7 @@ export class AssignmentOptimizer {
     rules: DutyRuleConfig,
     excludedSignatures?: string[]
   ): DutyPlan {
-    return ConstraintSolver.solveAlternative(options, teachers, areas, calendar, rules, excludedSignatures);
+    const plan = ConstraintSolver.solveAlternative(options, teachers, areas, calendar, rules, excludedSignatures);
+    return repairPlanRotations(plan, teachers, areas, rules);
   }
 }

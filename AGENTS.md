@@ -130,8 +130,15 @@ uyarı bandı gösterir.
 - **"Atanmadı" / boş yuva kabul edilemez** (0 boş yuva).
 - **Müdür yardımcısına normal nöbet yazılmaz.**
 - **Her birim kendi içinde** nöbet tutar (İlkokul / Okul Öncesi / Özel Eğitim ayrı).
-- **Aynı hafta aynı alana ikinci nöbet yazılmaz** (dönerli rotasyon).
-- **Üst üste iki gün nöbet yazılmaz** — dönerli, sona kadar.
+- **Aynı hafta aynı alana ikinci nöbet yazılmaz** (dönerli rotasyon). Çok alanlı birimlerde
+  bu **yük-nötr takas onarımı** ile garanti edilir (`RotationRepair.repairPlanRotations`,
+  `AssignmentOptimizer.generatePlan` sonunda çağrılır): iki öğretmen birer nöbetini
+  değiştirir, nöbet SAYILARI değişmez (adalet bozulmaz), ihlal kalkar. Tek alanlı
+  birimlerde (2 öğretmenli Okul Öncesi / Özel Eğitim) tekrar kaçınılmazdır → dokunulmaz.
+- **Üst üste iki gün nöbet yazılmaz** — dönerli, sona kadar. Öğretmenin müsait günü
+  2 veya daha azsa (ör. yalnızca Çar+Per) ve haftada 2 nöbet alıyorsa üst üste olması
+  **veri kaynaklı zorunluluktur**; çözüm: o öğretmene uygun gün eklemek veya haftalık
+  limitini 1 yapmak. Bekçi testi: F28.
 - Pazartesi + Cuma yasağı (2 öğretmenli birimlerin ikili dönerli modu istisnadır).
 - Çift nöbette **her iki nöbete de rozet** konur.
 - Birden fazla müdür yardımcısı varsa **haftalık dönerli** nöbetçi (bkz. `selectVicePrincipalForDate`).
@@ -166,5 +173,5 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **57** test:
-  engine 11, units 6, violations 7, features 28, backup 5); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **58** test:
+  engine 11, units 6, violations 7, features 29, backup 5); testleri kırmadan ilerle.

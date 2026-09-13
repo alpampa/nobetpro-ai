@@ -18,6 +18,7 @@
     "test:diag": "esbuild tests/coverage-diag.ts --bundle --platform=node --format=cjs --outfile=tests/coverage-diag.cjs --log-level=error && node tests/coverage-diag.cjs && esbuild tests/empty-diag.ts --bundle --platform=node --format=cjs --outfile=tests/empty-diag.cjs --log-level=error && node tests/empty-diag.cjs",
     "test:limit": "esbuild tests/haftalik-limit-diag.ts --bundle --platform=node --format=cjs --outfile=tests/haftalik-limit-diag.cjs --log-level=error && node tests/haftalik-limit-diag.cjs",
     "test:bayram": "esbuild tests/bayram-haftasi-diag.ts --bundle --platform=node --format=cjs --outfile=tests/bayram-haftasi-diag.cjs --log-level=error && node tests/bayram-haftasi-diag.cjs",
+    "test:alan": "esbuild tests/ayni-alan-diag.ts --bundle --platform=node --format=cjs --outfile=tests/ayni-alan-diag.cjs --log-level=error && node tests/ayni-alan-diag.cjs",
     "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:donerli && npm run test:rotasyon"
   },
   "dependencies": {

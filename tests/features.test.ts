@@ -13,7 +13,7 @@ import {
 } from '../src/services/yearRolloverService';
 import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
-import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate, teacherBlock } from '../src/lib/utils';
+import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate, teacherBlock, getWeekNumber } from '../src/lib/utils';
 import type { DutyPlan, DutyArea, DutyAssignment, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -1146,6 +1146,74 @@ console.log('================================================================');
       `Okul: ${after.school.okulAdi} | Alan: ${after.areas.length}`,
       `Kayıtlı çizelge: ${after.savedPlans.length} (beklenen 2) | Aktif çizelge korundu: ${currentKept}`,
       `Çizelge kart sayıları: ${after.savedPlans.map((p) => p.assignments.length).join(', ')} | Adalet skoru korundu: ${scoreKept}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- F28
+{
+  // ÇOK ALANLI BİRİM (İlkokul): aynı hafta aynı alana ikinci nöbet ve üst üste gün
+  // ihlali SIFIR olmalı. Bu senaryo (8 kişilik İlkokul) önceden ihlal üretiyordu:
+  //   Belma ALOĞLU — 2026-39 — "1. ve 2. Kat" ×2 → 23.09 + 24.09 (üst üste)
+  const ilkokul = DEMO_TEACHERS.filter((t) => teacherBlock(t) === 'İlkokul');
+  const teachers = DEMO_TEACHERS.filter((t) => t.id !== ilkokul[0].id); // 8 kişilik İlkokul
+
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'onarim', startDate: '2026-09-14', endDate: '2026-10-02', includeWeekends: false },
+    teachers,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+
+  const wk = (d: string) => {
+    const dt = new Date(d + 'T00:00:00');
+    return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+  };
+  const ms = (d: string) => new Date(d + 'T00:00:00').getTime();
+
+  const availableDaysOf = (t: Teacher): number[] =>
+    [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
+
+  let sameArea = 0;
+  let avoidableConsecutive = 0;
+  let unavoidableConsecutive = 0;
+  teachers
+    .filter((t) => teacherBlock(t) === 'İlkokul')
+    .forEach((t) => {
+      const mine = plan.assignments.filter((a) => a.teacherId === t.id);
+      const byWeek = new Map<string, string[]>();
+      mine.forEach((a) => {
+        const k = wk(a.date);
+        byWeek.set(k, [...(byWeek.get(k) || []), a.areaId]);
+      });
+      byWeek.forEach((ids) => {
+        if (new Set(ids).size !== ids.length) sameArea += 1;
+      });
+
+      const dates = mine.map((a) => a.date).sort();
+      // Öğretmenin müsait günü 2 veya daha azsa (ör. yalnızca Çar+Per), haftada 2 nöbet
+      // zorunlu olarak üst üste olur → bu bir hata değil, veri kaynaklı zorunluluktur.
+      const onlyAdjacentDays = availableDaysOf(t).length <= 2;
+      for (let i = 1; i < dates.length; i += 1) {
+        if (Math.round((ms(dates[i]) - ms(dates[i - 1])) / 86400000) <= 1) {
+          if (onlyAdjacentDays) unavoidableConsecutive += 1;
+          else avoidableConsecutive += 1;
+        }
+      }
+    });
+
+  const empty = plan.assignments.filter((a) => !a.teacherId).length;
+
+  record(
+    'F28',
+    'İlkokul: aynı hafta aynı alan ihlali 0; üst üste gün yalnızca müsait günü dar olanlarda',
+    sameArea === 0 && avoidableConsecutive === 0 && empty === 0,
+    [
+      `Aynı hafta aynı alan ihlali: ${sameArea} (0 olmalı)`,
+      `Önlenebilir üst üste gün: ${avoidableConsecutive} (0 olmalı)`,
+      `Zorunlu üst üste gün (müsait günü ≤2 olan öğretmen): ${unavoidableConsecutive}`,
+      `Boş yuva: ${empty} (0 olmalı) | Toplam kart: ${plan.assignments.length}`,
     ]
   );
 }
