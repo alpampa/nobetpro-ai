@@ -323,8 +323,9 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   Ayrıca `public/` altına **eski build çıktısı (assets/*.js|css) konmaz** — bunlar halka açık
   servis edildiği için geçmiş sürümlerin verisini sızdırır (09/2026'da temizlendi).
 - **ÇİFT NÖBET ROZETİ — KESİN KURAL (G14):** Bir öğretmenin o hafta **2 ve daha fazla** nöbeti
-  varsa, her nöbet hücresine **kırmızı yuvarlak içinde o haftanın kaçıncı nöbeti** yazılır
-  (1, 2, 3 …; 2 = çift nöbet).
+  varsa, her nöbet hücresinde öğretmen adının **sağ üst köşesinde küçük kırmızı üst simge
+  sayı** yazılır (karesi/küpü gibi: `Ad²`, `Ad³`). Sayı, o haftanın **kaçıncı nöbeti**
+  olduğunu gösterir (2 = çift nöbet).
   - **Tek nöbeti olanlara rozet YAZILMAZ** (1 gösterilmez).
   - **Anasınıfı / Özel Eğitim dahil tüm birimlerde** gösterilir; belge (A4) ile ekran
     çelişmez (eskiden A4 bu birimlerde rozeti gizliyordu — düzeltildi).
@@ -332,9 +333,9 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
     haftalık/aylık/günlük/kişisel görünümlerde, hem Excel çıktısında ("(2. nöbet)") kullanılır.
   - Üretim: `weeklyDutyOrdinals()` + `dutyOrdinalFor()` (`src/lib/dutyViews.ts`),
     görsel: `DutyOrdinalBadge` (`ExportHubView`). Bekçi testi: **G14**, W6–W7.
-  - Rozet renkli baskıda kırmızı, siyah-beyaz fotokopide çerçeve olarak okunur kalır
-    (emoji DEĞİL, biçim+sayı kullanılır — emoji eski yazıcılarda leke oluyordu).
-    Rozet **küçük tutulur** (ekranda 12–14 px, A4'te 3 mm) — göze batmamalı.
+  - Rozet renkli baskıda kırmızı okunur; sade sayı olduğu için siyah-beyaz fotokopide de
+    kaybolmaz (emoji/kutu DEĞİL — emoji eski yazıcılarda leke oluyordu).
+    Rozet **oldukça küçük tutulur** (ekranda 9–10 px, A4'te 6 pt üst simge) — göze batmamalı.
 - **TEK DOKUNUŞLA PDF İNDİRME — KESİN KURAL:** Öğretmen ekranındaki "📄 PDF İndir" düğmesi
   yazdırma penceresine yönlendirmez; `src/lib/pdfExport.ts` ile resmî A4 sayfalarını
   (`print-page`) doğrudan `.pdf` dosyası olarak indirir. `jspdf` + `html2canvas` **tembel

@@ -76,19 +76,20 @@ const TEACHER_VIEW_TABS: {
 /**
  * ÇİFT NÖBET ROZETİ — KESİN KURAL
  * -------------------------------
- * Kırmızı YUVARLAK içinde o haftanın kaçıncı nöbeti olduğu yazılır (1, 2, 3 …).
- * - Tek nöbeti olanlara YAZILMAZ (yalnızca haftada 2+ nöbeti olanlar rozet alır).
+ * Öğretmen adının SAĞ ÜST KÖŞESİNDE küçük kırmızı sayı (karesi/küpü gibi üst simge).
+ * Sayı, o haftanın kaçıncı nöbeti olduğunu gösterir (1, 2, 3 …).
+ * - Tek nöbeti olanlara YAZILMAZ (yalnızca haftada 2+ nöbeti olanlar işaret alır).
  * - Anasınıfı / Özel Eğitim dahil TÜM birimlerde gösterilir.
- * - Renkli baskıda kırmızı, siyah-beyaz fotokopide çerçeve olarak okunur kalır.
+ * - Emoji/kutu DEĞİL, sade sayı: eski yazıcı ve fotokopide bozulmaz, göze batmaz.
  */
 const DutyOrdinalBadge: React.FC<{ n: number; className?: string }> = ({ n, className = '' }) => (
-  <span
+  <sup
     title={`Bu haftanın ${n}. nöbeti`}
     aria-label={`Bu haftanın ${n}. nöbeti`}
-    className={`inline-flex shrink-0 items-center justify-center rounded-full border border-red-600 font-black leading-none text-red-700 ${className}`}
+    className={`ml-px select-none align-super font-black leading-none text-red-600 ${className}`}
   >
     {n}
-  </span>
+  </sup>
 );
 
 interface ExportHubViewProps {
@@ -497,7 +498,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               </span>
                               <span className="flex flex-1 items-center justify-end gap-1 text-right text-[11px] font-bold text-slate-800">
                                 {a?.teacherName || '-'}
-                                {ord !== null && <DutyOrdinalBadge n={ord} className="h-3.5 w-3.5 text-[9px]" />}
+                                {ord !== null && <DutyOrdinalBadge n={ord} className="text-[10px]" />}
                                 {mine && (
                                   <span className="text-[9px] font-black text-indigo-700">SİZ</span>
                                 )}
@@ -566,7 +567,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               >
                                 {a?.teacherName || '-'}
                                 {ord !== null && (
-                                  <DutyOrdinalBadge n={ord} className="ml-1 h-3 w-3 text-[8px]" />
+                                  <DutyOrdinalBadge n={ord} className="text-[9px]" />
                                 )}
                                 {mine && (
                                   <span className="ml-1 text-[8px] font-black text-indigo-700">
@@ -591,7 +592,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 Çift nöbet: <b>{doubleDutyCount}</b> öğretmen
               </span>
               <span className="text-slate-400">
-                ① ② ③ = o haftanın kaçıncı nöbeti (tek nöbette yazılmaz)
+                sağ üstteki kırmızı sayı = o haftanın kaçıncı nöbeti (tek nöbette yazılmaz)
               </span>
             </div>
           </div>
@@ -723,7 +724,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         <b>{formatDateTR(d.date).slice(0, 5)}</b>{' '}
                         {getDayNameTR(d.date).slice(0, 3)} · {shortAreaLabel(d.areaName)}
                         {d.weekTotal > 1 && (
-                          <DutyOrdinalBadge n={d.ordinal} className="ml-1 h-3 w-3 text-[8px]" />
+                          <DutyOrdinalBadge n={d.ordinal} className="text-[9px]" />
                         )}
                       </span>
                     ))}
@@ -809,8 +810,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         </p>
                       </div>
                       {d.weekTotal > 1 && (
-                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-bold text-red-700">
-                          <DutyOrdinalBadge n={d.ordinal} className="h-3.5 w-3.5 text-[9px]" />
+                        <span className="ml-1 inline-flex items-baseline gap-1 align-middle font-bold text-red-600">
+                          <DutyOrdinalBadge n={d.ordinal} className="text-[10px]" />
                           {d.ordinal}. nöbet
                         </span>
                       )}
@@ -1324,10 +1325,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                     <div className="flex items-center justify-center gap-0.5 flex-wrap">
                                       <span className="font-semibold">{assignment.teacherName}</span>
                                       {ord !== null && (
-                                        <DutyOrdinalBadge
-                                          n={ord}
-                                          className="ml-0.5 h-[3mm] w-[3mm] text-[6.5pt]"
-                                        />
+                                        <DutyOrdinalBadge n={ord} className="ml-0.5 text-[6pt]" />
                                       )}
                                     </div>
                                   ) : (
@@ -1349,8 +1347,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             <div className="mt-1 text-[7.5pt] font-serif text-slate-600 border-t border-slate-300 pt-1">
               <span>
                 📌 <b>Dipnot:</b>{' '}
-                <DutyOrdinalBadge n={2} className="mx-0.5 h-[2.6mm] w-[2.6mm] align-middle text-[6pt]" />{' '}
-                kırmızı yuvarlak ibaresi bulunan öğretmenler o hafta <b>birden fazla nöbet</b>{' '}
+                <DutyOrdinalBadge n={2} className="mx-0.5 text-[6pt]" />{' '}
+                kırmızı üst simge ibaresi bulunan öğretmenler o hafta <b>birden fazla nöbet</b>{' '}
                 tutmaktadır; sayı, o haftanın <b>kaçıncı nöbeti</b> olduğunu gösterir (2 = çift nöbet).
                 Tek nöbeti olanlara yazılmaz.
               </span>
