@@ -142,6 +142,17 @@ export class ConstraintSolver {
     const isSpcTeacher = (t: Teacher) =>
       t.fixedBlock === 'Özel Eğitim' || t.branch.toLowerCase().includes('özel eğitim');
     const blockOf = (area: DutyArea) => area.block || 'İlkokul';
+    /** Bir öğretmenin birimi (kademesi) */
+    const blockKeyOfTeacher = (t: Teacher): string => {
+      if (isPreTeacher(t)) return 'Okul Öncesi';
+      if (isSpcTeacher(t)) return 'Özel Eğitim';
+      return 'İlkokul';
+    };
+    /** Bir alanın birimi (kademesi) — Anaokulu, Okul Öncesi ile eşdeğerdir */
+    const blockKeyOfArea = (area: DutyArea): string => {
+      const b = blockOf(area);
+      return b === 'Anaokulu' ? 'Okul Öncesi' : b;
+    };
 
     // --- NÖBET ATAMA HAVUZU ---
     // KURAL: Müdür yardımcılarına NORMAL NÖBET yazılamaz. Onlar ayrı "Nöbetçi Müdür
@@ -258,6 +269,33 @@ export class ConstraintSolver {
       if (a.fixedTeacherId) fixedAreaTeacher[a.id] = a.fixedTeacherId;
     });
 
+    // --- İKİLİ DÖNERLİ MOD (ARDIŞIK GÜNÜ TAMAMEN ÖNLEME) ---
+    // Bir birimde yalnızca 2 öğretmen varsa ve o birimin alanı haftada 5 gün nöbet gerektiriyorsa,
+    // 5 günü "Pzt+Çar+Cum" ve "Sal+Per" olarak bölüştürmek ardışık günü SIFIRA indirir.
+    // Bu durumda o iki öğretmene Pazartesi+Cuma birlikte verilebilir; her nöbet arasında 1 gün boşluk olur.
+    // (Pzt+Çar+Cum / Sal+Per deseni haftalar boyunca rol değiştirerek sonsuza kadar döner.)
+    const monFriExempt = new Set<string>();
+    {
+      const allWeekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
+      allWeekKeys.forEach((wk) => {
+        const weekSlots = slots.filter((s) => s.weekKey === wk);
+        const areaDays = new Map<string, Set<string>>();
+        weekSlots.forEach((s) => {
+          if (!areaDays.has(s.area.id)) areaDays.set(s.area.id, new Set());
+          areaDays.get(s.area.id)!.add(s.dateStr);
+        });
+        areaDays.forEach((days, areaId) => {
+          if (days.size < 5) return; // 5 günlük alan değilse normal kurallar geçerli
+          const area = activeAreas.find((x) => x.id === areaId);
+          if (!area) return;
+          const block = blockKeyOfArea(area);
+          const blockTeachers = validTeachers.filter((t) => blockKeyOfTeacher(t) === block);
+          if (blockTeachers.length !== 2) return;
+          blockTeachers.forEach((t) => monFriExempt.add(t.id));
+        });
+      });
+    }
+
     // --- JOKER NÖBETİ: her hafta bir destek/dinlenme öğretmeni ---
     // Joker o hafta normal nöbete yazılmaz; rotasyon en az joker olan öğretmene verilir.
     const jokerByWeek: Record<string, string> = {};
@@ -268,15 +306,6 @@ export class ConstraintSolver {
 
     // BİRİM İZOLASYONU gereği joker yalnızca KENDİ BİRİMİ boşta kalırsa uygulanabilir:
     // o hafta o birimin yuva sayısı, birimdeki öğretmen sayısından az olmalı (1 kişilik pay).
-    const blockKeyOfTeacher = (t: Teacher): string => {
-      if (isPreTeacher(t)) return 'Okul Öncesi';
-      if (isSpcTeacher(t)) return 'Özel Eğitim';
-      return 'İlkokul';
-    };
-    const blockKeyOfArea = (area: DutyArea): string => {
-      const b = blockOf(area);
-      return b === 'Anaokulu' ? 'Okul Öncesi' : b;
-    };
     const jokerIsFeasible = (t: Teacher, wk: string): boolean => {
       const weekSlotCount = slots.filter((s) => s.weekKey === wk).length;
       if (validTeachers.length - 1 < 1 || weekSlotCount > validTeachers.length - 1) return false;
@@ -451,11 +480,13 @@ export class ConstraintSolver {
         }
 
         // Aynı hafta gün kuralları (Pzt+Cuma yasak, en az bir gün boşluk)
+        // İkili dönerli modda (2 öğretmen / 5 günlük alan) Pzt+Çar+Cum bölüşümü için Pzt+Cuma serbesttir.
+        const monFriOk = monFriExempt.has(t.id);
         if (!opts?.ignoreGap) {
           for (const d of weekDays[t.id] || []) {
             const minD = Math.min(d, slot.dayOfWeek);
             const maxD = Math.max(d, slot.dayOfWeek);
-            if (minD === 1 && maxD === 5) return false; // Pzt+Cuma yasak
+            if (minD === 1 && maxD === 5 && !monFriOk) return false; // Pzt+Cuma yasak
             if (maxD - minD <= 1) return false; // Ardışık gün yasak (en az 1 gün boşluk)
           }
         } else {
@@ -463,7 +494,7 @@ export class ConstraintSolver {
           for (const d of weekDays[t.id] || []) {
             const minD = Math.min(d, slot.dayOfWeek);
             const maxD = Math.max(d, slot.dayOfWeek);
-            if (minD === 1 && maxD === 5) return false;
+            if (minD === 1 && maxD === 5 && !monFriOk) return false;
           }
         }
         return true;
@@ -826,10 +857,11 @@ export class ConstraintSolver {
       if ((counts[t.id] || 0) >= Math.max(2, Math.min(2, t.weeklyLimit))) return false;
       if (list.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
       const days = list.filter((x) => x.teacherId === t.id).map((x) => x.dayOfWeek);
+      const monFriOk = monFriExempt.has(t.id);
       for (const d of days) {
         const mn = Math.min(d, a.dayOfWeek);
         const mx = Math.max(d, a.dayOfWeek);
-        if (mn === 1 && mx === 5) return false;
+        if (mn === 1 && mx === 5 && !monFriOk) return false;
         if (mx - mn < requiredGap) return false;
       }
       return true;
@@ -936,7 +968,7 @@ export class ConstraintSolver {
         // DÖNERLİ ROTASYON: üst üste aynı alana yazılmaz (bu geçişte elenir, son çare 2. geçişte esner)
         if (breaksRotation(t, a.areaId, a.date, new Set([a.id]))) return false;
         // Pazartesi + Cuma birlikte verilemez (kesin yasak)
-        const hasMonFriConflict = assignments.some((x) => {
+        const hasMonFriConflict = !monFriExempt.has(t.id) && assignments.some((x) => {
           if (x.teacherId !== t.id || x.date === a.date) return false;
           const dt = new Date(x.date + 'T00:00:00');
           const sameWeek = `${dt.getFullYear()}-${getWeekNumber(dt)}` === `${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`;
@@ -980,7 +1012,7 @@ export class ConstraintSolver {
             if (!sameWeek) return false;
             return Math.min(x.dayOfWeek, a.dayOfWeek) === 1 && Math.max(x.dayOfWeek, a.dayOfWeek) === 5;
           });
-          return !monFri;
+          return !monFri || monFriExempt.has(t.id);
         });
         cands = [
           ...fallbackPool.filter(respectsRest),
@@ -1067,7 +1099,13 @@ export class ConstraintSolver {
           if (dayDiff < requiredGap) return false; // ardışık gün / haftalar arası aralık
           if (weekKeyOf(d) === weekKeyOf(a.date)) {
             const dd = new Date(d + 'T00:00:00').getDay();
-            if (Math.min(dd, a.dayOfWeek) === 1 && Math.max(dd, a.dayOfWeek) === 5) return false; // Pzt+Cuma yasak
+            if (
+              Math.min(dd, a.dayOfWeek) === 1 &&
+              Math.max(dd, a.dayOfWeek) === 5 &&
+              !monFriExempt.has(t.id)
+            ) {
+              return false; // Pzt+Cuma yasak
+            }
           }
         }
         return true;
@@ -1256,7 +1294,11 @@ export class ConstraintSolver {
           const d = dayDiff(x.date, incoming.date);
           if (d < requiredGap) return false;
           if (weekKeyOf(x.date) === incomingWeek) {
-            if (Math.min(x.dayOfWeek, incoming.dayOfWeek) === 1 && Math.max(x.dayOfWeek, incoming.dayOfWeek) === 5) {
+            if (
+              Math.min(x.dayOfWeek, incoming.dayOfWeek) === 1 &&
+              Math.max(x.dayOfWeek, incoming.dayOfWeek) === 5 &&
+              !monFriExempt.has(t.id)
+            ) {
               return false;
             }
           }

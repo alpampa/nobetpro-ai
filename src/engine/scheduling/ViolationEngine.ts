@@ -336,6 +336,34 @@ export class ViolationEngine {
         )}`;
 
         if (min === 1 && max === 5) {
+          // İKİLİ DÖNERLİ MOD: bir birimde 2 öğretmen 5 günlük alanı kapatıyorsa Pzt+Çar+Cum /
+          // Sal+Per bölüşümü ile ARDIŞIK GÜN TAMAMEN önlenir. Bu bilinçli bir tercihtir,
+          // ihlal değil; bilgi olarak raporlanır.
+          const staff = blockStaff[this.blockOfTeacher(t)] || 0;
+          // Birimin o haftaki nöbet günü sayısı (tatil günleri düşülmüş)
+          const teacherBlock = this.blockOfTeacher(t);
+          const areaWeekDays = new Set(
+            assignments
+              .filter((x) => {
+                if (this.weekKeyOf(x.date) !== wk) return false;
+                const ar = areaById.get(x.areaId);
+                return !!ar && this.blockOfArea(ar) === teacherBlock;
+              })
+              .map((x) => x.date)
+          ).size;
+          if (staff === 2 && areaWeekDays >= 5) {
+            violations.push({
+              id: `duo-rotation-${wk}-${teacherId}`,
+              severity: 'info',
+              category: 'rotation',
+              title: 'İkili dönerli mod: Pzt+Çar+Cum / Sal+Per',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: bu birimde 2 öğretmen 5 günlük nöbeti paylaşıyor. Ardışık günü TAMAMEN önlemek için Pzt+Çar+Cum / Sal+Per deseni uygulanır (her nöbet arasında 1 gün boşluk).`,
+              scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
+              suggestion:
+                'Bu desen haftalar boyunca rol değiştirerek döner ve sayıları eşitler. Ardışık günü önlemenin matematiksel olarak tek yolu budur; istenmiyorsa bu birimde kadro artırılmalı veya nöbet günü azaltılmalıdır.',
+            });
+            return;
+          }
           violations.push({
             id: `pair-${wk}-${teacherId}`,
             severity: 'critical',

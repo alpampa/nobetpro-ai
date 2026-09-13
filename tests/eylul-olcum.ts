@@ -115,10 +115,17 @@ Object.entries(byTeacherWeek).forEach(([k, days]) => {
   }
   if (sorted[0] === 1 && sorted[sorted.length - 1] === 5) {
     monFri++;
-    console.log(`  ⛔ PAZARTESİ+CUMA: ${name} — ${k.split('|')[1]}`);
+    // İkili dönerli mod: 2 öğretmenli birimlerde ardışık günü önlemek için bilinçli desen
+    const tObj = DEMO_TEACHERS.find((x) => x.id === k.split('|')[0]);
+    const blk = tObj ? blockOfTeacher(tObj) : '';
+    const staffInBlock = DEMO_TEACHERS.filter(
+      (t) => t.active && t.role !== 'Müdür Yardımcısı' && blockOfTeacher(t) === blk
+    ).length;
+    const mode = staffInBlock === 2 ? 'ℹ️  İKİLİ DÖNERLİ DESEN (ardışık günü önler)' : '⛔ PAZARTESİ+CUMA';
+    console.log(`  ${mode}: ${name} — ${k.split('|')[1]}`);
   }
 });
-console.log(`  Ardışık gün çifti: ${adjacent} | Pazartesi+Cuma: ${monFri}`);
+console.log(`  Ardışık gün çifti: ${adjacent} | Pzt+Cuma deseni: ${monFri}`);
 
 const report = ViolationEngine.analyze(plan, DEMO_TEACHERS, DEMO_AREAS, DEFAULT_RULES.hard, MEB_2026_HOLIDAYS);
 console.log('\nUYGULAMA İHLAL RAPORU');
