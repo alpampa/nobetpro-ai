@@ -39,7 +39,8 @@ export const SwapRequestsCard: React.FC<SwapRequestsCardProps> = ({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await fetchSwapRequests(plan.id);
+    // Yönetici panosu: tüm talepler (idare onayı öğretmen linkinde verilir)
+    const res = await fetchSwapRequests(plan.id, { admin: true });
     setLoading(false);
     if (res.ok && res.data) {
       setRequests(res.data);

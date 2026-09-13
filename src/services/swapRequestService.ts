@@ -82,10 +82,22 @@ export async function fetchApprovalConfig(): Promise<{ ok: boolean; configured: 
   }
 }
 
-/** Bir plana ait talepler. */
-export async function fetchSwapRequests(planId: string): Promise<SwapApiResult<SwapRequest[]>> {
+/**
+ * Bir plana ait talepler.
+ * KVKK: `teacherId` verilirse YALNIZCA o öğretmeni ilgilendiren talepler döner
+ * (öğretmen başkalarının gerekçesini görmez); `admin` yönetici paneli içindir.
+ */
+export async function fetchSwapRequests(
+  planId: string,
+  opts: { teacherId?: string; admin?: boolean } = {}
+): Promise<SwapApiResult<SwapRequest[]>> {
+  const params = new URLSearchParams({ planId });
+  if (opts.teacherId) params.set('teacherId', opts.teacherId);
+  else if (opts.admin) params.set('admin', '1');
+  else return { ok: true, data: [] };
+
   try {
-    const res = await fetch(`${API}?planId=${encodeURIComponent(planId)}`);
+    const res = await fetch(`${API}?${params.toString()}`);
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.ok) return { ok: false, error: data?.error || `Sunucu hatası (${res.status}).` };
     return { ok: true, data: Array.isArray(data.requests) ? data.requests : [] };

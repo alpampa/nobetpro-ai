@@ -126,12 +126,32 @@ export default async function handler(req, res) {
       sendJson(res, 400, { ok: false, error: 'planId gerekli.' });
       return;
     }
+
+    // KVKK (veri minimizasyonu):
+    //  - `teacherId` verilirse YALNIZCA o öğretmeni ilgilendiren talepler döner
+    //    (öğretmen ekranı başkalarının gerekçesini GÖRMEZ).
+    //  - `admin=1` yönetici panosu içindir (tüm talepler).
+    //  - Hiçbiri yoksa liste VERİLMEZ.
+    const teacherId = (url.searchParams.get('teacherId') || '').trim();
+    const isAdmin = url.searchParams.get('admin') === '1';
+    if (!teacherId && !isAdmin) {
+      sendJson(res, 400, {
+        ok: false,
+        error: 'Listeleme için teacherId veya admin=1 gerekir.',
+      });
+      return;
+    }
+
     const items = await listRepoDir(REQUEST_DIR);
     const requests = [];
     for (const it of items) {
       if (it?.type !== 'file' || !String(it.name).endsWith('.json')) continue;
       const record = await readRepoJson(String(it.path));
-      if (record && record.planId === planId) requests.push(record);
+      if (!record || record.planId !== planId) continue;
+      if (teacherId && record.from?.teacherId !== teacherId && record.to?.teacherId !== teacherId) {
+        continue;
+      }
+      requests.push(record);
     }
     requests.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     sendJson(res, 200, { ok: true, requests });

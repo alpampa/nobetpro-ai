@@ -97,7 +97,34 @@ okunur ve yanlış hata üretir (geçmişte bu hata yaşandı).
 
 ---
 
-## 1. Her değişiklikte: commit + GitHub'a push (+ gerekliyse yayın)
+## 6. KVKK — KİŞİSEL VERİ KORUMA (ZORUNLU)
+
+> Ayrıntılı envanter: **`docs/KVKK-VERI-ENVANTERI.md`**
+
+Veri sorumlusu okuldur; uygulama hiçbir veriyi harici bir sunucuya göndermez (yalnızca okulun
+KENDİ private deposunu yedek/paylaşım için kullanır).
+
+| Kişisel veri | Nerede | Kural |
+|---|---|---|
+| Ad, branş, sınıf/şube | cihaz + PRIVATE depo | Paylaşımda **yalnızca gerekli alanlar** |
+| Telefon, e-posta, TC | **yalnızca** cihaz + tam yedek | Paylaşılan çizelgede **ASLA** yok |
+| İmza & mühür | cihaz + yedek + paylaşım kaydı | Resmî çıktı için gerekli; kimlik bilinmeden erişilemez |
+| Takas talebi | `swap-requests/{id}.json` | Telefon/e-posta/TC **yok** |
+| Kurum kodu | `config/approval.json` | Yalnızca **tuzlu SHA-256 özeti** |
+| Erişim belirteci | tarayıcı / sunucu ortam değişkeni | Koda/depoya/URL'ye **asla** yazılmaz |
+
+**Kesin kurallar:**
+1. `alpampa/nobetpro-ai` deposu **PRIVATE** kalır; `backups/` ve `shares/` kişisel veri içerir.
+2. Paylaşılan veride telefon/e-posta/TC bulunamaz (`slim*` + testler **G12**, **S2**).
+3. Gömülü örnek veri **gerçek kişi/kurum bilgisi içermez**; `public/` altına eski build konmaz.
+4. Yeni özellik yazmadan önce sorulur: *"Bu veri halka açık servis edilen bir yere yazılıyor mu?"*
+   Cevap **evet** ise özellik o hâliyle yayınlanmaz.
+5. Kişisel veri içeren bir dosya depodan kaldırılacaksa önce kullanıcıya bildirilir (kullanıcı
+   verisi izinsiz silinmez).
+
+---
+
+## 7. Her değişiklikte: commit + GitHub'a push (+ gerekliyse yayın)
 
 Her kod değişikliğinden sonra **her seferinde** şu zincir eksiksiz çalıştırılır:
 

@@ -64,11 +64,16 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
   const targets = focusTeacherId ? swapTargetsFrom(plan.assignments, teachers, focusTeacherId) : [];
 
   const load = useCallback(async () => {
+    // KVKK: yalnızca kendi taleplerimiz + onayımızı bekleyen talepler çekilir.
+    if (!focusTeacherId) {
+      setRequests([]);
+      return;
+    }
     setLoading(true);
-    const res = await fetchSwapRequests(plan.id);
+    const res = await fetchSwapRequests(plan.id, { teacherId: focusTeacherId });
     setLoading(false);
     if (res.ok && res.data) setRequests(res.data);
-  }, [plan.id]);
+  }, [plan.id, focusTeacherId]);
 
   useEffect(() => {
     void load();
