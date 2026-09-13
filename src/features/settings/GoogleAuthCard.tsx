@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { fetchAuthConfig, saveAuthConfig } from '../../services/authService';
 import { getGoogleClientId, setGoogleClientId } from '../../lib/adminAuth';
+import { GoogleSetupSteps } from '../../components/auth/GoogleSetupSteps';
 
 /**
  * AYARLAR — GOOGLE İLE YÖNETİCİ GİRİŞİ
@@ -90,15 +91,16 @@ export const GoogleAuthCard: React.FC = () => {
 
       <p className="mt-1 text-xs text-slate-500 leading-relaxed">
         Panel <b>Google hesabı</b> ile açılır; girişten sonra hangi idareci olduğunuz sorulur.
-        Google Cloud Console → <b>API'ler ve Servisler → Kimlik Bilgileri</b> bölümünden
-        <b> OAuth istemci kimliği</b> (Web uygulaması) oluşturun; yetkili kaynak olarak
-        <b> https://nobetpro-ai.vercel.app</b> ekleyin. Aşağıya yalnızca
-        <b> …apps.googleusercontent.com</b> ile biten kimliği yazın.
-        <br />
-        <b>Yetkili hesaplar</b> boş bırakılırsa okulun her Google hesabı girebilir; doldurulursa
+        <b> Yetkili hesaplar</b> boş bırakılırsa okulun her Google hesabı girebilir; doldurulursa
         yalnızca yazdığınız adresler panele erişebilir. Değişiklik <b>İdare Onay Kodu</b> ile
         korunur; kod depoda açık saklanmaz.
       </p>
+
+      {!serverClientId && (
+        <div className="mt-3">
+          <GoogleSetupSteps />
+        </div>
+      )}
 
       {serverClientId && (
         <p className="mt-2 text-[11px] font-semibold text-slate-600">

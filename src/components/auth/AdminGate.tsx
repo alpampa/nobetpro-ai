@@ -16,6 +16,7 @@ import {
   verifyApprovalCode,
   verifyGoogleCredential,
 } from '../../services/authService';
+import { GoogleSetupSteps } from './GoogleSetupSteps';
 
 /* -------------------------------------------------------------------------- */
 /* Google Identity Services (GIS) — betik yükleme                              */
@@ -343,11 +344,10 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
                     Google girişi henüz kurulmadı
                   </p>
                   <p className="mt-1 text-[11px] text-amber-900 leading-relaxed">
-                    Google Cloud Console → <b>API'ler ve Servisler → Kimlik Bilgileri</b> →
-                    <b> OAuth istemci kimliği</b> (Web uygulaması) oluşturun; yetkili kaynak
-                    olarak <b>{typeof window !== 'undefined' ? window.location.origin : ''}</b>{' '}
-                    ekleyin ve <b>…apps.googleusercontent.com</b> ile biten kimliği aşağıdan
-                    kaydedin.
+                    Aşağıdaki <b>⚙️ Google girişini kur</b> düğmesine basın; gerekli tek şey
+                    Google'dan alacağınız istemci kimliğidir (bağlantı doğrudan doğru sayfaya
+                    götürür). O zamana kadar{' '}
+                    <b>İdare Onay Kodu</b> ile girebilirsiniz.
                   </p>
                 </div>
               )}
@@ -417,48 +417,51 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
                 )}
 
                 {setupOpen && !clientId && (
-                  <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Google istemci kimliği (Client ID)
-                      <input
-                        value={setupClientId}
-                        onChange={(e) => setSetupClientId(e.target.value)}
-                        placeholder="…apps.googleusercontent.com"
-                        className="mt-1 block h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[12px] font-semibold"
-                      />
-                    </label>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Yetkili Google hesapları (virgülle; boşsa sınır yok)
-                      <input
-                        value={setupEmails}
-                        onChange={(e) => setSetupEmails(e.target.value)}
-                        placeholder="mudur@okul.k12.tr, muduryardimcisi@okul.k12.tr"
-                        className="mt-1 block h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[12px] font-semibold"
-                      />
-                    </label>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      İdare onay kodu (kurulumu kilitlemek için)
-                      <input
-                        value={setupCode}
-                        onChange={(e) => setSetupCode(e.target.value)}
-                        type="password"
-                        className="mt-1 block h-9 w-2/3 rounded-lg border border-slate-300 bg-white px-2 text-[12px] font-semibold"
-                      />
-                    </label>
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        onClick={() => void handleSetup()}
-                        disabled={busy || !setupClientId.trim()}
-                        className="h-9 rounded-lg bg-indigo-600 px-3 text-[11px] font-bold text-white disabled:opacity-50"
-                      >
-                        {busy ? 'Kaydediliyor…' : 'Kaydet'}
-                      </button>
-                      <button
-                        onClick={() => setSetupOpen(false)}
-                        className="h-9 rounded-lg border border-slate-300 px-3 text-[11px] font-bold text-slate-600"
-                      >
-                        Vazgeç
-                      </button>
+                  <div className="mt-3 space-y-2">
+                    <GoogleSetupSteps compact />
+                    <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Google istemci kimliği (Client ID)
+                        <input
+                          value={setupClientId}
+                          onChange={(e) => setSetupClientId(e.target.value)}
+                          placeholder="…apps.googleusercontent.com"
+                          className="mt-1 block h-9 w-full rounded-lg border border-slate-300 bg-white px-2 font-mono text-[11px] font-semibold"
+                        />
+                      </label>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Yetkili Google hesapları (virgülle; boşsa sınır yok)
+                        <input
+                          value={setupEmails}
+                          onChange={(e) => setSetupEmails(e.target.value)}
+                          placeholder="mudur@okul.k12.tr, muduryardimcisi@okul.k12.tr"
+                          className="mt-1 block h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold"
+                        />
+                      </label>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        İdare onay kodu (kurulumu kilitlemek için)
+                        <input
+                          value={setupCode}
+                          onChange={(e) => setSetupCode(e.target.value)}
+                          type="password"
+                          className="mt-1 block h-9 w-2/3 rounded-lg border border-slate-300 bg-white px-2 text-[12px] font-semibold"
+                        />
+                      </label>
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          onClick={() => void handleSetup()}
+                          disabled={busy || !setupClientId.trim()}
+                          className="h-9 rounded-lg bg-indigo-600 px-3 text-[11px] font-bold text-white disabled:opacity-50"
+                        >
+                          {busy ? 'Kaydediliyor…' : 'Kaydet'}
+                        </button>
+                        <button
+                          onClick={() => setSetupOpen(false)}
+                          className="h-9 rounded-lg border border-slate-300 px-3 text-[11px] font-bold text-slate-600"
+                        >
+                          Vazgeç
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
