@@ -38,6 +38,15 @@ interface ExportHubViewProps {
   teachers: Teacher[];
   areas: DutyArea[];
   calendar?: CalendarEvent[];
+  /**
+   * ÖĞRETMEN GÖRÜNÜMÜ
+   * -----------------
+   * Paylaşılan izleme linkiyle (#cizelge=plan-id) açılan ekranda `true` olur.
+   * Bu modda YÖNETİCİ araç çubuğu (link kopyala, talimatname, e-posta gönder,
+   * Excel indir, başlık bloğu) hiç render edilmez; öğretmen yalnızca resmî
+   * A4 çizelgesini ve özet raporu görür. Yazdırma düğmesi üst çubukta yer alır.
+   */
+  teacherView?: boolean;
 }
 
 /**
@@ -86,6 +95,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   teachers,
   areas,
   calendar = [],
+  teacherView = false,
 }) => {
   // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -250,8 +260,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Top Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+      {/* Top Action Bar — öğretmen görünümünde hiç gösterilmez */}
+      <div
+        className={`${
+          teacherView ? 'hidden' : 'flex'
+        } flex-col sm:flex-row sm:items-center justify-between gap-4 no-print`}
+      >
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <Printer className="w-7 h-7 text-indigo-600" />
@@ -601,21 +615,23 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
       </div>
 
-      {/* Email Dispatch Modal */}
-      <EmailDispatchModal
-        isOpen={isEmailModalOpen}
-        onClose={() => setIsEmailModalOpen(false)}
-        school={school}
-        plan={plan}
-        teachers={teachers}
-        areas={areas}
-        onEmailsSent={(count) => {
-          alert(`${count} öğretmene nöbet bildirim e-postaları başarıyla iletildi.`);
-        }}
-      />
+      {/* Email Dispatch Modal — yönetici görünümünde */}
+      {!teacherView && (
+        <EmailDispatchModal
+          isOpen={isEmailModalOpen}
+          onClose={() => setIsEmailModalOpen(false)}
+          school={school}
+          plan={plan}
+          teachers={teachers}
+          areas={areas}
+          onEmailsSent={(count) => {
+            alert(`${count} öğretmene nöbet bildirim e-postaları başarıyla iletildi.`);
+          }}
+        />
+      )}
 
-      {/* Nöbet Talimatnamesi (resmi A4) */}
-      {isDirectiveOpen && (
+      {/* Nöbet Talimatnamesi (resmi A4) — yönetici görünümünde */}
+      {!teacherView && isDirectiveOpen && (
         <DirectiveModal
           school={school}
           plan={plan}

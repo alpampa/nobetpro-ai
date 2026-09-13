@@ -36,7 +36,7 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground } from './lib/utils';
+import { generateId, cleanSignatureBackground, planTitleForMonth } from './lib/utils';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
@@ -310,48 +310,36 @@ export const App: React.FC = () => {
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
 
   // ÖĞRETMEN DİREKT İZLEME MODU (URL'den #cizelge=plan-id ile gelindiğinde sadece resmi rapor açılır)
+  //
+  // Bu ekran ÖĞRETMENLER içindir: yönetici araçları (link kopyalama, talimatname,
+  // e-posta gönderimi, Excel indirme) burada YOKTUR. Öğretmen yalnızca resmî A4
+  // çizelgesini + özet raporu görür ve tek tuşla yazdırır/PDF alır.
   if (standalonePlanId) {
     const targetPlan =
       state.savedPlans.find((p) => p.id === standalonePlanId) || state.currentPlan;
+    const shareTitle = targetPlan
+      ? planTitleForMonth(targetPlan.startDate)
+      : 'ÖĞRETMEN NÖBET ÇİZELGESİ';
 
     return (
       <div className="min-h-screen bg-slate-100 flex flex-col items-center py-6 px-4 font-serif">
-        {/* Üst Yüzen Kontrol Çubuğu (Yazdır, Link Kopyala, Kapat) */}
-        <div className="w-[210mm] max-w-full bg-white p-4 rounded-2xl shadow-md border border-slate-200 mb-6 flex flex-wrap items-center justify-between gap-3 no-print font-sans">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 block">
-              🏫 {state.school.okulAdi} — Nöbet Çizelgesi Resmi İzleme Ekranı
+        {/* Öğretmen üst şeridi — sade, tek eylem: yazdır */}
+        <div className="w-[210mm] max-w-full bg-white px-5 py-4 rounded-2xl shadow-md border border-slate-200 mb-5 flex flex-wrap items-center justify-between gap-3 no-print font-sans">
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block truncate">
+              🏫 {state.school.okulAdi}
             </span>
-            <h2 className="text-sm font-extrabold text-slate-900">{targetPlan?.title || 'Resmi Nöbet Çizelgesi'}</h2>
+            <h2 className="text-sm font-extrabold text-slate-900 truncate">{shareTitle}</h2>
+            <span className="text-[10px] font-semibold text-slate-400">
+              Öğretmen Görünümü • Yalnızca çizelge ve özet rapor
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => window.print()}
-              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <span>🖨️ Yazdır / PDF İndir</span>
-            </button>
-            <button
-              onClick={() => {
-                if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                  navigator.clipboard.writeText(window.location.href);
-                  alert('🔗 Öğretmen özel izleme linki panoya kopyalandı!');
-                }
-              }}
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all border border-slate-300 flex items-center gap-1.5"
-            >
-              <span>📋 Linki Kopyala</span>
-            </button>
-            <button
-              onClick={() => {
-                window.location.hash = '';
-                setStandalonePlanId(null);
-              }}
-              className="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5"
-            >
-              <span>❌ Yönetici Paneline Dön</span>
-            </button>
-          </div>
+          <button
+            onClick={() => window.print()}
+            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-2"
+          >
+            <span>🖨️ Yazdır / PDF İndir</span>
+          </button>
         </div>
 
         {/* Sadece Resmi MEB Çizelgesi Raporunu Göster */}
@@ -362,8 +350,20 @@ export const App: React.FC = () => {
             teachers={state.teachers}
             areas={state.areas}
             calendar={state.calendar}
+            teacherView
           />
         </div>
+
+        {/* Göze batmayan yönetici dönüş bağlantısı (baskıda çıkmaz) */}
+        <button
+          onClick={() => {
+            window.location.hash = '';
+            setStandalonePlanId(null);
+          }}
+          className="no-print mt-6 text-[11px] text-slate-400 hover:text-slate-600 underline decoration-dotted transition-colors font-sans"
+        >
+          Yönetici girişi
+        </button>
       </div>
     );
   }
