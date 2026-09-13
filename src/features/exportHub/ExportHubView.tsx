@@ -37,6 +37,7 @@ import {
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
+import { SwapRequestPanel } from './SwapRequestPanel';
 import { publishSharedPlan } from '../../services/shareService';
 import {
   isChimeMuted,
@@ -113,6 +114,11 @@ interface ExportHubViewProps {
    */
   teacherView?: boolean;
   /**
+   * İDARE ONAY LİNKİ: WhatsApp mesajındaki `?talep={id}` ile gelindiğinde dolar.
+   * Öğretmen ekranında kurum kodu ile onay kartı açılır.
+   */
+  adminRequestId?: string;
+  /**
    * KİŞİSEL GÖRÜNÜM
    * ---------------
    * Paylaşılan bağlantıda `#cizelge=<planId>&t=<teacherId>` varsa dolar.
@@ -169,6 +175,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   calendar = [],
   teacherView = false,
   focusTeacherId,
+  adminRequestId,
 }) => {
   // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -1203,6 +1210,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             {a4Fit ? '↔️ Tam boyut (kaydır)' : '🔍 Ekrana sığdır'}
           </button>
         </div>
+      )}
+
+      {/* 🔄 NÖBET TAKAS TALEBİ — öğretmen ekranı (2 aşamalı onay + idare kurum kodu onayı) */}
+      {teacherView && (
+        <SwapRequestPanel
+          plan={plan}
+          teachers={teachers}
+          schoolName={school.okulAdi}
+          focusTeacherId={focusTeacher?.id}
+          adminRequestId={adminRequestId}
+        />
       )}
 
       {/* A4 PRINT PREVIEW CONTAINER

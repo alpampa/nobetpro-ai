@@ -226,6 +226,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G12 | Paylaşılan çizelge kısa link + kişisel verisiz (her cihazda açılır) | `test:guard` (G12), `test:share` |
 | G13 | Görünüm seçici (Günlük/Haftalık/Aylık/Benim) veriyi değiştirmez | `test:guard` (G13), `test:views` |
 | G14 | Çift nöbet rozeti: haftanın kaçıncı nöbeti (tek nöbette rozet yok) | `test:guard` (G14), `test:views` (W6–W7) |
+| G15 | İdare onaylı takas: motor çalışmaz, sayılar değişmez, hücreler kilitlenir | `test:guard` (G15), `test:views` (W10) |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)
@@ -253,8 +254,8 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
 - `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 19, units 7, violations 8,
-  features 32, backup 6, share 5, views 9; ayrıca `test:donerli`, `test:rotasyon` ve
-  `test:guard` (G1–G14) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
+  features 32, backup 6, share 5, views 10; ayrıca `test:donerli`, `test:rotasyon` ve
+  `test:guard` (G1–G15) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
 - **PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL:** Paylaşılan öğretmen linkinde (WhatsApp,
@@ -305,6 +306,30 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
 - **AY ARŞİVİ:** Nöbet Çizelgesi → "Plan Arşivi & Geçmiş" ekranı ayları (en yeni üstte)
   listeler; her ay için **📄 Yazdır/PDF** ve **🔗 Linki Kopyala** düğmeleri vardır. Her ayın
   A4 başlığı ve paylaşım linki AYRI kalır (`planTitleForMonth`, `/p/{planId}`).
+- **NÖBET TAKAS TALEBİ — KESİN KURAL (G15):** Öğretmen, özel bir durumda kendi ekranından
+  **gün/nöbet değişimi** talep edebilir. Akış **iki aşamalıdır** ve **idare onayı** ile biter:
+  1. **1. öğretmen** kendi nöbetini + karşı nöbeti seçip gerekçe yazar → talep `pending_peer`.
+  2. **2. öğretmen** kendi linkinde/"Ben kimim?" ile talebi görüp onaylar → `pending_admin`.
+  3. Sistem **teknik mesajı** üretir (talep no, taraflar, gerekçe, iki onay saati) ve
+     **WhatsApp ile idareye** gönderilir; mesaj **"…arz ederiz"** ile biter ve **onay linkini**
+     içerir (`/p/{planId}?talep={id}`).
+  4. **İdare**, mesajdaki linki açıp **aynı ekranda KURUM KODU** girerek onaylar → `approved`.
+     Kurum kodu Ayarlar → *Nöbet Takas Onayı* bölümünden tanımlanır; depoda **açık saklanmaz**,
+     yalnızca tuzlu SHA-256 özeti tutulur (`config/approval.json`).
+  5. Yönetici panelindeki **"🔄 Nöbet Takas Talepleri"** kartından onaylı talep **tek tuşla
+     çizelgeye işlenir** ve paylaşım linki yenilenir.
+  - **MOTOR KURALI:** İşlem sırasında **hesaplama algoritması ÇALIŞMAZ**, adalet sayaçları
+    yeniden işlenmez (nöbet sayıları eşit kalır). `fairnessScore` nesnesi bile değişmez —
+    bekçi testi bunu doğrular.
+  - **ROTASYON KORUMASI:** Takas edilen iki hücre `isLocked` + `swapApproved` ile işaretlenir;
+    rotasyon onarımı bu hücrelere **dokunamaz** (yeniden hesaplamada korunur).
+  - **ESNENEN KURALLAR (yalnız bu talep için):** “üst üste aynı nöbet yeri” ve “üst üste görev”.
+    Diğer kurallar (izin/müsaitlik, aynı gün iki nöbet, haftalık limit) **uyarı** olarak
+    gösterilir; idare onayı bunları da kapsar.
+  - **DENETİM İZİ:** Talep, iki onay ve idare onayı zaman damgasıyla kaydedilir; çizelgeye
+    işleme `auditLogs`'a yazılır. Talep kaydında **telefon/e-posta/TC yoktur**.
+  - **ONAYSIZ DEĞİŞİKLİK YOK:** Talep yalnızca *talep* olarak durur; kurum kodu ile idare
+    onayı olmadan çizelge **hiçbir şekilde** değişmez. Bekçi testi: **G15**, W10.
   - **TELEFON YERLEŞİMİ (sığma kuralı):** telefonda (≤640px) görünüm düğmeleri **5 eşit kutu,
     tek satır** (kaydırmasız), "Ben kimim?" **ayrı satırda tam genişlik**; haftalık görünüm
     **yana kaydırmasız** alt alta liste (gün başlığı + 4 nöbet yeri) verir; eylemler

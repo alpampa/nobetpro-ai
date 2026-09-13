@@ -93,9 +93,12 @@ export default async function handler(req, res) {
 
   // Hash'e çevirerek uygulamayı aç (öğretmen görünümü). Paylaşılan çizelge verisi
   // uygulama tarafından `/api/plan?id={planId}` ile çekildiği için URL'de taşınmaz.
+  // `talep` parametresi varsa (WhatsApp'tan gelen idare onay linki) aynen taşınır.
   const hashParams = new URLSearchParams();
   hashParams.set('cizelge', planId);
   if (teacherId) hashParams.set('t', teacherId);
+  const talepId = (url.searchParams.get('talep') || '').trim();
+  if (talepId) hashParams.set('talep', talepId);
   const appTarget = `/#${hashParams.toString()}`;
 
   // KESİN KURAL: "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"

@@ -27,6 +27,8 @@ import {
   Repeat,
 } from 'lucide-react';
 import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
+import { SwapRequestsCard } from './SwapRequestsCard';
+import type { SwapRequest } from '../../lib/swapRequests';
 import {
   DutyPlan,
   DutyAssignment,
@@ -64,7 +66,6 @@ import { ViolationEngine, ViolationCategory } from '../../engine/scheduling/Viol
 import { ViolationReportModal } from './ViolationReportModal';
 import { hasFullWeekExemption } from '../../lib/exemption';
 import * as XLSX from 'xlsx';
-import { EmailDispatchModal } from '../exportHub/EmailDispatchModal';
 
 interface DutyPlansViewProps {
   school: SchoolProfile;
@@ -79,6 +80,11 @@ interface DutyPlansViewProps {
   onSelectPlanFromArchive?: (planId: string) => void;
   /** Arşivden bir ayı açıp çıktı merkezine (yazdır / PDF) yönlendirir */
   onOpenExportForPlan?: (planId: string) => void;
+  /**
+   * İdare onaylı takası çizelgeye işler (algoritma ÇALIŞMAZ; iki hücre yer değiştirir
+   * ve kilitlenir) + denetim kaydı yazar.
+   */
+  onApplySwap?: (req: SwapRequest, updatedPlan: DutyPlan) => void;
   onArchivePlan?: (planId: string) => void;
   onDeletePlan?: (planId: string) => void;
   onClearAllPlans?: () => void;
@@ -102,6 +108,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   onUpdatePlan,
   onSelectPlanFromArchive,
   onOpenExportForPlan,
+  onApplySwap,
   onArchivePlan,
   onDeletePlan,
   onClearAllPlans,
@@ -1162,6 +1169,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       </Card>
 
       {/* 1. HAFTA GÖRÜNÜMÜ */}
+      {plan && onApplySwap && (
+        <SwapRequestsCard plan={plan} teachers={teachers} onApplySwap={onApplySwap} />
+      )}
+
       {activeViewTab === 'week' && (
         <div className="space-y-4">
           {/* Hafta Seçim Navigasyonu & Çift Nöbet Vurgulama Barı */}

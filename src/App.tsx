@@ -38,13 +38,14 @@ import {
 } from './services/storageService';
 import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl } from './lib/utils';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from './lib/pdfExport';
-import { DutyPlan, Teacher, AppNotification, SchoolProfile } from './types';
+import { DutyPlan, Teacher, AppNotification, SchoolProfile, AuditLog } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
   performYearRollover,
   YearRolloverSummary,
 } from './services/yearRolloverService';
 import { fetchSharedPlan, SharedPlanPayload, publishSharedPlan } from './services/shareService';
+import type { SwapRequest } from './lib/swapRequests';
 
 /** Bildirim merkezinde tutulacak en fazla kayıt (eskiler otomatik düşer). */
 const MAX_NOTIFICATIONS = 50;
@@ -99,6 +100,16 @@ export const App: React.FC = () => {
     return null;
   });
 
+  /**
+   * İDARE ONAY LİNKİ (WhatsApp mesajından): `#cizelge=..&talep=..`
+   * Bu bağlantıyla gelen kişi, öğretmen ekranındaki onay kartından kurum kodu girip
+   * takas talebini onaylar.
+   */
+  const [adminSwapRequestId, setAdminSwapRequestId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return readHashParam('talep') || readHashParam('talepId');
+  });
+
   /** Paylaşılan kişisel bağlantıdaki öğretmen (opsiyonel). */
   const [standaloneTeacherId, setStandaloneTeacherId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -122,9 +133,11 @@ export const App: React.FC = () => {
       if (hash.includes('cizelge=')) {
         setStandalonePlanId(hash.split('cizelge=')[1]?.split('&')[0] || null);
         setStandaloneTeacherId(readHashParam('t'));
+        setAdminSwapRequestId(readHashParam('talep'));
       } else if (!hash) {
         setStandalonePlanId(null);
         setStandaloneTeacherId(null);
+        setAdminSwapRequestId(null);
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -342,6 +355,46 @@ export const App: React.FC = () => {
 
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
+
+  /**
+   * İDARE ONAYLI TAKASI ÇİZELGEYE İŞLE
+   * ----------------------------------
+   * KESİN KURAL: Hesaplama algoritması ÇALIŞTIRILMAZ ve adalet sayaçları YENİDEN
+   * işlenmez (nöbet sayıları zaten eşit — takas). Yalnızca iki hücre değişir,
+   * denetim kaydı yazılır ve paylaşım linki yenilenir.
+   */
+  const handleApplySwap = (req: SwapRequest, updatedPlan: DutyPlan) => {
+    setState((prev) => {
+      const newSaved = prev.savedPlans.map((p) => (p.id === updatedPlan.id ? updatedPlan : p));
+      const newCurrent =
+        prev.currentPlan?.id === updatedPlan.id ? updatedPlan : prev.currentPlan;
+      const log: AuditLog = {
+        id: generateId(),
+        timestamp: new Date().toISOString(),
+        user: 'Okul İdaresi (kurum kodu)',
+        action: `İdare onaylı nöbet takası uygulandı (#${req.id})`,
+        category: 'plan',
+        details: `${req.from.teacherName}: ${req.from.duty.date} ${req.from.duty.areaName} ⇄ ${req.to.teacherName}: ${req.to.duty.date} ${req.to.duty.areaName} · Gerekçe: ${req.reason}`,
+      };
+      return {
+        ...prev,
+        savedPlans: newSaved,
+        currentPlan: newCurrent,
+        auditLogs: [log, ...prev.auditLogs].slice(0, 500),
+      };
+    });
+
+    // Öğretmen linkleri güncellensin (algoritma çalışmaz, yalnızca iki hücre değişti)
+    void publishSharedPlan(
+      {
+        school: state.school,
+        teachers: state.teachers,
+        areas: state.areas,
+        calendar: state.calendar,
+      },
+      updatedPlan
+    );
+  };
 
   /**
    * YENİ ÇİZELGE HESAPLAMA — YAYINLANMAMIŞ AY UYARISI
@@ -631,6 +684,7 @@ export const App: React.FC = () => {
             calendar={view.calendar}
             teacherView
             focusTeacherId={focusTeacher?.id}
+            adminRequestId={adminSwapRequestId || undefined}
           />
         </div>
 
@@ -839,6 +893,7 @@ export const App: React.FC = () => {
                   setState((prev) => ({ ...prev, savedPlans: [], currentPlan: null }));
                 }}
                 onNavigateToExport={() => setActiveTab('exportHub')}
+                onApplySwap={handleApplySwap}
               />
             )}
 

@@ -21,6 +21,13 @@ import {
 } from '../src/lib/dutyViews';
 import { sortTeachersForReport, groupDatesByWeek, getWeekNumber } from '../src/lib/utils';
 import { shouldPlayChime } from '../src/lib/chime';
+import {
+  formatSwapDuty,
+  peerPendingFor,
+  swapOptionsForTeacher,
+  swapTargetsFrom,
+  type SwapRequest,
+} from '../src/lib/swapRequests';
 import type { DutyPlan } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -315,6 +322,61 @@ console.log('================================================================');
       `Dün çalmış → ${yesterday} (çalmalı)`,
       `Ses kapalı → ${muted} (çalmamalı)`,
       `Tarih yok → ${noDate} (çalmamalı)`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- W10
+{
+  // TAKAS TALEBİ (öğretmen ekranı): kendi nöbetleri, karşı nöbet seçenekleri ve
+  // "onayımı bekleyen talepler" doğru filtrelenmeli.
+  const owner = DEMO_TEACHERS.find((t) => plan.assignments.some((a) => a.teacherId === t.id))!;
+  const own = swapOptionsForTeacher(plan.assignments, owner.id);
+  const targets = swapTargetsFrom(plan.assignments, DEMO_TEACHERS, owner.id);
+
+  const ownOk = own.length > 0 && own.every((d) => plan.assignments.some((a) => a.date === d.date && a.areaId === d.areaId && a.teacherId === owner.id));
+  const targetsOk =
+    targets.length > 0 &&
+    targets.every((t) => t.teacher.id !== owner.id) &&
+    targets.every((t) => plan.assignments.some((a) => a.date === t.duty.date && a.areaId === t.duty.areaId && a.teacherId === t.teacher.id));
+
+  const otherTeacher = targets[0].teacher;
+  const reqs: SwapRequest[] = [
+    {
+      v: 1,
+      id: 'T1',
+      planId: plan.id,
+      from: { teacherId: owner.id, teacherName: owner.name, duty: own[0], approvedAt: 'x' },
+      to: { teacherId: otherTeacher.id, teacherName: otherTeacher.name, duty: targets[0].duty },
+      reason: 'test gerekçesi yeterince uzun',
+      status: 'pending_peer',
+      createdAt: 'x',
+    },
+    {
+      v: 1,
+      id: 'T2',
+      planId: plan.id,
+      from: { teacherId: otherTeacher.id, teacherName: otherTeacher.name, duty: targets[0].duty, approvedAt: 'x' },
+      to: { teacherId: owner.id, teacherName: owner.name, duty: own[0] },
+      reason: 'diğer yön test gerekçesi',
+      status: 'pending_peer',
+      createdAt: 'x',
+    },
+  ];
+  const pendingForOwner = peerPendingFor(reqs, owner.id);
+  const pendingOk = pendingForOwner.length === 1 && pendingForOwner[0].id === 'T2';
+  const label = formatSwapDuty(own[0]);
+  const labelOk = /\d{2}\.\d{2}\.\d{4} · /.test(label);
+
+  record(
+    'W10',
+    'Takas talebi: kendi nöbetleri, karşı seçenekler ve onay bekleyen talepler doğru',
+    ownOk && targetsOk && pendingOk && labelOk,
+    [
+      `Kendi nöbetim: ${own.length} seçenek`, 
+      `Karşı nöbet: ${targets.length} seçenek (farklı öğretmenler)`,
+      `Onayımı bekleyen: ${pendingForOwner.length} (beklenen: 1)`,
+      `Etiket: ${label}`,
     ]
   );
 }

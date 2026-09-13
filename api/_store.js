@@ -49,6 +49,82 @@ function contentsUrl(path) {
   return `${API_ROOT}/repos/${OWNER}/${REPO}/contents/${path}`;
 }
 
+/** Depodan herhangi bir JSON dosyasını okur (alt klasör serbest). */
+export async function readRepoJson(path) {
+  if (!TOKEN) return null;
+  try {
+    const res = await fetch(`${contentsUrl(path)}?ref=${encodeURIComponent(BRANCH)}`, {
+      headers: headers(),
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    if (!body?.content) return null;
+    const text = Buffer.from(String(body.content).replace(/\s/g, ''), 'base64').toString('utf8');
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Depoya herhangi bir JSON dosyası yazar (varsa günceller). */
+export async function writeRepoJson(path, record, message) {
+  if (!TOKEN) return { ok: false, error: 'Sunucu deposu yapılandırılmamış (GH_TOKEN tanımlı değil).' };
+
+  let sha;
+  try {
+    const head = await fetch(`${contentsUrl(path)}?ref=${encodeURIComponent(BRANCH)}`, {
+      headers: headers(),
+    });
+    if (head.ok) {
+      const existing = await head.json();
+      if (existing?.sha) sha = existing.sha;
+    }
+  } catch {
+    /* yoksay */
+  }
+
+  try {
+    const put = await fetch(contentsUrl(path), {
+      method: 'PUT',
+      headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        message: message || `update: ${path}`,
+        content: Buffer.from(JSON.stringify(record), 'utf8').toString('base64'),
+        branch: BRANCH,
+        ...(sha ? { sha } : {}),
+      }),
+    });
+    if (!put.ok) {
+      let msg = `Depoya yazılamadı (${put.status})`;
+      try {
+        const body = await put.json();
+        if (body?.message) msg = `${msg}: ${body.message}`;
+      } catch {
+        /* yoksay */
+      }
+      return { ok: false, error: msg };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: `Ağ hatası: ${e?.message || e}` };
+  }
+}
+
+/** Depodaki dosya listesini döndürür (yoksa boş dizi). */
+export async function listRepoDir(dir) {
+  if (!TOKEN) return [];
+  try {
+    const res = await fetch(`${contentsUrl(dir)}?ref=${encodeURIComponent(BRANCH)}`, {
+      headers: headers(),
+    });
+    if (!res.ok) return [];
+    const items = await res.json();
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Kayıtlı çizelgeyi okur; yoksa `null` döner. */
 export async function readShare(id) {
   if (!TOKEN || !validShareId(id)) return null;

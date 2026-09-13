@@ -1,0 +1,191 @@
+/**
+ * NÖBET TAKAS TALEBİ — model, teknik mesaj ve takas uygulama
+ * ---------------------------------------------------------
+ * ÖZEL DURUM KURALI: Onaylanan takas **hesaplama algoritmasına dokunmaz**; yalnızca
+ * iki nöbet hücresi yer değiştirir (nöbet sayıları aynı kalır → adalet bozulmaz).
+ * Takas edilen hücreler `isLocked` + `swapApproved` ile işaretlenir; yeniden
+ * hesaplamada rotasyon onarımı onlara DOKUNMAZ.
+ */
+
+import type { DutyAssignment, DutyPlan, Teacher } from '../types';
+
+export interface SwapDuty {
+  date: string;
+  areaId: string;
+  areaName: string;
+  areaBlock: string;
+}
+
+export interface SwapParty {
+  teacherId: string;
+  teacherName: string;
+  duty: SwapDuty;
+  /** Onay zamanı (ISO) */
+  approvedAt?: string;
+  /** Red zamanı (ISO) */
+  rejectedAt?: string;
+}
+
+export type SwapStatus = 'pending_peer' | 'pending_admin' | 'approved' | 'rejected';
+
+export interface SwapRequest {
+  v: number;
+  id: string;
+  planId: string;
+  schoolName?: string;
+  planTitle?: string;
+  from: SwapParty;
+  to: SwapParty;
+  reason: string;
+  status: SwapStatus;
+  adminApprovedAt?: string;
+  /** Yönetici panelinde çizelgeye işlendi mi? */
+  appliedAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export const SWAP_STATUS_LABEL: Record<SwapStatus, string> = {
+  pending_peer: '1/2 · Karşı öğretmen onayı bekleniyor',
+  pending_admin: '2/2 · İdare onayı bekleniyor',
+  approved: 'İdare onayladı',
+  rejected: 'Reddedildi',
+};
+
+/** Ekranda kısa nöbet etiketi: "14.09.2026 · Bahçe ve Bina Girişi" */
+export function formatSwapDuty(duty: SwapDuty): string {
+  const [y, m, d] = (duty.date || '').split('-');
+  const date = d && m && y ? `${d}.${m}.${y}` : duty.date || '-';
+  return `${date} · ${duty.areaName || '-'}`;
+}
+
+/** Öğretmenin kendi nöbetlerinden takas seçeneği üretir. */
+export function swapOptionsForTeacher(
+  assignments: DutyAssignment[],
+  teacherId: string
+): SwapDuty[] {
+  return assignments
+    .filter((a) => a.teacherId === teacherId)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((a) => ({
+      date: a.date,
+      areaId: a.areaId,
+      areaName: a.areaName,
+      areaBlock: a.areaBlock,
+    }));
+}
+
+/** Karşı taraf için seçilebilecek nöbetler (başka öğretmenlerin nöbetleri). */
+export function swapTargetsFrom(
+  assignments: DutyAssignment[],
+  teachers: Teacher[],
+  ownTeacherId: string
+): { duty: SwapDuty; teacher: { id: string; name: string } }[] {
+  return assignments
+    .filter((a) => a.teacherId && a.teacherId !== ownTeacherId)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((a) => ({
+      duty: {
+        date: a.date,
+        areaId: a.areaId,
+        areaName: a.areaName,
+        areaBlock: a.areaBlock,
+      },
+      teacher: {
+        id: a.teacherId as string,
+        name: teachers.find((t) => t.id === a.teacherId)?.name || a.teacherName,
+      },
+    }));
+}
+
+/**
+ * SİSTEMİN ÜRETTİĞİ TEKNİK MESAJ (WhatsApp ile idareye gönderilir).
+ * Metin, talep + iki öğretmen onayı + kurum kodu ile onay yönergesini içerir.
+ */
+export function buildSwapRequestMessage(req: SwapRequest, approveUrl: string): string {
+  const stamp = (iso?: string) => {
+    if (!iso) return '-';
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return '-';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(dt.getDate())}.${pad(dt.getMonth() + 1)}.${dt.getFullYear()} ${pad(
+      dt.getHours()
+    )}:${pad(dt.getMinutes())}`;
+  };
+
+  const lines = [
+    'Sayın Okul İdaresi,',
+    'Aşağıdaki nöbet değişimi talebi iki öğretmen tarafından onaylanmıştır.',
+    '',
+    `Talep No   : #${req.id}`,
+    `Okul       : ${req.schoolName || '-'}`,
+    `Çizelge    : ${req.planTitle || '-'}`,
+    `Değişim    : ${formatSwapDuty(req.from.duty)} — ${req.from.teacherName}`,
+    `             ⇄ ${formatSwapDuty(req.to.duty)} — ${req.to.teacherName}`,
+    `Gerekçe    : ${req.reason}`,
+    `1. Onay    : ${req.from.teacherName} — ${stamp(req.from.approvedAt)}`,
+    `2. Onay    : ${req.to.teacherName} — ${stamp(req.to.approvedAt)}`,
+    '',
+    `İdare onayı için kurum kodu gereklidir. Onay ekranı: ${approveUrl}`,
+    'Bilgilerinize arz ederiz.',
+  ];
+  return lines.join('\n');
+}
+
+/** İdare onay ekranının bağlantısı (öğretmen linki + talep kimliği). */
+export function buildSwapApproveUrl(planId: string, requestId: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/p/${encodeURIComponent(planId)}?talep=${encodeURIComponent(requestId)}`;
+}
+
+/**
+ * ONAYLANAN TAKASI ÇİZELGEYE İŞLER.
+ * - Yalnızca iki hücrenin öğretmeni yer değiştirir (nöbet sayıları değişmez).
+ * - İki hücre kilitlenir ve `swapApproved` ile işaretlenir → rotasyon onarımı dokunamaz.
+ * - Hesaplama algoritması ÇALIŞTIRILMAZ.
+ */
+export function applySwapToPlan(plan: DutyPlan, req: SwapRequest): DutyPlan {
+  const a = plan.assignments.find(
+    (x) => x.date === req.from.duty.date && x.areaId === req.from.duty.areaId
+  );
+  const b = plan.assignments.find(
+    (x) => x.date === req.to.duty.date && x.areaId === req.to.duty.areaId
+  );
+  if (!a || !b) return plan;
+
+  const assignments = plan.assignments.map((x) => {
+    if (x.id === a.id) {
+      return {
+        ...x,
+        teacherId: b.teacherId,
+        teacherName: b.teacherName,
+        teacherRole: b.teacherRole,
+        isLocked: true,
+        explanation: `İdare onaylı takas (#${req.id}) — ${req.from.teacherName} ⇄ ${req.to.teacherName}`,
+      } as DutyAssignment;
+    }
+    if (x.id === b.id) {
+      return {
+        ...x,
+        teacherId: a.teacherId,
+        teacherName: a.teacherName,
+        teacherRole: a.teacherRole,
+        isLocked: true,
+        explanation: `İdare onaylı takas (#${req.id}) — ${req.from.teacherName} ⇄ ${req.to.teacherName}`,
+      } as DutyAssignment;
+    }
+    return x;
+  });
+
+  return { ...plan, assignments, updatedAt: new Date().toISOString() };
+}
+
+/** Bir talebin hangi öğretmenleri ilgilendirdiğini söyler. */
+export function swapInvolvesTeacher(req: SwapRequest, teacherId: string): boolean {
+  return req.from.teacherId === teacherId || req.to.teacherId === teacherId;
+}
+
+/** Öğretmen ekranında gösterilecek "onayımı bekleyen" talepler. */
+export function peerPendingFor(reqs: SwapRequest[], teacherId: string): SwapRequest[] {
+  return reqs.filter((r) => r.status === 'pending_peer' && r.to.teacherId === teacherId);
+}

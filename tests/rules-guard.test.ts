@@ -39,6 +39,12 @@ import {
   teacherDutySummary,
   weeklyDutyOrdinals,
 } from '../src/lib/dutyViews';
+import {
+  applySwapToPlan,
+  buildSwapRequestMessage,
+  peerPendingFor,
+  type SwapRequest,
+} from '../src/lib/swapRequests';
 import type { DutyArea, DutyPlan, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -543,6 +549,107 @@ const canTakeDouble = (t: Teacher): boolean => {
       `Sıra boşluğu: ${gap} • rozetsiz kalan çift nöbet hücresi: ${missing}`,
       `Tek nöbette yanlışlıkla rozet: ${singleBadged}`,
       `Anasınıfı/Özel Eğitim rozetli hücre: ${specialBadged}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- G15
+{
+  // KESİN KURAL (nöbet takası): İdare onaylı takas HESAPLAMA ALGORİTMASINI ÇALIŞTIRMAZ.
+  // - Nöbet sayıları BİREBİR aynı kalır (adalet bozulmaz).
+  // - Yalnızca iki hücre yer değiştirir ve İKİSİ DE kilitlenir (rotasyon onarımı dokunamaz).
+  // - "Üst üste aynı yer" ve "üst üste gün" kuralları bu talep için esnetilir.
+  const plan = generate(MONTH);
+  const first = plan.assignments.find((a) => !!a.teacherId);
+  const second = plan.assignments.find((a) => !!a.teacherId && a.teacherId !== first?.teacherId);
+
+  const countBy = (p: typeof plan) => {
+    const map: Record<string, number> = {};
+    p.assignments.forEach((a) => {
+      if (a.teacherId) map[a.teacherId] = (map[a.teacherId] || 0) + 1;
+    });
+    return map;
+  };
+  const before = countBy(plan);
+
+  const req: SwapRequest = {
+    v: 1,
+    id: 'TABC123',
+    planId: plan.id,
+    schoolName: 'Örnek İlkokulu',
+    planTitle: '2026 Eylül Öğretmen Nöbet Çizelgesi',
+    from: {
+      teacherId: first!.teacherId as string,
+      teacherName: first!.teacherName,
+      duty: {
+        date: first!.date,
+        areaId: first!.areaId,
+        areaName: first!.areaName,
+        areaBlock: first!.areaBlock,
+      },
+      approvedAt: '2026-09-13T20:00:00.000Z',
+    },
+    to: {
+      teacherId: second!.teacherId as string,
+      teacherName: second!.teacherName,
+      duty: {
+        date: second!.date,
+        areaId: second!.areaId,
+        areaName: second!.areaName,
+        areaBlock: second!.areaBlock,
+      },
+      approvedAt: '2026-09-13T20:30:00.000Z',
+    },
+    reason: 'Sağlık randevusu nedeniyle gün değişimi talep ediyorum.',
+    status: 'pending_admin',
+    createdAt: '2026-09-13T20:00:00.000Z',
+  };
+
+  const updated = applySwapToPlan(plan, req);
+  const after = countBy(updated);
+
+  // Karşılaştırma anahtar SIRASINDAN bağımsız olmalı (swap sonrası ilk görülme sırası değişir)
+  const canonical = (m: Record<string, number>) =>
+    Object.keys(m)
+      .sort()
+      .map((k) => `${k}=${m[k]}`)
+      .join('|');
+  const countsSame = canonical(before) === canonical(after);
+  const cellA = updated.assignments.find(
+    (a) => a.date === req.from.duty.date && a.areaId === req.from.duty.areaId
+  );
+  const cellB = updated.assignments.find(
+    (a) => a.date === req.to.duty.date && a.areaId === req.to.duty.areaId
+  );
+  const swapped = cellA?.teacherId === second!.teacherId && cellB?.teacherId === first!.teacherId;
+  const locked = cellA?.isLocked === true && cellB?.isLocked === true;
+  const othersUntouched = updated.assignments.filter(
+    (a) => a.id !== cellA?.id && a.id !== cellB?.id
+  ).every((a) => {
+    const orig = plan.assignments.find((x) => x.id === a.id);
+    return !!orig && orig.teacherId === a.teacherId;
+  });
+  // Algoritma çalışmadığı için adalet skoru NESNESİ bile aynı kalır
+  const engineUntouched = updated.fairnessScore === plan.fairnessScore;
+
+  const message = buildSwapRequestMessage(req, 'https://nobetpro-ai.vercel.app/p/x?talep=TABC123');
+  const messageOk =
+    message.includes('arz ederiz') &&
+    message.includes(req.from.teacherName) &&
+    message.includes(req.to.teacherName) &&
+    message.includes('#TABC123') &&
+    message.includes('talep=TABC123');
+
+  record(
+    'G15',
+    'İdare onaylı takas: algoritma çalışmaz, sayılar değişmez, hücreler kilitlenir',
+    countsSame && swapped && locked && othersUntouched && engineUntouched && messageOk,
+    [
+      `Nöbet sayıları aynı: ${countsSame ? 'evet' : 'HAYIR'}`,
+      `İki hücre yer değiştirdi: ${swapped ? 'evet' : 'HAYIR'} • kilitlendi: ${locked ? 'evet' : 'HAYIR'}`,
+      `Diğer hücreler dokunulmadı: ${othersUntouched ? 'evet' : 'HAYIR'}`,
+      `Motor çalışmadı (skor nesnesi aynı): ${engineUntouched ? 'evet' : 'HAYIR'}`,
+      `Teknik mesaj (…arz ederiz + onay linki): ${messageOk ? 'evet' : 'HAYIR'}`,
     ]
   );
 }

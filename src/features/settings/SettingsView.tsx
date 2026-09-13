@@ -24,6 +24,7 @@ import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
 import { AcademicYearArchive, AppState } from '../../services/storageService';
 import { GithubBackupCard } from './GithubBackupCard';
+import { SwapApprovalCard } from './SwapApprovalCard';
 import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 
@@ -347,6 +348,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Veri & Yedekleme */}
+      <SwapApprovalCard />
+
       <Card>
         <CardHeader>
           <CardTitle>Veri Yönetimi & Yedekleme</CardTitle>
