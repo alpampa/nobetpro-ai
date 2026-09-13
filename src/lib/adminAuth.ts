@@ -78,7 +78,7 @@ export const ADMIN_SESSION_TITLE = 'Okul Yönetim Paneli — Güvenli Giriş';
  * İstemci kimliği (Client ID) YALNIZCA okulun kendi Google hesabından oluşturulabilir;
  * bu bağlantılar doğru projeyi seçili açarak kurulumu tek tıklık hâle getirir.
  */
-export const GOOGLE_PROJECT_ID = 'nobetasistan';
+export const GOOGLE_PROJECT_ID = 'okulnobetci';
 export const GOOGLE_OAUTH_SETUP_URL = `https://console.cloud.google.com/apis/credentials/oauthclient?project=${GOOGLE_PROJECT_ID}`;
 export const GOOGLE_CONSENT_URL = `https://console.cloud.google.com/apis/credentials/consent?project=${GOOGLE_PROJECT_ID}`;
 /** İstemcide yetkili kaynak (origin) olarak yazılması gereken adres. */
