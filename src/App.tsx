@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { Sidebar, NavTabId } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -31,6 +32,7 @@ import {
   isMismatchNoticeDismissed,
   restoreAutoSnapshot,
   resetWorkingData,
+  getLastSaveError,
   AppState,
 } from './services/storageService';
 import { generateId } from './lib/utils';
@@ -52,6 +54,8 @@ export const App: React.FC = () => {
   const [mismatchDismissed, setMismatchDismissed] = useState<boolean>(() =>
     isMismatchNoticeDismissed()
   );
+  /** Depo dolarsa kayıt başarısız olur; kullanıcı bu durumdan haberdar edilir. */
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // URL parametresi veya hash kontrolü: Öğretmen Direkt İzleme Modu (Tek sayfa linki)
   const [standalonePlanId, setStandalonePlanId] = useState<string | null>(() => {
@@ -82,6 +86,8 @@ export const App: React.FC = () => {
   // Otomatik State Kaydetme
   useEffect(() => {
     saveState(state);
+    // Kayıt başarısız olduysa (depo doldu) kullanıcı sessizce veri kaybetmesin.
+    setSaveError(getLastSaveError());
   }, [state]);
 
   // Rol kontrolü: Öğretmen modunda mıyız?
@@ -368,6 +374,21 @@ export const App: React.FC = () => {
         {/* Scrollable View Area */}
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
           <div className="max-w-7xl mx-auto">
+            {saveError && (
+              <div className="mb-6 p-4 rounded-2xl border border-amber-300 bg-amber-50 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-xs font-bold text-amber-950">Kayıt uyarısı</p>
+                  <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">{saveError}</p>
+                </div>
+                <button
+                  onClick={() => setSaveError(null)}
+                  className="text-[11px] font-bold text-amber-800 hover:underline shrink-0"
+                >
+                  Kapat
+                </button>
+              </div>
+            )}
             {activeTab === 'notifications' && (
               <NotificationCenterView
                 notifications={state.notifications}

@@ -17,7 +17,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine } from '../../lib/utils';
+import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
 interface ReportsViewProps {
@@ -68,32 +68,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
   };
 
-  // Öğretmen bazlı istatistikler (Adalet raporu - Müdür Yardımcıları en üstte)
-  const teacherStats = teachers
-    .filter((t) => t.active)
-    .map((t) => {
-      const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-      const totalDifficulty = duties.reduce((s, a) => s + (a.areaDifficulty || 3), 0);
-      const fridayCount = duties.filter((d) => d.dayOfWeek === 5).length;
-      const areaCounts: Record<string, number> = {};
-      duties.forEach((d) => {
-        areaCounts[d.areaName] = (areaCounts[d.areaName] || 0) + 1;
-      });
-
-      return {
-        teacher: t,
-        dutyCount: duties.length,
-        totalDifficulty,
-        fridayCount,
-        areaCounts,
-      };
-    })
-    .sort((a, b) => {
-      // İdareci / Müdür Yardımcısı en üstte gözüksün
-      if (a.teacher.role === 'Müdür Yardımcısı' && b.teacher.role !== 'Müdür Yardımcısı') return -1;
-      if (a.teacher.role !== 'Müdür Yardımcısı' && b.teacher.role === 'Müdür Yardımcısı') return 1;
-      return b.dutyCount - a.dutyCount || b.totalDifficulty - a.totalDifficulty;
+  // Öğretmen bazlı istatistikler
+  // Sıra: İlkokul (sınıf/şube sırası, branş öğretmenleri en altta) → Okul Öncesi → Özel Eğitim → İdare
+  const teacherStats = sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => {
+    const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+    const totalDifficulty = duties.reduce((s, a) => s + (a.areaDifficulty || 3), 0);
+    const fridayCount = duties.filter((d) => d.dayOfWeek === 5).length;
+    const areaCounts: Record<string, number> = {};
+    duties.forEach((d) => {
+      areaCounts[d.areaName] = (areaCounts[d.areaName] || 0) + 1;
     });
+
+    return {
+      teacher: t,
+      dutyCount: duties.length,
+      totalDifficulty,
+      fridayCount,
+      areaCounts,
+    };
+  });
 
   // Alan bazlı istatistikler
   const areaStats = areas.map((area) => {

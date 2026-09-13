@@ -327,9 +327,53 @@ function buildEmbeddedDefaultState(auditNote?: string): AppState {
   };
 }
 
+/** Son kaydetme denemesinde oluşan hata (yoksa null). Arayûz kullanıcıyı uyarır. */
+let lastSaveError: string | null = null;
+
+export function getLastSaveError(): string | null {
+  return lastSaveError;
+}
+
+/**
+ * Kota dolarsa kritik OLMAYAN verileri budar.
+ * Okul bilgisi, öğretmen kadrosu, nöbet alanları, takvim ve kurallar ASLA budanmaz.
+ */
+function pruneForStorage(state: AppState): AppState {
+  return {
+    ...state,
+    notifications: (state.notifications || []).slice(0, 10),
+    acknowledgments: (state.acknowledgments || []).slice(-20),
+    auditLogs: (state.auditLogs || []).slice(0, 20),
+    savedPlans: (state.savedPlans || []).slice(0, 5),
+    academicYearArchives: (state.academicYearArchives || []).slice(0, 2),
+  };
+}
+
 export function saveState(state: AppState): void {
+  lastSaveError = null;
+  const write = (s: AppState) => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    write(state);
+  } catch (e) {
+    // KOTA DOLDU: telefon fotoğrafı gibi büyük bir imza/metin depoyu doldurmuş olabilir.
+    // Sessizce başarısız olmak yerine kritik olmayan veriler budanıp yeniden denenir;
+    // okul, öğretmen ve nöbet alanı verileri korunur.
+    try {
+      write(pruneForStorage(state));
+      lastSaveError =
+        'Tarayıcı depolama alanı doldu. Bildirimler ve eski kayıtlar kırpılarak kaydedildi; okul, öğretmen ve nöbet alanı verileri korundu.';
+      return;
+    } catch (e2) {
+      lastSaveError =
+        'Tarayıcı depolama alanı dolu; son değişiklikler KAYDEDİLEMEDİ. Lütfen Ayarlar → "Yedek Al (Zip)" ile yedek alıp tarayıcı verisini temizleyin.';
+      console.error('saveState failed after pruning:', e, e2);
+      return;
+    }
+  }
+
+  // Fabrika temeli yalnızca yokken bir kez yazılır (depoyu gereksiz şişirmez).
+  try {
     if (!localStorage.getItem(FACTORY_BASELINE_KEY) && state.teachers.length > 0) {
       const baseline: UserFactoryBaseline = {
         school: state.school,
@@ -340,8 +384,8 @@ export function saveState(state: AppState): void {
       };
       localStorage.setItem(FACTORY_BASELINE_KEY, JSON.stringify(baseline));
     }
-  } catch (e) {
-    console.error('Failed to save state to localStorage:', e);
+  } catch {
+    // Temel yazılamazsa uygulama çalışmaya devam eder; bu kritik değildir.
   }
 }
 

@@ -25,6 +25,7 @@ import {
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
   formatDistrictLine,
+  sortTeachersForReport,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
@@ -151,19 +152,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     ]);
     XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
 
-    // 2. İstatistik Sayfası
+    // 2. İstatistik Sayfası — sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
     const statHeaders = ['No', 'Ad Soyad', 'Branş', 'Rol', 'Nöbet Sayısı'];
-    const statRows = teachers
-      .filter((t) => t.active)
-      .sort((a, b) => {
-        if (a.role === 'Müdür Yardımcısı' && b.role !== 'Müdür Yardımcısı') return -1;
-        if (a.role !== 'Müdür Yardımcısı' && b.role === 'Müdür Yardımcısı') return 1;
-        return a.name.localeCompare(b.name, 'tr');
-      })
-      .map((t, idx) => {
-        const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-        return [idx + 1, t.name, t.branch, t.role, duties.length];
-      });
+    const statRows = sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
+      const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+      return [idx + 1, t.name, t.branch, t.role, duties.length];
+    });
 
     const ws2 = XLSX.utils.aoa_to_sheet([
       [`${school.okulAdi} Nöbet Dağılım İstatistikleri`],

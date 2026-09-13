@@ -5,7 +5,7 @@
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
-import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, AppState } from '../src/services/storageService';
+import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, saveState, getLastSaveError, AppState } from '../src/services/storageService';
 import {
   performYearRollover,
   isDateInAcademicYear,
@@ -13,7 +13,8 @@ import {
 } from '../src/services/yearRolloverService';
 import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
-import type { DutyPlan, DutyArea, DutyAssignment } from '../src/types';
+import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate } from '../src/lib/utils';
+import type { DutyPlan, DutyArea, DutyAssignment, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
 function record(id: string, name: string, pass: boolean, details: string[]) {
@@ -572,6 +573,140 @@ console.log('================================================================');
     `Korunan: okul=${clean.school.okulAdi}, öğretmen=${clean.teachers.length}, alan=${clean.areas.length}`,
     `Temizlenen: çizelge=${clean.savedPlans.length}, bildirim=${clean.notifications.length}, onay=${clean.acknowledgments.length}`,
     `currentPlan: ${clean.currentPlan ? 'var' : 'yok'}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F17
+{
+  // Özet rapor sıralaması: İlkokul (sınıf/şube) → İlkokul branş → Okul Öncesi → Özel Eğitim → İdare
+  const mk = (name: string, branch: string, fixedBlock: string, role: 'Öğretmen' | 'Müdür Yardımcısı', sinifSube?: string): Teacher =>
+    ({
+      id: 'x-' + name,
+      name,
+      branch,
+      role,
+      active: true,
+      fixedBlock,
+      sinifSube,
+      weeklyLimit: 1,
+      availability: {},
+      leaves: [],
+      exemptions: [],
+      totalPastDuties: 0,
+      totalDifficultyScore: 0,
+    }) as Teacher;
+
+  const roster: Teacher[] = [
+    mk('Zeynep ÖZEL', 'Özel Eğitim', 'Özel Eğitim', 'Öğretmen', 'ÖE-1'),
+    mk('Belma İNG', 'İngilizce', 'İlkokul', 'Öğretmen'),
+    mk('Gamze ANAS', 'Okul Öncesi Öğretmeni', 'Okul Öncesi', 'Öğretmen', 'Ana-A'),
+    mk('Çiğdem AYDIN', 'Sınıf Öğretmeni', 'İlkokul', 'Öğretmen', '3/A'),
+    mk('Ali VELİ', 'Sınıf Öğretmeni', 'İlkokul', 'Öğretmen', '1/A'),
+    mk('Funda FİDAN', 'Müdür Yardımcısı', 'İdare', 'Müdür Yardımcısı'),
+  ];
+
+  const order = sortTeachersForReport(roster).map((t) => t.name);
+  const expected = ['Ali VELİ', 'Çiğdem AYDIN', 'Belma İNG', 'Gamze ANAS', 'Zeynep ÖZEL', 'Funda FİDAN'];
+  const ok = JSON.stringify(order) === JSON.stringify(expected);
+  record('F17', 'Özet rapor sırası: İlkokul (şube) → branş altta → Okul Öncesi → Özel Eğitim → İdare', ok, [
+    `Beklenen: ${expected.join(' → ')}`,
+    `Gelen   : ${order.join(' → ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F18
+{
+  // Çoklu müdür yardımcısı: haftalık dönerli nöbetçi
+  const vp = (name: string, order: number): Teacher =>
+    ({
+      id: 'vp-' + name,
+      name,
+      branch: 'Müdür Yardımcısı',
+      role: 'Müdür Yardımcısı',
+      active: true,
+      weeklyLimit: 1,
+      availability: {},
+      leaves: [],
+      exemptions: [],
+      totalPastDuties: 0,
+      totalDifficultyScore: 0,
+      vpRotationOrder: order,
+    }) as Teacher & { vpRotationOrder: number };
+
+  const vps = [vp('Funda FİDAN', 1), vp('Ahmet YILMAZ', 2)];
+  const weeks = ['2026-09-14', '2026-09-21', '2026-09-28', '2026-10-05'];
+  const names = weeks.map((d) => getDutyVicePrincipalName(d, vps as never[], [], undefined));
+  const rotates = new Set(names).size > 1;
+  // Aynı hafta içindeki tüm günler aynı nöbetçiyi göstermeli
+  const sameWeekConsistent =
+    getDutyVicePrincipalName('2026-09-14', vps as never[], [], undefined) ===
+    getDutyVicePrincipalName('2026-09-18', vps as never[], [], undefined);
+  // Tek müdür yardımcısı varsa eskisi gibi sabittir
+  const single = selectVicePrincipalForDate('2026-09-14', [vps[0]]);
+  const singleOk = single?.name === 'Funda FİDAN';
+  record('F18', 'Çoklu müdür yardımcısı haftalık dönerli; tek kişi sabit', rotates && sameWeekConsistent && singleOk, [
+    `Haftalar: ${weeks.join(', ')}`,
+    `Nöbetçiler: ${names.join(' | ')}`,
+    `Haftalar arası değişim: ${rotates} | Hafta içi tutarlı: ${sameWeekConsistent} | Tek kişi sabit: ${singleOk}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F19
+{
+  // Depo (localStorage) dolduğunda kayıt SESSİZCE kaybolmamalı:
+  // kritik olmayan veriler kırpılır, okul/öğretmen/alan korunur ve kullanıcı uyarılır.
+  const stored: Record<string, string> = {};
+  const LIMIT = 20000;
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in stored ? stored[k] : null),
+    setItem: (k: string, v: string) => {
+      if (v.length > LIMIT) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      stored[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete stored[k];
+    },
+  };
+
+  const heavyNotifications = Array.from({ length: 400 }, (_, i) => ({
+    id: 'n' + i,
+    title: 'Uyarı ' + i,
+    message: 'x'.repeat(200),
+    timestamp: '',
+    type: 'info' as const,
+    read: false,
+  }));
+  const bigState: AppState = {
+    school: DEMO_SCHOOL,
+    teachers: DEMO_TEACHERS,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: heavyNotifications,
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+
+  saveState(bigState);
+  const raw = stored['nobetpro_ai_master_state_v1'];
+  const saved = raw ? JSON.parse(raw) : null;
+  const savedSomething = !!raw;
+  const pruned = !!saved && saved.notifications.length <= 10;
+  const teachersKept = !!saved && saved.teachers.length === DEMO_TEACHERS.length;
+  const areasKept = !!saved && saved.areas.length === DEMO_AREAS.length;
+  const errShown = !!getLastSaveError();
+  record('F19', 'Depo dolunca kayıt sessizce kaybolmaz; okul/öğretmen/alan korunur', savedSomething && pruned && teachersKept && areasKept && errShown, [
+    `400 ağır bildirim (≈${Math.round(JSON.stringify(heavyNotifications).length / 1024)} KB) yazıldı`,
+    `Kaydedildi: ${savedSomething} | Kırpılan bildirim: ${saved ? saved.notifications.length : '-'}`,
+    `Korunan öğretmen: ${saved ? saved.teachers.length : '-'} | alan: ${saved ? saved.areas.length : '-'}`,
+    `Kullanıcıya uyarı gösterildi: ${errShown}`,
   ]);
 }
 

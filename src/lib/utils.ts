@@ -163,6 +163,42 @@ export function selectWeeklyVicePrincipal<T extends {
   return sorted[0];
 }
 
+/**
+ * Belirli bir TARİH için nöbetçi müdür yardımcısını seçer.
+ *
+ * Birden fazla müdür yardımcısı varsa **haftalık dönerli** çalışır: her hafta
+ * sıradaki müdür yardımcısı nöbetçi olur. Sıra `vpRotationOrder` (yoksa isim) ile
+ * belirlenir ve plan yayınlandıkça başlangıç noktası kayar; böylece yıl boyunca
+ * adalet korunur.
+ */
+export function selectVicePrincipalForDate<
+  T extends {
+    id: string;
+    name: string;
+    role: string;
+    active: boolean;
+    branch?: string;
+    vpRotationOrder?: number;
+  }
+>(dateStr: string, vps: T[]): T | undefined {
+  if (vps.length === 0) return undefined;
+  if (vps.length === 1) return vps[0];
+
+  const ordered = [...vps].sort((a, b) => {
+    const rA = a.vpRotationOrder !== undefined ? a.vpRotationOrder : 999;
+    const rB = b.vpRotationOrder !== undefined ? b.vpRotationOrder : 999;
+    if (rA !== rB) return rA - rB;
+    return a.name.localeCompare(b.name, 'tr');
+  });
+
+  const dt = new Date((dateStr || '') + 'T00:00:00');
+  const valid = !isNaN(dt.getTime());
+  const week = valid ? getWeekNumber(dt) : 1;
+  const year = valid ? dt.getFullYear() : 2026;
+
+  return ordered[(year * 53 + week) % ordered.length];
+}
+
 export function getDutyVicePrincipalName(
   dateStr: string,
   teachers: {
@@ -192,7 +228,8 @@ export function getDutyVicePrincipalName(
   if (activeVPs.length === 1) {
     return activeVPs[0].name;
   } else if (activeVPs.length > 1) {
-    const selected = selectWeeklyVicePrincipal(activeVPs);
+    // Birden fazla müdür yardımcısı: haftalık dönerli nöbetçi
+    const selected = selectVicePrincipalForDate(dateStr, activeVPs);
     return selected ? selected.name : activeVPs[0].name;
   }
 
@@ -294,7 +331,7 @@ export function getWeeklyTeacherDutyCounts(
  */
 export function cleanSignatureBackground(dataUrl: string): Promise<string> {
   return new Promise((resolve) => {
-    if (!dataUrl || !dataUrl.startsWith('data:image')) {
+    if (!isImageDataUrl(dataUrl)) {
       resolve(dataUrl);
       return;
     }
@@ -302,15 +339,26 @@ export function cleanSignatureBackground(dataUrl: string): Promise<string> {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
+        // ÖLÇEKLEME: Telefon fotoğrafı (4000×3000 gibi) tam çözünürlükte PNG'ye
+        // çevrilirse base64 boyutu megabaytları bulur ve tarayıcı deposu (≈5 MB) dolar.
+        // Depo dolunca kayıt sessizce başarısız olur ve imza güncellemede kaybolur.
+        // Bu yüzden imza, baskıda 4x büyütmeye yetecek makul bir boyuta küçültülür.
+        const MAX_W = 720;
+        const MAX_H = 420;
+        const scale = Math.min(1, MAX_W / img.width, MAX_H / img.height);
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+
         const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
+        canvas.width = targetW;
+        canvas.height = targetH;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           resolve(dataUrl);
           return;
         }
-        ctx.drawImage(img, 0, 0);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const data = imgData.data;
 
@@ -343,6 +391,72 @@ export function cleanSignatureBackground(dataUrl: string): Promise<string> {
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
+  });
+}
+
+/** Base64 görsel verisi mi? (imza işleme için) */
+function isImageDataUrl(dataUrl: string): boolean {
+  return !!dataUrl && dataUrl.startsWith('data:image');
+}
+
+/**
+ * Rapor ve özet tabloları için öğretmen sıralaması.
+ *
+ * Sıra:
+ *  1) İlkokul  → sınıf/şube sırasına göre (1/A, 2/B, …); B RANŞ öğretmenleri en altta
+ *  2) Okul Öncesi
+ *  3) Özel Eğitim
+ *  4) İdare / Müdür Yardımcıları (en sonda)
+ *
+ * Aynı grup içinde önce sınıf/şube, sonra isim alfabetik (Türkçe) sıralanır.
+ */
+export function sortTeachersForReport<
+  T extends {
+    name: string;
+    role: string;
+    branch?: string;
+    fixedBlock?: string;
+    sinifSube?: string;
+  }
+>(teachers: T[]): T[] {
+  const blockRank = (t: { role: string; branch?: string; fixedBlock?: string }): number => {
+    if (t.role === 'Müdür Yardımcısı') return 3;
+    const b = t.fixedBlock || '';
+    const br = (t.branch || '').toLowerCase();
+    if (b === 'İdare') return 3;
+    if (b === 'Özel Eğitim' || br.includes('özel eğitim')) return 2;
+    if (b === 'Okul Öncesi' || b === 'Anaokulu' || br.includes('anasınıfı') || br.includes('okul öncesi'))
+      return 1;
+    return 0; // İlkokul (varsayılan)
+  };
+
+  // Branş öğretmeni: sınıf öğretmeni olmayan ilkokul öğretmeni (İngilizce, Beden Eğitimi, Müzik…)
+  const isBransTeacher = (t: { branch?: string }): boolean => {
+    const br = (t.branch || '').toLowerCase();
+    if (!br) return false;
+    return !br.includes('sınıf') && !br.includes('okul öncesi') && !br.includes('anasınıfı') && !br.includes('özel eğitim');
+  };
+
+  return [...teachers].sort((a, b) => {
+    const ra = blockRank(a);
+    const rb = blockRank(b);
+    if (ra !== rb) return ra - rb;
+
+    // İlkokul: sınıf öğretmenleri önce, branş öğretmenleri en altta
+    if (ra === 0) {
+      const aBrans = isBransTeacher(a) ? 1 : 0;
+      const bBrans = isBransTeacher(b) ? 1 : 0;
+      if (aBrans !== bBrans) return aBrans - bBrans;
+    }
+
+    const aSube = a.sinifSube || '';
+    const bSube = b.sinifSube || '';
+    if (aSube && !bSube) return -1;
+    if (!aSube && bSube) return 1;
+    if (aSube && bSube && aSube !== bSube) {
+      return aSube.localeCompare(bSube, 'tr', { numeric: true, sensitivity: 'base' });
+    }
+    return a.name.localeCompare(b.name, 'tr');
   });
 }
 
