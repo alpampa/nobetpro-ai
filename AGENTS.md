@@ -203,6 +203,13 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 Bekçi dosyası: `tests/rules-guard.test.ts` → `npm run test:guard` (npm test'in parçasını).
 Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her push/PR).
 
+**Uygulama içi denetim (tek doğruluk kaynağı):** `ViolationEngine` aynı kuralları canlı planlar
+üzerinde çalıştırır. Kesin karar:
+- **Çizelge ekranında** üstteki "KURAL DENETİMİ: TEMİZ / N KRİTİK İHLAL" bandı,
+- **Panelde** "Canlı Kural Denetimi" kartındaki TEMİZ/İHLAL rozeti,
+- **Yayın kilidi**: `confirmPublishIfClean()` — kritik ihlal varsa yayın/onay öncesi ihlaller
+  tek tek listelenir ve yalnızca açık onayla yayınlanır (yanlışlıkla hatalı çizelge yayınlanmaz).
+
 | ID | Kesin kural | Doğrulayan kontrol |
 |---|---|---|
 | G1 | Boş yuva yok — "Atanmadı" kabul edilemez | `test:guard` (G1) |

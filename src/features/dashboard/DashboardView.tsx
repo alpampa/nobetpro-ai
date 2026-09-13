@@ -516,6 +516,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ? `Uyum skoru %${complianceScore} • ${violationReport.criticalCount} kritik, ${violationReport.warningCount} uyarı`
                     : 'Plan oluşturulduğunda otomatik denetlenir'}
                 </p>
+                {violationReport && (
+                  <p
+                    className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-black px-2.5 py-1 rounded-lg ${
+                      violationReport.criticalCount === 0
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    {violationReport.criticalCount === 0
+                      ? '✅ TEMİZ — kesin kurallar sağlandı, yayınlanabilir'
+                      : `⛔ ${violationReport.criticalCount} KRİTİK İHLAL — yayınlanmamalı`}
+                  </p>
+                )}
               </div>
             </CardHeader>
             <CardContent className="space-y-3">

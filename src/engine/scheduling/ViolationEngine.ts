@@ -466,6 +466,88 @@ export class ViolationEngine {
     }
 
     // ------------------------------------------------------------------
+    // 3c) NÖBET YERİ ROTASYONU (A-B-A-B) — üst üste aynı alan
+    //     Bir öğretmenin TARİH SIRASINA göre ardışık iki nöbeti aynı alana düşemez.
+    //     2 alanlı birimlerde bu KESİN bir parite kuralıdır.
+    // ------------------------------------------------------------------
+    {
+      const byTeacherForRotation: Record<string, DutyAssignment[]> = {};
+      assignments.forEach((a) => {
+        if (!a.teacherId) return;
+        if (!byTeacherForRotation[a.teacherId]) byTeacherForRotation[a.teacherId] = [];
+        byTeacherForRotation[a.teacherId].push(a);
+      });
+
+      Object.entries(byTeacherForRotation).forEach(([teacherId, list]) => {
+        const t = teachers.find((x) => x.id === teacherId);
+        if (!t || t.role === 'Müdür Yardımcısı') return;
+        const block = this.blockOfTeacher(t);
+        // Tek alanlı birimlerde rotasyon mümkün değil → kural uygulanmaz.
+        const blockAreas = areas.filter((x) => this.blockOfArea(x) === block);
+        if (blockAreas.length < 2) return;
+
+        const sorted = [...list].sort((x, y) => x.date.localeCompare(y.date));
+        for (let i = 1; i < sorted.length; i += 1) {
+          const prev = sorted[i - 1];
+          const cur = sorted[i];
+          if (prev.areaId !== cur.areaId) continue;
+          violations.push({
+            id: `area-rotation-${teacherId}-${cur.id}`,
+            severity: 'critical',
+            category: 'rotation',
+            title: 'Nöbet yeri rotasyonu ihlali (A-B-A-B)',
+            detail: `${t.name} — ${prev.date} ve ${cur.date} tarihlerindeki ARDIŞIK iki nöbetinde de '${cur.areaName}' alanına yazılmış. Nöbet yerleri dönerli olmalıdır (Bahçe → Kat → Bahçe → Kat).`,
+            scope: { date: cur.date, dayName: getDayNameTR(cur.date), areaName: cur.areaName, teacherName: t.name },
+            suggestion:
+              'Bu nöbeti, aynı hafta aynı birimde farklı alanda nöbeti olan bir öğretmenle değiştirin (sürükle-bırak) veya çizelgeyi yeniden üretin.',
+          });
+        }
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // 3d) ÇİFT NÖBET ROTASYONU — aynı öğretmene üst üste iki hafta çift nöbet
+    // ------------------------------------------------------------------
+    {
+      const weeksSorted = Array.from(new Set(assignments.map((a) => this.weekKeyOf(a.date)))).sort();
+      const doubledByWeek = new Map<string, Set<string>>();
+      weeksSorted.forEach((wk) => {
+        const counts: Record<string, number> = {};
+        assignments.forEach((a) => {
+          if (!a.teacherId || this.weekKeyOf(a.date) !== wk) return;
+          counts[a.teacherId] = (counts[a.teacherId] || 0) + 1;
+        });
+        doubledByWeek.set(
+          wk,
+          new Set(Object.entries(counts).filter(([, c]) => c >= 2).map(([id]) => id))
+        );
+      });
+
+      weeksSorted.forEach((wk, i) => {
+        if (i === 0) return;
+        const prev = doubledByWeek.get(weeksSorted[i - 1]) || new Set<string>();
+        (doubledByWeek.get(wk) || new Set<string>()).forEach((id) => {
+          if (!prev.has(id)) return;
+          const t = teachers.find((x) => x.id === id);
+          if (!t) return;
+          const block = this.blockOfTeacher(t);
+          const blockAreas = areas.filter((x) => this.blockOfArea(x) === block);
+          if (blockAreas.length < 2) return; // tek alanlı birimde çift nöbet zorunlu → ihlal değil
+          violations.push({
+            id: `double-rotation-${wk}-${id}`,
+            severity: 'warning',
+            category: 'rotation',
+            title: 'Çift nöbet rotasyonu: üst üste iki hafta',
+            detail: `${t.name} — ${this.weekLabelOf(weeksSorted[i - 1])} ve ${this.weekLabelOf(wk)} haftalarında üst üste çift nöbet almış. Çift nöbetler dönerli dağıtılır; sırası gelmemiş bir öğretmene verilmelidir.`,
+            scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
+            suggestion:
+              'Bu haftaki ikinci nöbeti, o hafta tek nöbeti olan ve geçen hafta çift nöbet almayan bir öğretmene devredin veya çizelgeyi yeniden üretin.',
+          });
+        });
+      });
+    }
+
+    // ------------------------------------------------------------------
     // 4) İZİN / MUAFİYET / UYGUNLUK İHLALLERİ
     // ------------------------------------------------------------------
     assignments.forEach((a) => {

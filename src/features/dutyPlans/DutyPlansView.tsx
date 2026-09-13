@@ -543,6 +543,29 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const violationOfCategory = (category: ViolationCategory) =>
     violationReport.violations.filter((v) => v.category === category);
 
+  /**
+   * YAYIN KİLİDİ (KESİN KURAL KORUMASI)
+   * ----------------------------------
+   * Yönetici her seferinde tek tek kontrol etmek zorunda kalmasın: yayın/onay anında kesin
+   * kurallar otomatik denetlenir. KRİTİK ihlal varsa ihlaller tek tek listelenir ve yayın
+   * yalnızca açık onayla yapılır (yanlışlıkla hatalı çizelge yayınlanmasın).
+   */
+  const confirmPublishIfClean = (targetPlan: DutyPlan): boolean => {
+    const report = ViolationEngine.analyze(targetPlan, teachers, areas, hardRules, calendar);
+    if (report.criticalCount === 0) return true;
+    const lines = report.violations
+      .filter((v) => v.severity === 'critical')
+      .slice(0, 8)
+      .map((v, i) => `${i + 1}. ${v.title}\n   ${v.detail}`);
+    return window.confirm(
+      `⛔ KESİN KURAL İHLALİ: ${report.criticalCount} kritik sorun bulundu.\n\n` +
+        `${lines.join('\n\n')}\n\n` +
+        (report.criticalCount > 8 ? `… ve ${report.criticalCount - 8} ihlal daha.\n\n` : '') +
+        `Bu çizelge kesin kurallara göre yayınlanmamalıdır.\n` +
+        `Yine de yayınlamak istiyor musunuz?`
+    );
+  };
+
   const weeklyMisses = violationOfCategory('coverage').map((v) => ({
     teacherName: v.scope.teacherName || '-',
     week: v.scope.week || '-',
@@ -880,6 +903,83 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             <span>Öğretmen Bazlı</span>
           </button>
         </div>
+      </div>
+
+      {/* ═══ KESİN KURAL KARARI (VAZGEÇİLMEZ BANT) ═══
+          Yönetici her seferinde tek tek kontrol etmesin diye tüm kesin kurallar tek bakışta
+          karara bağlanır: TEMİZ ise yayınlanabilir; KRİTİK ihlal varsa yayın engellenir. */}
+      <div
+        className={`no-print rounded-2xl border-2 px-4 py-3 ${
+          violationReport.criticalCount === 0
+            ? 'border-emerald-300 bg-emerald-50'
+            : 'border-rose-300 bg-rose-50'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex items-start gap-3">
+            <span className="text-2xl leading-none mt-0.5">
+              {violationReport.criticalCount === 0 ? '✅' : '⛔'}
+            </span>
+            <div>
+              <p
+                className={`text-sm font-black tracking-tight ${
+                  violationReport.criticalCount === 0 ? 'text-emerald-800' : 'text-rose-800'
+                }`}
+              >
+                {violationReport.criticalCount === 0
+                  ? 'KURAL DENETİMİ: TEMİZ — çizelge yayınlanabilir'
+                  : `KURAL DENETİMİ: ${violationReport.criticalCount} KRİTİK İHLAL — yayınlanmamalı`}
+              </p>
+              <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                Boş yuva yok • her öğretmen her hafta en az 1 nöbet • nöbet yeri rotasyonu (A-B-A-B) •
+                çift nöbet rotasyonu • ardışık gün ve Pazartesi+Cuma yasağı • birim izolasyonu
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {violationReport.criticalCount > 0 && (
+              <Badge variant="danger" size="sm">
+                {violationReport.criticalCount} kritik
+              </Badge>
+            )}
+            {violationReport.warningCount > 0 && (
+              <Badge variant="warning" size="sm">
+                {violationReport.warningCount} uyarı
+              </Badge>
+            )}
+            {violationReport.criticalCount === 0 && violationReport.warningCount === 0 && (
+              <Badge variant="success" size="sm">
+                İhlal yok
+              </Badge>
+            )}
+            <Button
+              onClick={() => setIsViolationModalOpen(true)}
+              variant={violationReport.criticalCount === 0 ? 'outline' : 'primary'}
+              size="sm"
+              icon={<ShieldAlert className="w-3.5 h-3.5" />}
+            >
+              Denetim Raporu
+            </Button>
+          </div>
+        </div>
+
+        {violationReport.criticalCount > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {violationReport.violations
+              .filter((v) => v.severity === 'critical')
+              .slice(0, 6)
+              .map((v) => (
+                <p key={v.id} className="text-[11px] text-rose-900 leading-snug">
+                  ⛔ <b>{v.title}</b> — {v.detail}
+                </p>
+              ))}
+            {violationReport.criticalCount > 6 && (
+              <p className="text-[11px] text-rose-700 italic">
+                … ve {violationReport.criticalCount - 6} kritik ihlal daha (Denetim Raporu).
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Kural Uyumluluk Denetimi: Haftada 1 nöbet zorunluluğu & çift nöbet aralığı */}
@@ -1922,6 +2022,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       {p.status === 'draft' && (
                         <Button
                           onClick={() => {
+                            if (!confirmPublishIfClean(p)) return;
                             onUpdatePlan({ ...p, status: 'published' });
                             alert(`"${p.title}" başarıyla onaylandı ve yayınlandı!`);
                           }}
@@ -2008,6 +2109,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             <Button
               disabled={!isApprovedCheck}
               onClick={() => {
+                if (!confirmPublishIfClean(plan)) return;
                 onUpdatePlan({ ...plan, status: 'published' });
                 setIsApprovalModalOpen(false);
                 setIsApprovedCheck(false);
