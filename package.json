@@ -14,8 +14,9 @@
     "test:units": "esbuild tests/unit-isolation.test.ts --bundle --platform=node --format=cjs --outfile=tests/unit-isolation.test.cjs --log-level=error && node tests/unit-isolation.test.cjs",
     "test:eylul": "esbuild tests/eylul-olcum.ts --bundle --platform=node --format=cjs --outfile=tests/eylul-olcum.cjs --log-level=error && node tests/eylul-olcum.cjs",
     "test:donerli": "esbuild tests/ikili-donerli.ts --bundle --platform=node --format=cjs --outfile=tests/ikili-donerli.cjs --log-level=error && node tests/ikili-donerli.cjs",
+    "test:rotasyon": "esbuild tests/birim-rotasyon.ts --bundle --platform=node --format=cjs --outfile=tests/birim-rotasyon.cjs --log-level=error && node tests/birim-rotasyon.cjs",
     "test:diag": "esbuild tests/coverage-diag.ts --bundle --platform=node --format=cjs --outfile=tests/coverage-diag.cjs --log-level=error && node tests/coverage-diag.cjs && esbuild tests/empty-diag.ts --bundle --platform=node --format=cjs --outfile=tests/empty-diag.cjs --log-level=error && node tests/empty-diag.cjs",
-    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:donerli"
+    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:donerli && npm run test:rotasyon"
   },
   "dependencies": {
     "clsx": "^2.1.1",

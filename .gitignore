@@ -83,3 +83,4 @@ tests/features.test.cjs
 tests/unit-isolation.test.cjs
 tests/eylul-olcum.cjs
 tests/ikili-donerli.cjs
+tests/birim-rotasyon.cjs
