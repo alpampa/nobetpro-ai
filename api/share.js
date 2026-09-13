@@ -22,7 +22,7 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-module.exports = (req, res) => {
+export default function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host || 'nobetpro-ai.vercel.app'}`);
   const planId = (url.searchParams.get('cizelge') || url.searchParams.get('plan') || '').trim();
   const okul = (url.searchParams.get('okul') || '').trim().slice(0, 120);
@@ -78,4 +78,4 @@ module.exports = (req, res) => {
   // Önizleme botları için kısa önbellek; tarayıcı tarafında önbellek sorun çıkarmasın.
   res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
   res.end(html);
-};
+}
