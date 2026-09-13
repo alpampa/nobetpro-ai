@@ -132,6 +132,22 @@ uyarı bandı gösterir.
   garanti eder: fazla nöbet, nöbetsiz öğretmene aktarılır (gerekirse ara öğretmen üzerinden).
   Kısa haftalarda (bayram/tatil) çift nöbetler sonraki haftalara kaydırılır. Bekçi testleri: F29.
 - **"Atanmadı" / boş yuva kabul edilemez** (0 boş yuva).
+- **NÖBET YERİ (ALAN) ROTASYONU — KESİN KURAL:** Bir öğretmen **üst üste aynı nöbet yerine**
+  yazılamaz; nöbet yerleri dönerli olmalıdır (Bahçe → Kat → Bahçe → Kat …). Bu, 2 alanlı
+  birimlerde **kesin A-B-A-B** demektir. Uygulama üç katmanda garantiler:
+  1. `ConstraintSolver` — kontrol **KRONOLOJİKTİR** (atama sırasına göre DEĞİL): yeni nöbet, dizide
+     **hem önceki hem sonraki** komşusuyla karşılaştırılır (`areaRotationOk`). Aksi hâlde hafta
+     içinde sıra dışı işlenen yuvalar yüzünden üst üste aynı alan kaçakları oluşuyordu.
+  2. `RotationRepair` — dönüşümlü üç faz: yük-nötr ikili takas → üçlü döndürme (3-cycle) →
+     parite-uygunluk kontrollü çift nöbet devri. Takaslar yalnızca **aynı hafta** içindedir;
+     böylece herkesin haftalık nöbet sayısı (Adalet 1. kural) birebir korunur.
+  3. `realignTwoAreaBlocks` — 2 alanlı birimlerde **alanları yeniden yerleştirir**
+     (`p(t) XOR k` paritesi). Öğretmen↔tarih atamalarına DOKUNMAZ. Yerleşim matematiksel
+     olarak kilitliyse `parityAnalysis` (XOR/DSU) çelişkiyi bulur ve çelişkiyi azaltan devir
+     araması (deterministik tohumlu yeniden başlatmalarla) çalışır.
+  Not: 2 alanlı birimde kesin rotasyon **parite kısıtıdır**; bazı kadro/uygunluk kombinasyonlarında
+  (ör. 9 İlkokul öğretmeni) uzun dönemde matematiksel olarak kilitlenebilir. 8 öğretmenli
+  İlkokul kadrosunda tüm dönemlerde **0 ihlal** doğrulanmıştır (`npm run test:alan2`, `test:alan`).
 - **Müdür yardımcısına normal nöbet yazılmaz.**
 - **Her birim kendi içinde** nöbet tutar (İlkokul / Okul Öncesi / Özel Eğitim ayrı).
 - **Aynı hafta aynı alana ikinci nöbet yazılmaz** (dönerli rotasyon). Çok alanlı birimlerde

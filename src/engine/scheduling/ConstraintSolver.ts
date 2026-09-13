@@ -384,6 +384,48 @@ export class ConstraintSolver {
       });
     }
 
+    // --- ZORUNLU ALAN ROTASYONU (A-B-A-B) İÇİN KRONOLOJİK TAKİP ---
+    // `lastAssignedAreaId` nöbet ATANMA SIRASINA göre güncellenir. Bir hafta içindeki yuvalar
+    // kronolojik sırada işlenmediği için (ör. önce Cuma, sonra Çarşamba) bu değer "gerçekten
+    // önceki nöbet"i göstermez; rotasyon kontrolü yanlış karar verir ve aynı öğretmen üst üste
+    // aynı nöbet yerine yazılır. Bu yüzden her öğretmenin nöbetlerini TARİHE göre tutarız.
+    const teacherDutyLog: Record<string, { date: string; areaId: string }[]> = {};
+    const logDuty = (t: Teacher, date: string, areaId: string) => {
+      if (!teacherDutyLog[t.id]) teacherDutyLog[t.id] = [];
+      teacherDutyLog[t.id].push({ date, areaId });
+    };
+    /**
+     * ALAN ROTASYONU UYGUN MU? (A-B-A-B — kesin kural)
+     * ------------------------------------------------
+     * Bir hafta içindeki yuvalar her zaman kronolojik sırada doldurulmaz (ör. önce Cuma, sonra
+     * Çarşamba atanabilir). Bu yüzden yeni nöbet, öğretmenin sıralı dizisinde hem SOL (önceki)
+     * hem de SAĞ (sonraki) komşusuyla karşılaştırılır. Aksi hâlde aynı öğretmen üst üste aynı
+     * nöbet yerine yazılıyordu.
+     */
+    const areaRotationOk = (teacherId: string, date: string, areaId: string): boolean => {
+      const log = teacherDutyLog[teacherId];
+      if (!log || log.length === 0) {
+        return lastAssignedAreaId[teacherId] !== areaId;
+      }
+      let prevArea: string | undefined;
+      let prevDate = '';
+      let nextArea: string | undefined;
+      let nextDate = '';
+      for (const item of log) {
+        if (item.date < date && item.date > prevDate) {
+          prevDate = item.date;
+          prevArea = item.areaId;
+        } else if (item.date > date && (nextDate === '' || item.date < nextDate)) {
+          nextDate = item.date;
+          nextArea = item.areaId;
+        }
+      }
+      if (!prevArea && !nextArea) return lastAssignedAreaId[teacherId] !== areaId;
+      if (prevArea === areaId) return false;
+      if (nextArea === areaId) return false;
+      return true;
+    };
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
@@ -461,11 +503,13 @@ export class ConstraintSolver {
           return false;
         }
 
-        // Kesin Dönerli Rotasyon (A-B-A-B): Bir öğretmen üst üste aynı alanda/türde nöbet tutamaz!
+        // Kesin Dönerli Rotasyon (A-B-A-B): Bir öğretmen üst üste aynı alanda nöbet tutamaz!
+        // Kontrol KRONOLOJİKTİR (atama sırasına göre değil) — aksi hâlde hafta içinde sıra dışı
+        // işlenen yuvalar yüzünden yanlış sonuç verir.
         const isSpecial = isPreTeacher(t) || isSpcTeacher(t) || t.role === 'Müdür Yardımcısı';
         if (!isSpecial && !opts?.ignoreAreaRotation) {
-          if (lastAssignedAreaId[t.id] === slot.area.id) {
-            return false; // Aynı spesifik alana üst üste atanamaz!
+          if (!areaRotationOk(t.id, slot.dateStr, slot.area.id)) {
+            return false; // Aynı nöbet yerine üst üste atanamaz!
           }
         }
 
@@ -520,6 +564,7 @@ export class ConstraintSolver {
         const areaType = slot.area.areaType || (slot.area.name.toLowerCase().includes('bahçe') ? 'bahce' : 'kat');
         lastAssignedAreaId[t.id] = slot.area.id;
         lastAssignedAreaType[t.id] = areaType;
+        logDuty(t, slot.dateStr, slot.area.id);
       };
 
       const slotScoreFor = (t: Teacher, slot: Slot) => {
@@ -908,8 +953,9 @@ export class ConstraintSolver {
     });
 
     // --- DÖNERLİ ROTASYON YARDIMCISI ---
-    // Bir öğretmenin verilen tarihten ÖNCEKİ en son nöbet alanı. Haftalar arası "hep dönerli"
-    // kuralının (A-B-A-B) dengeleme fazlarında ve güvenlik süpürmesinde de korunmasını sağlar.
+    // Bir öğretmenin nöbet dizisinde yeni bir nöbet, hem ÖNCEKİ hem SONRAKİ komşusuyla
+    // karşılaştırılır. Yalnızca "önceki" kontrol edilirse hafta içinde sıra dışı atamalar
+    // (ör. önce Cuma, sonra Çarşamba) yüzünden üst üste aynı alan kaçakları oluşur.
     const rotationPossibleFor = (t: Teacher): boolean => {
       if (isPreTeacher(t) || isSpcTeacher(t) || t.role === 'Müdür Yardımcısı') return false;
       const blockAreas = activeAreas.filter(
@@ -917,16 +963,31 @@ export class ConstraintSolver {
       );
       return blockAreas.length >= 2; // dönecek ikinci bir alan yoksa rotasyon istenemez
     };
-    const previousAreaBefore = (
+    /** `date` tarihine komşu (önceki/sonraki) nöbet alanları. */
+    const neighborAreas = (
       teacherId: string,
       date: string,
       excludeIds: Set<string>
-    ): string | undefined => {
-      const prior = assignments
-        .filter((x) => x.teacherId === teacherId && x.date < date && !excludeIds.has(x.id))
-        .sort((x, y) => y.date.localeCompare(x.date));
-      if (prior.length > 0) return prior[0].areaId;
-      return lastAssignedAreaId[teacherId];
+    ): { prev?: string; next?: string } => {
+      let prev: string | undefined;
+      let prevDate = '';
+      let next: string | undefined;
+      let nextDate = '';
+      assignments.forEach((x) => {
+        if (x.teacherId !== teacherId || excludeIds.has(x.id) || x.date === date) return;
+        if (x.date < date) {
+          if (x.date > prevDate) {
+            prevDate = x.date;
+            prev = x.areaId;
+          }
+        } else if (x.date > date) {
+          if (nextDate === '' || x.date < nextDate) {
+            nextDate = x.date;
+            next = x.areaId;
+          }
+        }
+      });
+      return { prev, next };
     };
     /** Öğretmen bu alana "üst üste" yazılmış olur mu? (dönerli rotasyon ihlali) */
     const breaksRotation = (
@@ -936,7 +997,11 @@ export class ConstraintSolver {
       excludeIds: Set<string>
     ): boolean => {
       if (!rotationPossibleFor(t)) return false; // tek alanlı birimlerde rotasyon mümkün değil
-      return previousAreaBefore(t.id, date, excludeIds) === areaId;
+      const { prev, next } = neighborAreas(t.id, date, excludeIds);
+      if (!prev && !next) return lastAssignedAreaId[t.id] === areaId;
+      if (prev === areaId) return true;
+      if (next === areaId) return true;
+      return false;
     };
 
     // --- SON GÜVENLİK SÜPÜRMESİ: HİÇBİR YUVA BOŞ KALMAZ ---

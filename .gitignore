@@ -88,3 +88,4 @@ tests/haftalik-limit-diag.cjs
 tests/bayram-haftasi-diag.cjs
 tests/ayni-alan-diag.cjs
 tests/hafta-adaleti-diag.cjs
+tests/alan-rotasyon-diag.cjs
