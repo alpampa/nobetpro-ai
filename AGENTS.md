@@ -177,5 +177,7 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **59** test:
-  engine 11, units 6, violations 7, features 30, backup 5); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **60** test:
+  engine 11, units 6, violations 7, features 31, backup 5); testleri kırmadan ilerle.
+- Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
+  `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.

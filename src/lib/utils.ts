@@ -400,6 +400,20 @@ function isImageDataUrl(dataUrl: string): boolean {
 }
 
 /**
+ * Resmî nöbet çizelgesi başlığı — **ilgili ayın adına göre** üretilir.
+ * Örnek: startDate = 2026-09-14 → "EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"
+ *
+ * Ay, planın BAŞLANGIÇ tarihinden alınır (iki aya taşan planlarda çizelge başladığı ayın adını taşır).
+ */
+export function planTitleForMonth(startDate: string): string {
+  if (!startDate) return 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+  const dt = new Date(startDate + 'T00:00:00');
+  if (isNaN(dt.getTime())) return 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+  const month = dt.toLocaleString('tr-TR', { month: 'long' }).toLocaleUpperCase('tr-TR');
+  return `${month} ÖĞRETMEN NÖBET ÇİZELGESİ`;
+}
+
+/**
  * Öğretmenin hangi birime (kademe) ait olduğunu belirler.
  * Sabit blok esas alınır; yoksa branşa bakılır.
  */

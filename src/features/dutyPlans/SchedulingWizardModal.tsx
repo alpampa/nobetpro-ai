@@ -10,6 +10,7 @@ import {
   getCurrentAcademicYear,
   getCurrentSemester,
   getAcademicYearsList,
+  planTitleForMonth,
 } from '../../lib/utils';
 import { FAIRNESS_PRESETS, matchFairnessPresetId } from '../../lib/constants';
 
@@ -73,15 +74,14 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
     };
   };
 
-  const monthTitleOf = (d: Date) =>
-    `${d.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${d.getFullYear()}`;
+  const monthTitleOf = (d: Date) => planTitleForMonth(toLocalDateStr(d));
 
   const initialPeriod = computeNextPeriod();
 
   const [academicYear, setAcademicYear] = useState<string>(getCurrentAcademicYear(today));
   const [semester, setSemester] = useState<'1. Dönem' | '2. Dönem'>(getCurrentSemester(today));
 
-  const [title, setTitle] = useState(`${monthTitleOf(initialPeriod.start)} NÖBET ÇİZELGESİ`);
+  const [title, setTitle] = useState(monthTitleOf(initialPeriod.start));
   const [startDate, setStartDate] = useState(toLocalDateStr(initialPeriod.start));
   const [endDate, setEndDate] = useState(toLocalDateStr(initialPeriod.end));
 
@@ -91,7 +91,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
     const p = computeNextPeriod();
     setStartDate(toLocalDateStr(p.start));
     setEndDate(toLocalDateStr(p.end));
-    setTitle(`${monthTitleOf(p.start)} NÖBET ÇİZELGESİ`);
+    setTitle(monthTitleOf(p.start));
     setAcademicYear(getCurrentAcademicYear(p.start));
     setSemester(getCurrentSemester(p.start));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,23 +113,29 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
 
   const lockedCount = existingAssignments?.filter((a) => a.isLocked).length || 0;
 
+  // Başlık OTOMATİK üretilmişse başlangıç tarihi değişince ay adını güncelle;
+  // kullanıcı kendi başlığını yazdıysa dokunma.
+  useEffect(() => {
+    setTitle((prev) =>
+      /NÖBET ÇİZELGESİ\s*$/i.test(prev.trim()) ? planTitleForMonth(startDate) : prev
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate]);
+
   // Hazır dönem seçenekleri
-  const applyRange = (a: Date, b: Date, label?: string) => {
+  const applyRange = (a: Date, b: Date) => {
     setStartDate(toLocalDateStr(a));
     setEndDate(toLocalDateStr(b));
-    if (label) {
-      setTitle(`${label.toUpperCase()} NÖBET ÇİZELGESİ`);
-    }
+    setTitle(planTitleForMonth(toLocalDateStr(a)));
   };
   const continuity = computeNextPeriod();
-  const monthPresets: { label: string; from: Date; to: Date; titleLabel?: string }[] = [
-    ...(( existingAssignments && existingAssignments.length > 0 )
+  const monthPresets: { label: string; from: Date; to: Date }[] = [
+    ...((existingAssignments && existingAssignments.length > 0)
       ? [
           {
             label: 'Kaldığı Yerden Devam',
             from: continuity.start,
             to: continuity.end,
-            titleLabel: monthTitleOf(continuity.start),
           },
         ]
       : []),
@@ -307,7 +313,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                   <button
                     key={p.label}
                     type="button"
-                    onClick={() => applyRange(p.from, p.to, p.titleLabel ?? p.label)}
+                    onClick={() => applyRange(p.from, p.to)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
                       startDate === toLocalDateStr(p.from) && endDate === toLocalDateStr(p.to)
                         ? 'bg-indigo-600 text-white'

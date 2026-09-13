@@ -13,7 +13,7 @@ import {
 } from '../src/services/yearRolloverService';
 import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
-import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate, teacherBlock, getWeekNumber } from '../src/lib/utils';
+import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate, teacherBlock, getWeekNumber, planTitleForMonth } from '../src/lib/utils';
 import type { DutyPlan, DutyArea, DutyAssignment, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -1278,6 +1278,28 @@ console.log('================================================================');
       `Boş yuva: ${empty} (0 olmalı) | Toplam kart: ${plan.assignments.length}`,
     ]
   );
+}
+
+// ---------------------------------------------------------------- F30
+{
+  // Resmî çizelge başlığı İLGİLİ AYA göre üretilmeli: "EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"
+  const sept = planTitleForMonth('2026-09-14');
+  const oct = planTitleForMonth('2026-10-05');
+  const feb = planTitleForMonth('2027-02-01');
+  const empty = planTitleForMonth('');
+
+  const ok =
+    sept === 'EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ' &&
+    oct === 'EKİM ÖĞRETMEN NÖBET ÇİZELGESİ' &&
+    feb === 'ŞUBAT ÖĞRETMEN NÖBET ÇİZELGESİ' &&
+    empty === 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+
+  record('F30', 'Çizelge başlığı ilgili aya göre üretiliyor (AY ÖĞRETMEN NÖBET ÇİZELGESİ)', ok, [
+    `2026-09-14 → ${sept}`,
+    `2026-10-05 → ${oct}`,
+    `2027-02-01 → ${feb}`,
+    `(boş) → ${empty}`,
+  ]);
 }
 
 const failed = checks.filter((c) => !c.pass);

@@ -27,6 +27,7 @@ import {
   formatDistrictLine,
   sortTeachersForReport,
   toLocalDateISO,
+  planTitleForMonth,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
@@ -99,6 +100,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       />
     );
   }
+
+  // Resmî evrak başlığı — İLGİLİ AYA göre üretilir (ör. "EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ").
+  // Böylece kayıtlı plan eski bir başlık taşısa bile çıktı her zaman doğru ayı yazar.
+  const documentTitle = planTitleForMonth(plan.startDate);
 
   // Benzersiz tarihler ve Hafta Grupları
   //
@@ -209,7 +214,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     const ws1 = XLSX.utils.aoa_to_sheet([
       [`T.C. ${formatDistrictLine(school.ilce)}`],
       [`${school.okulAdi}`],
-      [`${plan.title}`],
+      [`${documentTitle}`],
       [],
       headerRow,
       ...dataRows,
@@ -319,7 +324,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               <p className="text-sm font-bold">{formatDistrictLine(school.ilce)}</p>
               <p className="text-sm font-bold">{school.okulAdi}</p>
               <p className={`text-xs font-bold underline ${isCompact ? 'mt-1' : 'mt-2'} uppercase`}>
-                {plan.title}
+                {documentTitle}
               </p>
             </div>
 
