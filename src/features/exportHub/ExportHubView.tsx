@@ -498,9 +498,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {teachers
-                  .filter((t) => t.active)
-                  .map((t, idx) => {
+                {sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
                     const duties = plan.assignments.filter((a) => a.teacherId === t.id);
                     return (
                       <tr key={t.id}>

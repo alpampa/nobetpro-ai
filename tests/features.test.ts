@@ -13,7 +13,7 @@ import {
 } from '../src/services/yearRolloverService';
 import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
-import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate } from '../src/lib/utils';
+import { sortTeachersForReport, getDutyVicePrincipalName, selectVicePrincipalForDate, teacherBlock } from '../src/lib/utils';
 import type { DutyPlan, DutyArea, DutyAssignment, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -760,6 +760,59 @@ console.log('================================================================');
     `Kaydedilemeyen durum anlık yedeğe alındı: ${snapshotSaved}`,
     `Kullanıcıya uyarı gösterildi: ${errShown}`,
   ]);
+}
+
+// ---------------------------------------------------------------- F21
+{
+  // 4 iş günlük hafta (29 Ekim tatil) dahil dönem: kısa hafta kimseyi kalıcı
+  // olarak kayırmamalı; dönem toplamı birim içinde en fazla 1 fark olmalı.
+  const plan = generate('2026-09-14', '2026-10-30');
+  const empty = plan.assignments.filter((a) => !a.teacherId).length;
+  const staff = DEMO_TEACHERS.filter((t) => t.active && t.role !== 'Müdür Yardımcısı');
+  const byBlock: Record<string, number[]> = {};
+  staff.forEach((t) => {
+    const b = teacherBlock(t);
+    const n = plan.assignments.filter((a) => a.teacherId === t.id).length;
+    byBlock[b] = byBlock[b] || [];
+    byBlock[b].push(n);
+  });
+  const spreads: Record<string, number> = {};
+  Object.entries(byBlock).forEach(([b, ns]) => {
+    spreads[b] = Math.max(...ns) - Math.min(...ns);
+  });
+  const ok = empty === 0 && Object.values(spreads).every((s) => s <= 1);
+  record('F21', 'Kısa hafta sonrası dönem toplamı adil (boş yuva 0, birim farkı ≤ 1)', ok, [
+    `Boş yuva: ${empty} (0 olmalı)`,
+    `Birim bazında maks-min fark: ${JSON.stringify(spreads)}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- F22
+{
+  // 4 iş günlük haftada kadro = yuva ise HERKESE tam 1 nöbet yazılmalı;
+  // çift nöbet ve nöbetsiz kalan öğretmen OLMAMALI.
+  const firstIikokul = DEMO_TEACHERS.find((t) => teacherBlock(t) === 'İlkokul');
+  const trimmed = DEMO_TEACHERS.filter((t) => t.id !== firstIikokul?.id); // bir İlkokul öğretmeni ayrıldı
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'kisa-hafta', startDate: '2026-10-26', endDate: '2026-10-30', includeWeekends: false },
+    trimmed,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+  const remaining = trimmed.filter((t) => t.active && teacherBlock(t) === 'İlkokul');
+  const counts = remaining.map((t) => plan.assignments.filter((a) => a.teacherId === t.id).length);
+  const allOne = counts.length > 0 && counts.every((n) => n === 1);
+  record(
+    'F22',
+    'Kadro = yuva olan kısa haftada herkese tam 1 nöbet (çift yok, boşta kalan yok)',
+    allOne && plan.assignments.filter((a) => !a.teacherId).length === 0,
+    [
+      `İlkokul kadro: ${remaining.length} | yuva: 4 gün × 2 alan = 8`,
+      `Kişi başı nöbet: ${counts.join(', ')}`,
+      `Boş yuva: ${plan.assignments.filter((a) => !a.teacherId).length}`,
+    ]
+  );
 }
 
 const failed = checks.filter((c) => !c.pass);

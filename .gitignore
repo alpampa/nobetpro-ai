@@ -85,3 +85,4 @@ tests/eylul-olcum.cjs
 tests/ikili-donerli.cjs
 tests/birim-rotasyon.cjs
 tests/haftalik-limit-diag.cjs
+tests/bayram-haftasi-diag.cjs

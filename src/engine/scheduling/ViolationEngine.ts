@@ -288,11 +288,11 @@ export class ViolationEngine {
               id: `staffing-coverage-${wk}-${t.id}`,
               severity: 'info',
               category: 'staffing',
-              title: 'Kadro/dönem zorunluluğu: bu hafta nöbet verilemedi',
-              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${block} biriminde bu hafta ${slots} nöbet yuvası var ama ${staff} öğretmen bulunuyor. Birim kendi içinde nöbet tuttuğu için en az ${staff - slots} öğretmen nöbet alamaz (tatil/kısa hafta kaynaklı).`,
+              title: 'Kısa hafta: bu hafta nöbet yuvası yetmiyor',
+              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${block} biriminde ${weeklyDutyDayCount.get(wk) ?? 0} nöbet günü var ve bu birimde toplam ${slots} yuva oluşuyor; kadro ise ${staff} öğretmen. Birim kendi içinde nöbet tuttuğu için en az ${staff - slots} öğretmen bu hafta nöbet alamaz (tatil/kısa hafta kaynaklı, matematiksel zorunluluk).`,
               scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
               suggestion:
-                'Nöbet dağılımı haftalar arasında dönerli olduğu için bu öğretmen diğer haftalarda görev alacaktır. Kesin çözüm için bu hafta bir alanı "Ortak Alan" yapıp diğer birimden destek alabilir ya da o hafta alan/ nöbetçi sayısını artırabilirsiniz.',
+                'Dağılım haftalar arasında dönerli olduğu için bu öğretmen sonraki haftalarda öncelikli atanır ve dönem toplamı dengelenir. Kalıcı çözüm: o hafta bir alanı "Ortak Alan" yapıp diğer birimden destek almak veya nöbet alanı eklemek.',
             });
             return;
           }

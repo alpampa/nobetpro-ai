@@ -20,7 +20,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { BarChart } from '../../components/ui/BarChart';
 import { DonutChart } from '../../components/ui/DonutChart';
-import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport } from '../../lib/utils';
+import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport, teacherBlock } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
 interface ReportsViewProps {
@@ -101,6 +101,77 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     };
   });
 
+  // ------------------------------------------------------------------
+  // HAFTALIK ADALET ANALİZİ
+  // "Her öğretmen her hafta en az 1 nöbet" kuralının hafta hafta karşılanıp
+  // karşılanmadığını gösterir; karşılanamıyorsa NEDENİNİ (yuva < kadro) yazar.
+  // ------------------------------------------------------------------
+  const reportBlocks = ['İlkokul', 'Okul Öncesi', 'Özel Eğitim'] as const;
+
+  const weeklyFairness = (() => {
+    const weekKeysInPlan = Array.from(new Set(plan.assignments.map((a) => weekKey(a.date)))).sort();
+    const staff = teachers.filter((t) => t.active && t.role !== 'Müdür Yardımcısı');
+    const staffByBlock: Record<string, Teacher[]> = {};
+    reportBlocks.forEach((b) => {
+      staffByBlock[b] = staff.filter((t) => teacherBlock(t) === b);
+    });
+
+    const teacherWeekCount: Record<string, Record<string, number>> = {};
+    const slotByWeekBlock: Record<string, Record<string, number>> = {};
+    plan.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const wk = weekKey(a.date);
+      const t = teachers.find((x) => x.id === a.teacherId);
+      if (!t) return;
+      const b = teacherBlock(t);
+      slotByWeekBlock[wk] = slotByWeekBlock[wk] || {};
+      slotByWeekBlock[wk][b] = (slotByWeekBlock[wk][b] || 0) + 1;
+      teacherWeekCount[a.teacherId] = teacherWeekCount[a.teacherId] || {};
+      teacherWeekCount[a.teacherId][wk] = (teacherWeekCount[a.teacherId][wk] || 0) + 1;
+    });
+
+    return weekKeysInPlan.map((wk) => {
+      const dayCount = new Set(
+        plan.assignments.filter((a) => weekKey(a.date) === wk).map((a) => a.date)
+      ).size;
+      const blocks = reportBlocks.map((b) => {
+        const list = staffByBlock[b];
+        const slots = slotByWeekBlock[wk]?.[b] || 0;
+        const missing = list.filter((t) => (teacherWeekCount[t.id]?.[wk] || 0) === 0);
+        return {
+          block: b,
+          staff: list.length,
+          slots,
+          // Yuva kadrodan azsa birileri ZORUNLU olarak nöbetsiz kalır (aritmetik).
+          impossible: slots < list.length,
+          missing: missing.map((t) => t.name),
+        };
+      });
+      return { week: wk, dayCount, blocks };
+    });
+  })();
+
+  // Kümesel adalet: birim bazında dönem toplamı ve fark
+  const cumulativeByBlock = reportBlocks
+    .map((b) => {
+      const list = sortTeachersForReport(
+        teachers.filter((t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === b)
+      ).map((t) => ({
+        name: t.name,
+        sube: t.sinifSube || '',
+        branch: t.branch,
+        n: plan.assignments.filter((a) => a.teacherId === t.id).length,
+      }));
+      const values = list.map((x) => x.n);
+      return {
+        block: b,
+        list,
+        min: values.length ? Math.min(...values) : 0,
+        max: values.length ? Math.max(...values) : 0,
+      };
+    })
+    .filter((x) => x.list.length > 0);
+
   // --- MEB Ek Ders Puantaj Hesaplama ---
   interface PuantajRow {
     teacher: Teacher;
@@ -110,9 +181,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     ekDersHours: number;
   }
 
-  const puantajRows: PuantajRow[] = teachers
-    .filter((t) => t.active)
-    .map((t) => {
+  // Sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
+  const puantajRows: PuantajRow[] = sortTeachersForReport(teachers.filter((t) => t.active)).map(
+    (t) => {
       // Sadece seçili ay içindeki nöbetler puantaja girer (ay sınırı taşan haftalar mükerrer sayılmaz)
       const duties = plan.assignments.filter(
         (a) => a.teacherId === t.id && a.date.slice(0, 7) === effectiveMonth
@@ -130,13 +201,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         totalDuties: duties.length,
         ekDersHours: dutyWeeks * puantajHours,
       };
-    })
-    .sort((a, b) => {
-      // İdareci / Müdür Yardımcısı en üstte gözüksün
-      if (a.teacher.role === 'Müdür Yardımcısı' && b.teacher.role !== 'Müdür Yardımcısı') return -1;
-      if (a.teacher.role !== 'Müdür Yardımcısı' && b.teacher.role === 'Müdür Yardımcısı') return 1;
-      return a.teacher.name.localeCompare(b.teacher.name, 'tr');
-    });
+    }
+  );
 
   const isExempt = (t: Teacher) => !!t.exemptions?.some((e) => e.active);
 
@@ -397,6 +463,107 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </CardContent>
             </Card>
           )}
+
+          {/* Haftalık Adalet Analizi: "her öğretmen her hafta en az 1 nöbet" denetimi */}
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Haftalık Adalet Analizi</span>
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  “Her öğretmen her hafta en az 1 nöbet” kuralının hafta hafta denetimi
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                    <tr>
+                      <th className="p-2.5">Hafta</th>
+                      <th className="p-2.5 text-center">İş Günü</th>
+                      {reportBlocks.map((b) => (
+                        <th key={b} className="p-2.5">
+                          {b}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium">
+                    {weeklyFairness.map((w) => (
+                      <tr key={w.week} className="hover:bg-slate-50/60">
+                        <td className="p-2.5 font-bold text-slate-800 tabular">{w.week}</td>
+                        <td className="p-2.5 text-center text-slate-500">{w.dayCount}</td>
+                        {w.blocks.map((b) => (
+                          <td key={b.block} className="p-2.5">
+                            {b.staff === 0 ? (
+                              <span className="text-slate-300">—</span>
+                            ) : b.impossible ? (
+                              <span className="text-amber-700 font-semibold">
+                                ⚠️ {b.slots} yuva / {b.staff} kişi
+                              </span>
+                            ) : (
+                              <span className="text-emerald-700 font-semibold">✅ Herkes ≥ 1</span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {weeklyFairness.some((w) => w.blocks.some((b) => b.impossible)) && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1.5">
+                  <p className="font-bold">Kısa haftalarda zorunlu nöbetsizlik (aritmetik)</p>
+                  {weeklyFairness
+                    .filter((w) => w.blocks.some((b) => b.impossible))
+                    .map((w) => (
+                      <p key={w.week}>
+                        • <b>{w.week}</b> ({w.dayCount} iş günü):{' '}
+                        {w.blocks
+                          .filter((b) => b.impossible)
+                          .map((b) => `${b.block} ${b.slots} yuva / ${b.staff} kişi → ${b.missing.join(', ')}`)
+                          .join(' | ')}
+                      </p>
+                    ))}
+                  <p className="text-amber-800">
+                    Yuva sayısı kadrodan az olduğu için bu hafta herkes nöbet alamaz. Eksik kalan
+                    öğretmenler sonraki haftalarda öncelikli atanır ve dönem toplamı dengelenir.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {cumulativeByBlock.map((c) => (
+                  <div key={c.block} className="p-3 rounded-xl border border-slate-200 bg-slate-50/40">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold text-slate-800">{c.block}</span>
+                      <Badge variant={c.max - c.min <= 1 ? 'success' : 'warning'} size="sm">
+                        fark {c.max - c.min}
+                      </Badge>
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      Dönem toplamı: {c.min}–{c.max} nöbet
+                    </p>
+                    <ul className="mt-2 space-y-1 max-h-52 overflow-y-auto pr-1">
+                      {c.list.map((x) => (
+                        <li key={x.name} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate text-slate-600">
+                            {x.sube ? `${x.sube} • ` : ''}
+                            {x.name}
+                          </span>
+                          <span className="font-bold text-slate-900 tabular">{x.n}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Görsel Dağılım: Alan ve Öğretmen Yükü */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print-break">

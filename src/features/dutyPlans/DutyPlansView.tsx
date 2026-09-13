@@ -50,6 +50,7 @@ import {
   groupDatesByWeek,
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
+  sortTeachersForReport,
 } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { ViolationEngine, ViolationCategory } from '../../engine/scheduling/ViolationEngine';
@@ -1572,24 +1573,25 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
         </div>
       )}
 
-      {/* 4. ÖĞRETMEN BAZLI GÖRÜNÜM */}
+      {/* 4. ÖĞRETMEN BAZLI GÖRÜNÜM — sıra: İlkokul (şube), branş altta, Okul Öncesi, Özel Eğitim, İdare */}
       {activeViewTab === 'teacher' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {teachers
-            .filter((t) => t.active)
-            .map((t) => {
-              const teacherDuties = plan.assignments.filter((a) => a.teacherId === t.id);
-              return (
-                <Card key={t.id} className="p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <div>
-                      <h4 className="font-bold text-sm text-slate-900">{t.name}</h4>
-                      <p className="text-[11px] text-slate-400">{t.branch}</p>
-                    </div>
-                    <Badge variant="brand" size="sm">
-                      {teacherDuties.length} Nöbet
-                    </Badge>
+          {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => {
+            const teacherDuties = plan.assignments.filter((a) => a.teacherId === t.id);
+            return (
+              <Card key={t.id} className="p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-sm text-slate-900 truncate">{t.name}</h4>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {t.sinifSube ? `${t.sinifSube} • ` : ''}
+                      {t.branch}
+                    </p>
                   </div>
+                  <Badge variant={teacherDuties.length === 0 ? 'danger' : 'brand'} size="sm">
+                    {teacherDuties.length === 0 ? '0 Nöbet' : `${teacherDuties.length} Nöbet`}
+                  </Badge>
+                </div>
 
                   <div className="space-y-1 mt-3">
                     {teacherDuties.length === 0 ? (

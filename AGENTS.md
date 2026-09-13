@@ -68,10 +68,19 @@ uyarı bandı gösterir.
 - Birden fazla müdür yardımcısı varsa **haftalık dönerli** nöbetçi (bkz. `selectVicePrincipalForDate`).
 - Adalet devri: yalnızca **yayınlanmış** çizelgeler kadroya işlenir; sonraki dönemler
   kaldığı yerden devam eder ve yıl boyu adalet korunur.
+- **Kısa hafta (tatil) kuralı:** Bir haftada bir birimin nöbet yuvası sayısı kadrosundan
+  **azsa** (ör. 29 Ekim nedeniyle 4 iş günü × 2 alan = 8 yuva ama 9 öğretmen), o hafta
+  en az `kadro - yuva` öğretmen nöbet alamaz. Bu bir hata değil, **matematiksel
+  zorunluluktur**. Motor bunu haftalar arası dönerli telafi eder ve dönem toplamı birim
+  içinde **en fazla 1 fark** olacak şekilde dengeler (bkz. `tests/features.test.ts` F21/F22).
+  Yuva sayısı kadroya eşitse **herkese tam 1 nöbet** yazılır; çift nöbet yasaktır.
+  Bu durum kullanıcıya kritik ihlal değil, açıklamalı **bilgi** olarak raporlanır.
 
 ## 5. Rapor sıralaması (özet/istatistik tabloları)
 
-`sortTeachersForReport` kullanılır:
+`sortTeachersForReport` kullanılır (uygulandığı yerler: Raporlar “Öğretmen Bazlı Görev
+Dağılımı” ve “Ek Ders Puantajı”, Baskı & Çıktı ekranındaki “NÖBET İSTATİSTİK VE ÖZET
+RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğretmen kartları):
 
 1. İlkokul — sınıf/şube sırası (`1/A`, `2/B`, …)
 2. İlkokul **branş** öğretmenleri — en altta

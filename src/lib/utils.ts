@@ -400,6 +400,26 @@ function isImageDataUrl(dataUrl: string): boolean {
 }
 
 /**
+ * Öğretmenin hangi birime (kademe) ait olduğunu belirler.
+ * Sabit blok esas alınır; yoksa branşa bakılır.
+ */
+export function teacherBlock(t: {
+  role?: string;
+  branch?: string;
+  fixedBlock?: string;
+}): 'İlkokul' | 'Okul Öncesi' | 'Özel Eğitim' | 'İdare' {
+  if (t.role === 'Müdür Yardımcısı') return 'İdare';
+  const b = t.fixedBlock || '';
+  if (b === 'İdare') return 'İdare';
+  if (b === 'Özel Eğitim') return 'Özel Eğitim';
+  if (b === 'Okul Öncesi' || b === 'Anaokulu') return 'Okul Öncesi';
+  const br = (t.branch || '').toLowerCase();
+  if (br.includes('özel eğitim')) return 'Özel Eğitim';
+  if (br.includes('anasınıfı') || br.includes('okul öncesi')) return 'Okul Öncesi';
+  return 'İlkokul';
+}
+
+/**
  * Rapor ve özet tabloları için öğretmen sıralaması.
  *
  * Sıra:
