@@ -50,6 +50,9 @@ import {
   groupDatesByWeek,
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
+  copyShareMessage,
+  getShareablePlanUrlWithTitle,
+  planTitleForMonth,
   sortTeachersForReport,
 } from '../../lib/utils';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
@@ -770,8 +773,14 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </Button>
           <Button
             onClick={() => {
-              const url = copyShareableLink(plan.id);
-              alert(`Öğretmen özel izleme linki panoya kopyalandı!\n\nLink: ${url}\n\nBu linke tıklayan öğretmenler yalnızca nöbet çizelgesini ve resmi raporu görür, yönetim panelini göremez.`);
+              // WhatsApp'ta linkin ÜSTÜNDE okul adı ve çizelge başlığı görünsün:
+              // bağlantı sorgu parametreli üretilir ve hazır mesaj kopyalanır.
+              const baslik = planTitleForMonth(plan.startDate);
+              const url = getShareablePlanUrlWithTitle(plan.id, school.okulAdi, baslik);
+              const message = copyShareMessage(school.okulAdi, baslik, url);
+              alert(
+                `Paylaşım mesajı panoya kopyalandı! WhatsApp'a yapıştırın:\n\n${message}\n\nÖğretmenler yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.`
+              );
             }}
             variant="outline"
             size="sm"

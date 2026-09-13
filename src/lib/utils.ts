@@ -495,15 +495,83 @@ export function sortTeachersForReport<
 }
 
 /**
+ * Paylaşım linkinin ÖNİZLEME BAŞLIĞINI (okul adı + çizelge başlığı) tarayıcıda ayarlar.
+ * WhatsApp gibi uygulamalar önizlemeyi sunucudan okur; ancak tarayıcı sekmesi, PWA ve
+ * JavaScript çalıştıran önizlemeler bu değerleri anında görür.
+ */
+export function setSharePreview(okulAdi: string, planTitle: string): void {
+  if (typeof document === 'undefined') return;
+  const title = okulAdi ? `${okulAdi} — ${planTitle}` : planTitle;
+  document.title = title;
+  const setMeta = (selector: string, attr: string, value: string) => {
+    const el = document.querySelector(selector);
+    if (el) el.setAttribute(attr, value);
+  };
+  setMeta('meta[property="og:title"]', 'content', okulAdi || planTitle);
+  setMeta('meta[property="og:description"]', 'content', planTitle);
+  setMeta('meta[property="og:site_name"]', 'content', okulAdi || 'Öğretmen Nöbet Çizelgesi');
+  setMeta('meta[name="twitter:title"]', 'content', okulAdi || planTitle);
+  setMeta('meta[name="twitter:description"]', 'content', planTitle);
+  setMeta('meta[name="description"]', 'content', `${planTitle} — ${okulAdi}`);
+}
+
+/**
+ * ÖĞRETMEN PAYLAŞIM METNİ
+ * ----------------------
+ * WhatsApp'ta linkin ÜSTÜNDE okul adı ve çizelge başlığı görünsün diye hazır mesaj üretir:
+ *
+ *   🏫 Zeynep Kamil İlkokulu
+ *   📋 EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ
+ *   https://nobetpro-ai.vercel.app/?cizelge=...
+ *
+ * Böylece platform adı yerine kullanıcının girdiği okul adı + başlık görünür.
+ */
+export function buildShareMessage(okulAdi: string, planTitle: string, url: string): string {
+  const lines: string[] = [];
+  if (okulAdi) lines.push(`🏫 ${okulAdi}`);
+  if (planTitle) lines.push(`📋 ${planTitle}`);
+  lines.push(url);
+  return lines.join('\n');
+}
+
+/** Paylaşım mesajını (okul adı + başlık + link) panoya kopyalar. */
+export function copyShareMessage(okulAdi: string, planTitle: string, url: string): string {
+  const message = buildShareMessage(okulAdi, planTitle, url);
+  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    navigator.clipboard.writeText(message);
+  }
+  return message;
+}
+
+/**
  * Öğretmenlerin doğrudan nöbet çizelgesini (resmi raporu) sade görünümde
  * izleyebilecekleri kısa paylaşım linkini üretir ve kopyalar.
+ *
+ * NOT: Bağlantı **sorgu parametresi** (`?cizelge=...`) ile üretilir; böylece mesajlaşma
+ * uygulamalarının sunucu tarafı önizleme botu bu bilgiyi görebilir (hash `#` sunucuya
+ * gönderilmez). Öğretmen bağlantısı web uygulamasında yine sorunsuz açılır.
  */
 export function getShareablePlanUrl(planId?: string, teacherId?: string): string {
   const origin = window.location.origin + window.location.pathname;
   if (!planId) return origin;
-  return teacherId
-    ? `${origin}#cizelge=${planId}&t=${teacherId}`
-    : `${origin}#cizelge=${planId}`;
+  const params = new URLSearchParams({ cizelge: planId });
+  if (teacherId) params.set('t', teacherId);
+  return `${origin}?${params.toString()}`;
+}
+
+/** Okul adı ve çizelge başlığını da ekleyerek paylaşım linkini üretir. */
+export function getShareablePlanUrlWithTitle(
+  planId: string,
+  okulAdi: string,
+  planTitle: string,
+  teacherId?: string
+): string {
+  const base = getShareablePlanUrl(planId, teacherId);
+  const params = new URLSearchParams();
+  if (okulAdi) params.set('okul', okulAdi);
+  if (planTitle) params.set('baslik', planTitle);
+  const extra = params.toString();
+  return extra ? `${base}&${extra}` : base;
 }
 
 export function copyShareableLink(planId?: string, teacherId?: string): string {

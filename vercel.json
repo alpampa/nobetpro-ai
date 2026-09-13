@@ -1,5 +1,10 @@
 {
   "rewrites": [
+    {
+      "source": "/",
+      "has": [{ "type": "query", "key": "cizelge" }],
+      "destination": "/api/share"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

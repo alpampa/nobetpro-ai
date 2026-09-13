@@ -36,7 +36,7 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground, planTitleForMonth } from './lib/utils';
+import { generateId, cleanSignatureBackground, planTitleForMonth, setSharePreview } from './lib/utils';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
@@ -329,6 +329,15 @@ export const App: React.FC = () => {
 
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
+
+  // Paylaşılan öğretmen linki açıldığında önizleme başlığını (OKUL ADI + ÇİZELGE BAŞLIĞI)
+  // ayarla: tarayıcı sekmesi, PWA ve JavaScript çalıştıran önizlemeler bunu anında görür.
+  useEffect(() => {
+    if (!standalonePlanId) return;
+    const p = state.savedPlans.find((x) => x.id === standalonePlanId) || state.currentPlan;
+    const planTitle = p ? planTitleForMonth(p.startDate) : 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+    setSharePreview(state.school.okulAdi, planTitle);
+  }, [standalonePlanId, state.savedPlans, state.currentPlan, state.school.okulAdi]);
 
   // ÖĞRETMEN DİREKT İZLEME MODU (URL'den #cizelge=plan-id ile gelindiğinde sadece resmi rapor açılır)
   //
