@@ -334,14 +334,20 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   listeler; her ay için **📄 Yazdır/PDF** ve **🔗 Linki Kopyala** düğmeleri vardır. Her ayın
   A4 başlığı ve paylaşım linki AYRI kalır (`planTitleForMonth`, `/p/{planId}`).
 - **NÖBET TAKAS TALEBİ — KESİN KURAL (G15):** Öğretmen, özel bir durumda kendi ekranından
-  **gün/nöbet değişimi** talep edebilir. Akış **iki aşamalıdır** ve **idare onayı** ile biter:
-  1. **1. öğretmen** kendi nöbetini + karşı nöbeti seçip gerekçe yazar → talep `pending_peer`.
-  2. **2. öğretmen** kendi linkinde/"Ben kimim?" ile talebi görüp onaylar → `pending_admin`.
-  3. Sistem **teknik mesajı** üretir (talep no, taraflar, gerekçe, iki onay saati) ve
-     **WhatsApp ile idareye** gönderilir; mesaj **"…arz ederiz"** ile biter ve **onay linkini**
-     içerir (`/p/{planId}?talep={id}`).
-  4. **İdare**, mesajdaki linki açıp **aynı ekranda KURUM KODU** girerek onaylar → `approved`.
-     Kurum kodu Ayarlar → *Nöbet Takas Onayı* bölümünden tanımlanır; depoda **açık saklanmaz**,
+  **gün/nöbet değişimi** talep edebilir. Akış **iki aşamalı karşılıklı onay** ve **okul idaresi
+  onayı** ile biter:
+  - **KADEME KURALI:** Nöbet değişimi **yalnızca öğretmenin kendi kademesi içinde**
+    (İlkokul / Okul Öncesi / Özel Eğitim) yapılabilir. Karşı nöbet listesinde **başka
+    kademenin nöbetleri GÖRÜNMEZ**; sunucu da farklı kademeler arası talebi reddeder.
+  1. **1. öğretmen** kendi nöbetini + (aynı kademeden) karşı nöbeti seçip **geçerli mazeretini**
+     yazar → talep `pending_peer`.
+  2. **2. öğretmen** kendi linkinde/"Ben kimim?" ile talebi görüp **karşılıklı olarak onaylar**
+     → `pending_admin`.
+  3. Sistem **teknik mesajı** üretir (talep no, taraflar, mazeret, iki onay saati) ve
+     **öğretmen kanalından okul idaresine** gönderilir; mesaj **"…arz ederiz"** ile biter ve
+     **onay linkini** içerir (`/p/{planId}?talep={id}`).
+  4. **Okul idaresi**, mesajdaki linki açıp **aynı ekranda onay kodunu** girerek onaylar → `approved`.
+     Onay kodu Ayarlar → *Nöbet Takas Onayı* bölümünden tanımlanır; depoda **açık saklanmaz**,
      yalnızca tuzlu SHA-256 özeti tutulur (`config/approval.json`).
   5. Yönetici panelindeki **"🔄 Nöbet Takas Talepleri"** kartından onaylı talep **tek tuşla
      çizelgeye işlenir** ve paylaşım linki yenilenir.
@@ -353,8 +359,10 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   - **ESNENEN KURALLAR (yalnız bu talep için):** “üst üste aynı nöbet yeri” ve “üst üste görev”.
     Diğer kurallar (izin/müsaitlik, aynı gün iki nöbet, haftalık limit) **uyarı** olarak
     gösterilir; idare onayı bunları da kapsar.
-  - **DENETİM İZİ:** Talep, iki onay ve idare onayı zaman damgasıyla kaydedilir; çizelgeye
+  - **DENETİM İZİ:** Talep, iki onay ve okul idaresi onayı zaman damgasıyla kaydedilir; çizelgeye
     işleme `auditLogs`'a yazılır. Talep kaydında **telefon/e-posta/TC yoktur**.
+  - **KVKK/VERİ MİNİMİZASYONU:** Talep listesi öğretmene **yalnızca kendi taleplerini**
+    döndürür (`teacherId` süzgeci); tam liste yönetici panosundadır (`admin=1`).
   - **ONAYSIZ DEĞİŞİKLİK YOK:** Talep yalnızca *talep* olarak durur; kurum kodu ile idare
     onayı olmadan çizelge **hiçbir şekilde** değişmez. Bekçi testi: **G15**, W10.
   - **TELEFON YERLEŞİMİ (sığma kuralı):** telefonda (≤640px) görünüm düğmeleri **5 eşit kutu,

@@ -3,11 +3,11 @@ import { Button } from '../../components/ui/Button';
 import { fetchApprovalConfig, setApprovalCode } from '../../services/swapRequestService';
 
 /**
- * AYARLAR — NÖBET TAKAS ONAYI (KURUM KODU)
- * ---------------------------------------
- * Öğretmenlerin takas talebini **idare**, WhatsApp mesajındaki linki açıp bu
- * kurum kodunu girerek onaylar. Kod depoda AÇIK saklanmaz; yalnızca tuzlu
- * SHA-256 özeti (`config/approval.json`) sunucuda tutulur.
+ * AYARLAR — NÖBET TAKAS ONAYI (İDARE ONAY KODU)
+ * -------------------------------------------
+ * Öğretmenlerin karşılıklı takas talebini **okul idaresi**, mesajdaki bağlantıyı açıp bu
+ * onay kodunu girerek onaylar. Kod depoda AÇIK saklanmaz; yalnızca tuzlu SHA-256 özeti
+ * (`config/approval.json`) sunucuda tutulur.
  */
 export const SwapApprovalCard: React.FC = () => {
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -34,14 +34,14 @@ export const SwapApprovalCard: React.FC = () => {
     setConfigured(true);
     setCode('');
     setCurrentCode('');
-    setMessage('✅ Kurum kodu kaydedildi. İdare onayları bu kodla yapılacak.');
+    setMessage('✅ İdare onay kodu kaydedildi. Takas onayları bu kodla yapılacak.');
   };
 
   return (
     <div className="surface-panel p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-extrabold text-slate-900">
-          🔄 Nöbet Takas Onayı — Kurum Kodu
+          🔄 Nöbet Takas Onayı — İdare Onay Kodu
         </h3>
         <span
           className={`rounded-lg px-2 py-0.5 text-[10px] font-black ${
@@ -57,9 +57,10 @@ export const SwapApprovalCard: React.FC = () => {
       </div>
 
       <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-        Öğretmenlerin iki aşamalı takas talebini <b>okul idaresi</b>, WhatsApp mesajındaki bağlantıyı
-        açıp bu kodu girerek onaylar. Kod depoda <b>açık saklanmaz</b>; yalnızca geri döndürülemez
-        özeti tutulur. En az 4 karakter olmalıdır (ör. MEB kurum kodunuz).
+        İki öğretmen karşılıklı olarak kendi isimlerini seçip <b>geçerli mazeret</b> yazarak talep
+        oluşturur; talep öğretmen kanalından <b>okul idaresine</b> iletilir. Okul idaresi, mesajdaki
+        bağlantıyı açıp bu <b>onay kodunu</b> girerek nöbet değişimini onaylar. Kod depoda
+        <b> açık saklanmaz</b>; yalnızca geri döndürülemez özeti tutulur. En az 4 karakter olmalıdır.
       </p>
 
       <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -74,7 +75,7 @@ export const SwapApprovalCard: React.FC = () => {
           </label>
         )}
         <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-          {configured ? 'Yeni kurum kodu' : 'Kurum kodu'}
+          {configured ? 'Yeni idare onay kodu' : 'İdare onay kodu'}
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}

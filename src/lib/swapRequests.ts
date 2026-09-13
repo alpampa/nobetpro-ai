@@ -8,6 +8,7 @@
  */
 
 import type { DutyAssignment, DutyPlan, Teacher } from '../types';
+import { teacherBlock } from './utils';
 
 export interface SwapDuty {
   date: string;
@@ -52,6 +53,20 @@ export const SWAP_STATUS_LABEL: Record<SwapStatus, string> = {
   rejected: 'Reddedildi',
 };
 
+/**
+ * Takas akışının ekranda gösterilen açıklaması (tek doğruluk kaynağı).
+ * Akış: iki öğretmen karşılıklı talep → geçerli mazeret → öğretmen kanalından idareye mesaj
+ * → okul idaresi onayı.
+ */
+export const SWAP_FLOW_DESCRIPTION =
+  'İki öğretmen karşılıklı olarak kendi isimlerini seçip talep oluşturur · geçerli mazeret yazılır · ' +
+  'öğretmen kanalından okul idaresine mesaj gönderilir · okul idaresi onaylar.';
+
+/** Kademe (birim) adı: nöbet değişimi yalnızca KENDİ kademesi içinde yapılabilir. */
+export function swapUnitOf(teacher: Teacher | undefined): string {
+  return teacher ? teacherBlock(teacher) : '';
+}
+
 /** Ekranda kısa nöbet etiketi: "14.09.2026 · Bahçe ve Bina Girişi" */
 export function formatSwapDuty(duty: SwapDuty): string {
   const [y, m, d] = (duty.date || '').split('-');
@@ -75,14 +90,24 @@ export function swapOptionsForTeacher(
     }));
 }
 
-/** Karşı taraf için seçilebilecek nöbetler (başka öğretmenlerin nöbetleri). */
+/**
+ * Karşı taraf için seçilebilecek nöbetler.
+ *
+ * KESİN KURAL: **Her kademe kendi içinde** nöbet değişimi yapar. Öğretmen yalnızca KENDİ
+ * kademesindeki (İlkokul / Okul Öncesi / Özel Eğitim) nöbetleri listede görür; uygun olmayan
+ * kademelerin nöbetleri listede **görünmez**.
+ */
 export function swapTargetsFrom(
   assignments: DutyAssignment[],
   teachers: Teacher[],
   ownTeacherId: string
 ): { duty: SwapDuty; teacher: { id: string; name: string } }[] {
+  const me = teachers.find((t) => t.id === ownTeacherId);
+  const myBlock = swapUnitOf(me);
+
   return assignments
     .filter((a) => a.teacherId && a.teacherId !== ownTeacherId)
+    .filter((a) => !myBlock || a.areaBlock === myBlock)
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((a) => ({
       duty: {
@@ -115,18 +140,19 @@ export function buildSwapRequestMessage(req: SwapRequest, approveUrl: string): s
 
   const lines = [
     'Sayın Okul İdaresi,',
-    'Aşağıdaki nöbet değişimi talebi iki öğretmen tarafından onaylanmıştır.',
+    'Aşağıdaki nöbet değişimi talebi iki öğretmen tarafından karşılıklı olarak onaylanmıştır.',
     '',
     `Talep No   : #${req.id}`,
     `Okul       : ${req.schoolName || '-'}`,
     `Çizelge    : ${req.planTitle || '-'}`,
     `Değişim    : ${formatSwapDuty(req.from.duty)} — ${req.from.teacherName}`,
     `             ⇄ ${formatSwapDuty(req.to.duty)} — ${req.to.teacherName}`,
-    `Gerekçe    : ${req.reason}`,
+    `Mazeret    : ${req.reason}`,
     `1. Onay    : ${req.from.teacherName} — ${stamp(req.from.approvedAt)}`,
     `2. Onay    : ${req.to.teacherName} — ${stamp(req.to.approvedAt)}`,
     '',
-    `İdare onayı için kurum kodu gereklidir. Onay ekranı: ${approveUrl}`,
+    'Talebin okul idaresince onaylanması beklenmektedir.',
+    `Onay ekranı: ${approveUrl}`,
     'Bilgilerinize arz ederiz.',
   ];
   return lines.join('\n');

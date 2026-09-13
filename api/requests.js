@@ -5,18 +5,19 @@
  *   1) Öğretmen A talep oluşturur (kendi nöbeti ⇄ karşı nöbet + gerekçe)  → pending_peer
  *   2) Öğretmen B onaylar/reddeder                                        → pending_admin
  *   3) Sistem teknik mesajı üretir; WhatsApp ile idareye gönderilir.
- *   4) İdare, mesajdaki linki açıp KURUM KODU girerek onaylar              → approved
+ *   4) İdare, mesajdaki linki açıp ONAY KODU ile onaylar                  → approved
  *
  * Uçlar (tek fonksiyon):
  *   GET  /api/requests?id={id}            → tek talep
- *   GET  /api/requests?planId={planId}    → plana ait talepler
- *   GET  /api/requests?action=config      → { configured } (kurum kodu tanımlı mı)
- *   POST /api/requests?action=create      → yeni talep
+ *   GET  /api/requests?planId={planId}    → plana ait talepler (teacherId/admin ile sınırlı)
+ *   GET  /api/requests?action=config      → { configured } (idare onay kodu tanımlı mı)
+ *   POST /api/requests?action=create      → yeni talep (yalnızca AYNI kademe içinde)
  *   POST /api/requests?action=peer        → 2. öğretmen onayı/reddi
- *   POST /api/requests?action=admin       → idare onayı (kurum kodu ile)
- *   POST /api/requests?action=setcode     → kurum kodunu (hash) tanımla/değiştir
+ *   POST /api/requests?action=admin       → idare onayı (onay kodu ile)
+ *   POST /api/requests?action=setcode     → onay kodunu (hash) tanımla/değiştir
+ *   POST /api/requests?action=applied     → çizelgeye işlendi işareti
  *
- * GÜVENLİK: Kurum kodu depoda ASLA açık yazılmaz; yalnızca tuzlu SHA-256 özeti
+ * GÜVENLİK: Onay kodu depoda ASLA açık yazılmaz; yalnızca tuzlu SHA-256 özeti
  * (`config/approval.json`) saklanır. Belirteç yalnızca sunucu ortamında durur.
  */
 
@@ -174,7 +175,7 @@ export default async function handler(req, res) {
   if (action === 'setcode') {
     const code = cleanText(body.code, 32);
     if (code.length < 4) {
-      sendJson(res, 400, { ok: false, error: 'Kurum kodu en az 4 karakter olmalıdır.' });
+      sendJson(res, 400, { ok: false, error: 'İdare onay kodu en az 4 karakter olmalıdır.' });
       return;
     }
     const existing = await readRepoJson(CONFIG_PATH);
@@ -183,7 +184,7 @@ export default async function handler(req, res) {
       if (!current || hashCode(current, existing.salt) !== existing.hash) {
         sendJson(res, 403, {
           ok: false,
-          error: 'Kurum kodu zaten tanımlı. Değiştirmek için mevcut kodu girmelisiniz.',
+          error: 'İdare onay kodu zaten tanımlı. Değiştirmek için mevcut kodu girmelisiniz.',
         });
         return;
       }
@@ -217,8 +218,20 @@ export default async function handler(req, res) {
       sendJson(res, 400, { ok: false, error: 'Değişim için iki nöbet seçilmelidir.' });
       return;
     }
+    // KESİN KURAL: her kademe KENDİ İÇİNDE nöbet değişimi yapar.
+    if (
+      from.duty.areaBlock &&
+      to.duty.areaBlock &&
+      from.duty.areaBlock !== to.duty.areaBlock
+    ) {
+      sendJson(res, 400, {
+        ok: false,
+        error: 'Nöbet değişimi yalnızca aynı kademe (birim) içinde yapılabilir.',
+      });
+      return;
+    }
     if (reason.length < 10) {
-      sendJson(res, 400, { ok: false, error: 'Gerekçe en az 10 karakter olmalıdır.' });
+      sendJson(res, 400, { ok: false, error: 'Geçerli mazeret en az 10 karakter olmalıdır.' });
       return;
     }
 
@@ -341,12 +354,13 @@ export default async function handler(req, res) {
     if (!cfg?.hash) {
       sendJson(res, 428, {
         ok: false,
-        error: 'Kurum kodu tanımlı değil. Yönetici Ayarlar → Nöbet Takas Onayı bölümünden tanımlamalı.',
+        error:
+          'İdare onay kodu tanımlı değil. Yönetici Ayarlar → Nöbet Takas Onayı bölümünden tanımlamalı.',
       });
       return;
     }
     if (!code || hashCode(code, cfg.salt) !== cfg.hash) {
-      sendJson(res, 403, { ok: false, error: 'Kurum kodu hatalı.' });
+      sendJson(res, 403, { ok: false, error: 'İdare onay kodu hatalı.' });
       return;
     }
 

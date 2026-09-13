@@ -26,8 +26,10 @@ import {
   peerPendingFor,
   swapOptionsForTeacher,
   swapTargetsFrom,
+  swapUnitOf,
   type SwapRequest,
 } from '../src/lib/swapRequests';
+import { teacherBlock } from '../src/lib/utils';
 import type { DutyPlan } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -340,6 +342,19 @@ console.log('================================================================');
     targets.every((t) => t.teacher.id !== owner.id) &&
     targets.every((t) => plan.assignments.some((a) => a.date === t.duty.date && a.areaId === t.duty.areaId && a.teacherId === t.teacher.id));
 
+  // KESİN KURAL: her kademe KENDİ İÇİNDE değişim yapar → listede başka kademe GÖRÜNMEZ.
+  const myBlock = teacherBlock(owner);
+  const sameUnit = targets.every((t) => t.duty.areaBlock === myBlock);
+  // Her birim için ayrı ayrı doğrula: karşı liste yalnızca o birimin nöbetlerini içermeli
+  let crossUnitLeak = 0;
+  DEMO_TEACHERS.filter((t) => (t.fixedBlock || '') && t.active).forEach((t) => {
+    const unit = teacherBlock(t);
+    if (unit === 'İdare') return;
+    swapTargetsFrom(plan.assignments, DEMO_TEACHERS, t.id).forEach((x) => {
+      if (x.duty.areaBlock !== unit) crossUnitLeak += 1;
+    });
+  });
+
   const otherTeacher = targets[0].teacher;
   const reqs: SwapRequest[] = [
     {
@@ -370,13 +385,14 @@ console.log('================================================================');
 
   record(
     'W10',
-    'Takas talebi: kendi nöbetleri, karşı seçenekler ve onay bekleyen talepler doğru',
-    ownOk && targetsOk && pendingOk && labelOk,
+    'Takas talebi: kendi nöbetleri, YALNIZCA aynı kademe seçenekleri ve onay bekleyen talepler',
+    ownOk && targetsOk && pendingOk && labelOk && sameUnit && crossUnitLeak === 0,
     [
-      `Kendi nöbetim: ${own.length} seçenek`, 
-      `Karşı nöbet: ${targets.length} seçenek (farklı öğretmenler)`,
+      `Kendi nöbetim: ${own.length} seçenek`,
+      `Karşı nöbet: ${targets.length} seçenek (hepsi ${myBlock} kademesinde: ${sameUnit ? 'evet' : 'HAYIR'})`,
+      `Birim dışı sızıntı (tüm birimler tarandı): ${crossUnitLeak}`,
       `Onayımı bekleyen: ${pendingForOwner.length} (beklenen: 1)`,
-      `Etiket: ${label}`,
+      `Birim: ${swapUnitOf(owner)} • Etiket: ${label}`,
     ]
   );
 }

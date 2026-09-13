@@ -22,7 +22,7 @@ interface SwapRequestsCardProps {
 /**
  * YÖNETİCİ PANELİ — NÖBET TAKAS TALEPLERİ
  * --------------------------------------
- * İdare onayı öğretmen linkinde (kurum kodu ile) verilir. Burada yalnızca
+ * Okul idaresi onayı öğretmen linkinde (onay kodu ile) verilir. Burada yalnızca
  * ONAYLANMIŞ talepler çizelgeye işlenir (tek tuş) ve denetim kaydı yazılır.
  *
  * KESİN KURAL: İşlem sırasında hesaplama algoritması ÇALIŞMAZ. Yalnızca iki hücre
@@ -74,8 +74,9 @@ export const SwapRequestsCard: React.FC<SwapRequestsCardProps> = ({
   if (!loading && requests.length === 0 && !error) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-semibold text-slate-500">
-        🔄 Nöbet Takas Talebi: bu çizelge için talep yok. (Öğretmenler kendi linklerinden talep
-        oluşturur; iki öğretmen onayından sonra idare kurum kodu ile onaylar.)
+        🔄 Nöbet Takas Talebi: bu çizelge için talep yok. (Öğretmenler kendi linklerinden,
+        yalnızca kendi kademeleri içinde talep oluşturur; iki öğretmen karşılıklı onayından sonra
+        okul idaresi onaylar.)
       </div>
     );
   }
@@ -141,10 +142,10 @@ export const SwapRequestsCard: React.FC<SwapRequestsCardProps> = ({
                   {r.appliedAt ? ' · İŞLENDİ ✅' : ''}
                 </span>
               </div>
-              <p className="mt-1 text-[10px] text-slate-600">Gerekçe: {r.reason}</p>
+              <p className="mt-1 text-[10px] text-slate-600">Mazeret: {r.reason}</p>
               {r.adminApprovedAt && (
                 <p className="text-[10px] font-semibold text-slate-500">
-                  İdare onayı (kurum kodu ile): {new Date(r.adminApprovedAt).toLocaleString('tr-TR')}
+                  Okul idaresi onayı: {new Date(r.adminApprovedAt).toLocaleString('tr-TR')}
                 </p>
               )}
               {canApply && (
@@ -166,6 +167,7 @@ export const SwapRequestsCard: React.FC<SwapRequestsCardProps> = ({
           ℹ️ Kural: Onaylı takas <b>hesaplama algoritmasını çalıştırmaz</b>. Yalnızca iki nöbet
           hücresi yer değiştirir ve <b>kilitlenir</b>; rotasyon onarımı bu hücrelere dokunamaz.
           “Üst üste aynı nöbet yeri” ve “üst üste görev” kuralları bu talep için esnetilmiştir.
+          Takas yalnızca <b>aynı kademe</b> içinde yapılabilir.
         </p>
       </div>
     </div>

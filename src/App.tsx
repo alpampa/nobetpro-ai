@@ -102,7 +102,7 @@ export const App: React.FC = () => {
 
   /**
    * İDARE ONAY LİNKİ (WhatsApp mesajından): `#cizelge=..&talep=..`
-   * Bu bağlantıyla gelen kişi, öğretmen ekranındaki onay kartından kurum kodu girip
+   * Bu bağlantıyla gelen kişi, öğretmen ekranındaki onay kartından idare onay kodunu girip
    * takas talebini onaylar.
    */
   const [adminSwapRequestId, setAdminSwapRequestId] = useState<string | null>(() => {
@@ -371,7 +371,7 @@ export const App: React.FC = () => {
       const log: AuditLog = {
         id: generateId(),
         timestamp: new Date().toISOString(),
-        user: 'Okul İdaresi (kurum kodu)',
+        user: 'Okul İdaresi (onay kodu)',
         action: `İdare onaylı nöbet takası uygulandı (#${req.id})`,
         category: 'plan',
         details: `${req.from.teacherName}: ${req.from.duty.date} ${req.from.duty.areaName} ⇄ ${req.to.teacherName}: ${req.to.duty.date} ${req.to.duty.areaName} · Gerekçe: ${req.reason}`,

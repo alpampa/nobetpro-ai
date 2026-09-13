@@ -115,7 +115,7 @@ interface ExportHubViewProps {
   teacherView?: boolean;
   /**
    * İDARE ONAY LİNKİ: WhatsApp mesajındaki `?talep={id}` ile gelindiğinde dolar.
-   * Öğretmen ekranında kurum kodu ile onay kartı açılır.
+   * Öğretmen ekranında okul idaresi onay kartı (onay kodu) açılır.
    */
   adminRequestId?: string;
   /**
@@ -1212,7 +1212,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
       )}
 
-      {/* 🔄 NÖBET TAKAS TALEBİ — öğretmen ekranı (2 aşamalı onay + idare kurum kodu onayı) */}
+      {/* 🔄 NÖBET TAKAS TALEBİ — öğretmen ekranı (2 aşamalı karşılıklı onay + okul idaresi onayı) */}
       {teacherView && (
         <SwapRequestPanel
           plan={plan}

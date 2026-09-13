@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import type { DutyPlan, Teacher } from '../../types';
 import {
+  SWAP_FLOW_DESCRIPTION,
   SWAP_STATUS_LABEL,
   buildSwapApproveUrl,
   buildSwapRequestMessage,
@@ -9,6 +10,7 @@ import {
   peerPendingFor,
   swapOptionsForTeacher,
   swapTargetsFrom,
+  swapUnitOf,
   type SwapRequest,
 } from '../../lib/swapRequests';
 import {
@@ -36,7 +38,7 @@ interface SwapRequestPanelProps {
  * 1) Öğretmen talep oluşturur (kendi nöbeti ⇄ karşı nöbet + gerekçe)  → 1/2
  * 2) Karşı öğretmen kendi linkinde onaylar                            → 2/2
  * 3) Sistem teknik mesajı üretilir, WhatsApp ile idareye gönderilir
- * 4) İdare, mesajdaki linki açıp KURUM KODU ile onaylar
+ * 4) Okul idaresi, mesajdaki linki açıp ONAY KODU ile onaylar
  */
 export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
   plan,
@@ -55,7 +57,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** İdare onay ekranı (kurum kodu) durumu */
+  /** Okul idaresi onay ekranı (onay kodu) durumu */
   const [adminCode, setAdminCode] = useState('');
   const [adminTarget, setAdminTarget] = useState<SwapRequest | null>(null);
 
@@ -115,7 +117,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
       return;
     }
     if (reason.trim().length < 10) {
-      setError('Gerekçe en az 10 karakter olmalıdır.');
+      setError('Geçerli mazeret en az 10 karakter olmalıdır.');
       return;
     }
     setBusy(true);
@@ -173,7 +175,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
   const handleAdminApprove = async () => {
     if (!adminTarget) return;
     if (adminCode.trim().length < 4) {
-      setError('Kurum kodunu giriniz.');
+      setError('İdare onay kodunu giriniz.');
       return;
     }
     setBusy(true);
@@ -186,7 +188,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
     }
     setAdminTarget(res.data || adminTarget);
     setMessage(
-      `Talep idare tarafından onaylandı (#${adminTarget.id}). Çizelgeye işlenmesi için yönetici cihazında tek tuş gerekir.`
+      `Talep okul idaresince onaylandı (#${adminTarget.id}). Çizelgeye işlenmesi için yönetici cihazında tek tuş gerekir.`
     );
     void load();
   };
@@ -237,7 +239,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
         </span>
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold text-slate-500">
-            İki öğretmen onayı + kurum kodu ile idare onayı
+            Yalnızca kendi kademeniz içinde
           </span>
           <Button
             onClick={() => setFormOpen((v) => !v)}
@@ -248,6 +250,17 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
             {formOpen ? 'Kapat' : 'Yeni Talep'}
           </Button>
         </div>
+      </div>
+
+      <div className="px-4 py-2 border-b border-indigo-100 bg-white">
+        <p className="text-[10px] font-semibold leading-relaxed text-slate-600">
+          ℹ️ {SWAP_FLOW_DESCRIPTION}
+        </p>
+        {myTeacher && (
+          <p className="mt-0.5 text-[10px] font-bold text-indigo-700">
+            Kademeniz: {swapUnitOf(myTeacher)} — değişim yalnızca bu kademedeki nöbetlerle yapılabilir.
+          </p>
+        )}
       </div>
 
       <div className="p-4 space-y-3">
@@ -268,13 +281,13 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
         {adminTarget && (
           <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3">
             <p className="text-[11px] font-black uppercase tracking-wider text-amber-800">
-              İdare Onayı — Talep #{adminTarget.id}
+              Okul İdaresi Onayı — Talep #{adminTarget.id}
             </p>
             <p className="mt-1 text-[11px] font-semibold text-slate-700">
               {formatSwapDuty(adminTarget.from.duty)} — {adminTarget.from.teacherName}
               <br />⇄ {formatSwapDuty(adminTarget.to.duty)} — {adminTarget.to.teacherName}
             </p>
-            <p className="mt-1 text-[10px] text-slate-600">Gerekçe: {adminTarget.reason}</p>
+            <p className="mt-1 text-[10px] text-slate-600">Mazeret: {adminTarget.reason}</p>
             <p className="mt-1 text-[10px] font-bold text-slate-600">
               Durum: {SWAP_STATUS_LABEL[adminTarget.status]}
             </p>
@@ -285,8 +298,8 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
                   value={adminCode}
                   onChange={(e) => setAdminCode(e.target.value)}
                   inputMode="numeric"
-                  placeholder="Kurum kodu"
-                  className="h-9 w-40 rounded-lg border border-amber-300 bg-white px-2 text-[12px] font-bold text-slate-800"
+                  placeholder="İdare onay kodu"
+                  className="h-9 w-44 rounded-lg border border-amber-300 bg-white px-2 text-[12px] font-bold text-slate-800"
                 />
                 <Button
                   onClick={() => void handleAdminApprove()}
@@ -294,12 +307,12 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
                   size="sm"
                   disabled={busy}
                 >
-                  ✅ Kurum Koduyla Onayla
+                  ✅ Nöbet Değişimini Onayla
                 </Button>
               </div>
             ) : adminTarget.status === 'approved' ? (
               <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-800">
-                ✅ İdare onaylandı. Çizelgeye işlenmesi için yönetici cihazında uygulanır.
+                ✅ Talep okul idaresince onaylandı. Çizelgeye işlenmesi için yönetici cihazında uygulanır.
               </p>
             ) : (
               <p className="mt-2 text-[11px] font-semibold text-slate-600">
@@ -315,7 +328,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
             {formStep === 'own' && (
               <>
                 <p className="text-[11px] font-black text-slate-700">
-                  1. Değiştirmek istediğiniz (sizin) nöbetinizi seçin
+                  1. Değiştirmek istediğiniz kendi nöbetinizi seçin
                 </p>
                 <select
                   value={ownDutyKey}
@@ -345,7 +358,8 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
             {formStep === 'target' && (
               <>
                 <p className="text-[11px] font-black text-slate-700">
-                  2. Karşı nöbeti seçin (kiminle değişeceksiniz)
+                  2. Karşı nöbeti seçin (yalnızca kendi kademeniz){' '}
+                  {myTeacher ? `— ${swapUnitOf(myTeacher)}` : ''}
                 </p>
                 <select
                   value={targetKey}
@@ -359,6 +373,11 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
                     </option>
                   ))}
                 </select>
+                {targets.length === 0 && (
+                  <p className="text-[10px] font-semibold text-amber-700">
+                    Kademenizde değişim yapılabilecek başka nöbet bulunmuyor.
+                  </p>
+                )}
                 <div className="flex justify-between">
                   <Button onClick={() => setFormStep('own')} variant="outline" size="sm">
                     Geri
@@ -378,7 +397,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
             {formStep === 'reason' && (
               <>
                 <p className="text-[11px] font-black text-slate-700">
-                  3. Gerekçe (en az 10 karakter)
+                  3. Geçerli mazeretinizi yazın (en az 10 karakter)
                 </p>
                 <textarea
                   value={reason}
@@ -417,7 +436,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
                   #{r.id} · {r.from.teacherName}: {formatSwapDuty(r.from.duty)}
                   <br />⇄ Sizin: {formatSwapDuty(r.to.duty)}
                 </p>
-                <p className="mt-1 text-[10px] text-slate-600">Gerekçe: {r.reason}</p>
+                <p className="mt-1 text-[10px] text-slate-600">Mazeret: {r.reason}</p>
                 <div className="mt-2 flex gap-2">
                   <Button
                     onClick={() => void handlePeer(r, true)}
@@ -447,7 +466,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
             {readyToSend.map((r) => (
               <div key={`send-${r.id}`} className="rounded-xl border border-emerald-300 bg-emerald-50 p-3">
                 <p className="text-[11px] font-bold text-emerald-900">
-                  ✅ #{r.id} iki öğretmen tarafından onaylandı — idare onayı bekleniyor.
+                  ✅ #{r.id} iki öğretmen tarafından karşılıklı onaylandı — okul idaresi onayı bekleniyor.
                 </p>
                 <Button
                   onClick={() => void handleSendToAdmin(r)}
@@ -455,7 +474,7 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
                   size="sm"
                   className="mt-2"
                 >
-                  📤 İdareye WhatsApp ile Gönder
+                  📤 Mesajı Okul İdaresine Gönder
                 </Button>
               </div>
             ))}

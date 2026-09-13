@@ -13,8 +13,8 @@ gönderilmez).
 | 2 | Telefon, e-posta, TC kimlik no | Yalnızca tarayıcı `localStorage` + PRIVATE depodaki **tam yedek** (`backups/*.json`) | Cihaz sahibi; depo erişimi olan hesap | **Paylaşılan çizelgede YOKTUR** (`slim*` süzgeci); depo PRIVATE |
 | 3 | İmza & mühür görselleri | Tarayıcı + tam yedek + paylaşılan çizelge kaydı | Cihaz sahibi; **plan kimliğini bilen** kişi | Kaydedilmeden önce küçültülür; link kısa ve tahmin edilemez kimliklidir |
 | 4 | Nöbet çizelgeleri (ad + tarih + nöbet yeri) | Tarayıcı + depo + `shares/{planId}.json` | Öğretmenler (kendi linkleriyle) | Öğretmen görünümü salt-okunur; yönetim araçları gizli |
-| 5 | Takas talepleri (ad, tarih, nöbet yeri, gerekçe) | Depo `swap-requests/{id}.json` | Talep sahibi öğretmenler + idare | **Telefon/e-posta/TC yoktur**; onaysız çizelge değişmez |
-| 6 | Kurum kodu (idare onayı) | Sunucuda **yalnızca tuzlu SHA-256 özeti** (`config/approval.json`) | Sunucu | Açık metin **hiçbir yerde** saklanmaz |
+| 5 | Takas talepleri (ad, tarih, nöbet yeri, mazeret) | Depo `swap-requests/{id}.json` | Talep sahibi öğretmenler + okul idaresi | **Telefon/e-posta/TC yoktur**; yalnızca aynı kademe içinde; onaysız çizelge değişmez; öğretmen yalnızca kendi taleplerini görür |
+| 6 | İdare onay kodu (takas onayı) | Sunucuda **yalnızca tuzlu SHA-256 özeti** (`config/approval.json`) | Sunucu | Açık metin **hiçbir yerde** saklanmaz |
 | 7 | GitHub erişim belirteci | **Yalnızca tarayıcı** `localStorage` (kullanıcı) / Vercel ortam değişkeni (sunucu) | İlgili cihaz/ortam | Koda, depoya, yedeğe ve URL'ye **asla** yazılmaz |
 
 ## 2. Kişisel verinin BULUNMADIĞI yerler (kodla zorunlu)
@@ -24,7 +24,8 @@ gönderilmez).
   `public/` altına eski build çıktısı konmaz (geçmiş sürümlerin verisini sızdırırdı).
 - **Paylaşılan çizelge kaydı**: telefon, e-posta, TC, izin/muafiyet, geçmiş sayaçlar ve sürüm
   geçmişi **çıkarılır** (`src/services/shareService.ts` → `slim*`; bekçi testi G12/S2).
-- **Takas talebi kaydı**: yalnızca ad, tarih, nöbet yeri, gerekçe ve zaman damgaları.
+- **Takas talebi kaydı**: yalnızca ad, tarih, nöbet yeri, mazeret ve zaman damgaları. Öğretmen,
+  başka öğretmenlerin taleplerini/gerekçelerini **görmez** (sunucu tarafında süzülür).
 - **Kurum kodu**: yalnızca geri döndürülemez özet.
 
 ## 3. Zorunlu kurallar (AGENTS.md ile kilitli)
