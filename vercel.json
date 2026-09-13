@@ -1,6 +1,7 @@
 {
   "rewrites": [
     { "source": "/paylas", "destination": "/api/share" },
+    { "source": "/p/(.*)", "destination": "/api/share" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

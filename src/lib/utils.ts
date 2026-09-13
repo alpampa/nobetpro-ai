@@ -544,6 +544,46 @@ export function setSharePreview(okulAdi: string, fullTitle: string): void {
 }
 
 /**
+ * KISA PAYLAŞIM BAĞLANTISI
+ * ------------------------
+ * Bağlantı `/p/{planId}/{kisaKod}` biçimindedir:
+ *  - `kisaKod` = base64url("{Okul Adı}|{YIL}|{Ay No}") → yalnızca A-Z, a-z, 0-9, - , _
+ *    karakterleri içerir. Böylece `%C4%B1`, `+`, boşluk gibi kaçış dizileri OLUŞMAZ ve
+ *    mesajlaşma uygulamaları bağlantıyı bozmaz/kısaltmaz.
+ *  - Sunucu fonksiyonu bu kodu çözüp önizleme başlığını üretir.
+ * Örnek: https://nobetpro-ai.vercel.app/p/mtzrlzfc9pdf9/WmV5bmVwIEthbWlsIMSwbGtva3VsdXwyMDI2fDk
+ */
+function encodeShareCode(okulAdi: string, startDate: string): string {
+  const dt = startDate ? new Date(startDate + 'T00:00:00') : new Date(NaN);
+  const year = isNaN(dt.getTime()) ? '' : String(dt.getFullYear());
+  const monthNo = isNaN(dt.getTime()) ? '' : String(dt.getMonth() + 1);
+  const raw = `${(okulAdi || '').trim()}|${year}|${monthNo}`;
+  try {
+    const bytes = new TextEncoder().encode(raw);
+    let bin = '';
+    bytes.forEach((b) => {
+      bin += String.fromCharCode(b);
+    });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+/** Kısa (ve URL-güvenli) öğretmen paylaşım bağlantısını üretir. */
+export function getShortShareUrl(
+  planId: string,
+  okulAdi: string,
+  startDate: string,
+  teacherId?: string
+): string {
+  const origin = window.location.origin + window.location.pathname;
+  const code = encodeShareCode(okulAdi, startDate);
+  const base = code ? `${origin}p/${planId}/${code}` : `${origin}p/${planId}`;
+  return teacherId ? `${base}?t=${encodeURIComponent(teacherId)}` : base;
+}
+
+/**
  * ÖĞRETMEN PAYLAŞIM METNİ
  * ----------------------
  * WhatsApp'ta linkin ÜSTÜNDE başlık görünsün diye hazır mesaj üretir:

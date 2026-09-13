@@ -345,8 +345,43 @@ export const App: React.FC = () => {
   // e-posta gönderimi, Excel indirme) burada YOKTUR. Öğretmen yalnızca resmî A4
   // çizelgesini + özet raporu görür ve tek tuşla yazdırır/PDF alır.
   if (standalonePlanId) {
+    // Plan YALNIZCA oluşturulduğu cihazın tarayıcı deposunda bulunur. Başka bir cihazda
+    // (ör. WhatsApp'ın kendi tarayıcısı) kayıt yoksa yanlış/boş bir çizelge göstermek yerine
+    // net bir bilgilendirme ekranı çıkarılır.
+    const savedPlan = state.savedPlans.find((p) => p.id === standalonePlanId);
     const targetPlan =
-      state.savedPlans.find((p) => p.id === standalonePlanId) || state.currentPlan;
+      savedPlan || (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
+
+    if (!targetPlan) {
+      return (
+        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-200 p-6 text-center">
+            <div className="text-4xl mb-2">📭</div>
+            <h1 className="text-base font-extrabold text-slate-900">
+              Bu çizelge bu cihazda kayıtlı değil
+            </h1>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Nöbet çizelgeleri, oluşturulduğu cihazın tarayıcı deposunda saklanır. Bağlantıyı
+              açtığınız cihazda çizelge kaydı bulunamadı.
+            </p>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Çizelgeyi oluşturan yöneticiden <b>PDF çıktısını</b> istemeniz en hızlı çözümdür.
+              Bağlantı, çizelgenin oluşturulduğu cihazda/tarayıcıda açıldığında çalışır.
+            </p>
+            <button
+              onClick={() => {
+                window.location.hash = '';
+                setStandalonePlanId(null);
+                setStandaloneTeacherId(null);
+              }}
+              className="mt-5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all"
+            >
+              Yönetici paneline git
+            </button>
+          </div>
+        </div>
+      );
+    }
     // KESİN KURAL: paylaşım başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
     // Üst şeritte okul adı bir satır üstte yazıldığı için burada okul dışı kısım gösterilir.
     const shareTitle = targetPlan

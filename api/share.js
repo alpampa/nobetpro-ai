@@ -24,9 +24,44 @@ function esc(value) {
 
 export default function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host || 'nobetpro-ai.vercel.app'}`);
-  const planId = (url.searchParams.get('cizelge') || url.searchParams.get('plan') || '').trim();
-  const okul = (url.searchParams.get('okul') || '').trim().slice(0, 120);
-  const baslik = (url.searchParams.get('baslik') || '').trim().slice(0, 120);
+
+  /** base64url kodu çöz: "{Okul}|{YIL}|{Ay No}" */
+  const decodeCode = (code) => {
+    try {
+      const b64 = String(code || '').replace(/-/g, '+').replace(/_/g, '/');
+      return Buffer.from(b64, 'base64').toString('utf8');
+    } catch {
+      return '';
+    }
+  };
+
+  const TR_MONTHS = [
+    'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+  ];
+
+  // Yeni kısa biçim: /p/{planId}/{kisaKod}  •  Eski biçim: /paylas?cizelge=...&okul=...&baslik=...
+  const pathMatch = url.pathname.match(/^\/p\/([^/]+)(?:\/([^/]+))?\/?$/);
+  let planId = '';
+  let okul = '';
+  let baslik = '';
+
+  if (pathMatch) {
+    planId = decodeURIComponent(pathMatch[1] || '').trim();
+    const decoded = decodeCode(pathMatch[2]);
+    const [schoolPart, yearPart, monthPart] = decoded.split('|');
+    okul = (schoolPart || '').trim().slice(0, 120);
+    const year = (yearPart || '').trim();
+    const monthNo = parseInt(monthPart || '', 10);
+    if (year && monthNo >= 1 && monthNo <= 12) {
+      baslik = `${year} ${TR_MONTHS[monthNo - 1]} Öğretmen Nöbet Çizelgesi`;
+    }
+  } else {
+    planId = (url.searchParams.get('cizelge') || url.searchParams.get('plan') || '').trim();
+    okul = (url.searchParams.get('okul') || '').trim().slice(0, 120);
+    baslik = (url.searchParams.get('baslik') || '').trim().slice(0, 120);
+  }
+
   const teacherId = (url.searchParams.get('t') || '').trim();
   const personal = url.searchParams.get('kisisel') === '1';
 

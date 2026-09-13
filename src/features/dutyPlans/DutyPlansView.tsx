@@ -51,7 +51,7 @@ import {
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
   copyShareMessage,
-  getShareablePlanUrlWithTitle,
+  getShortShareUrl,
   shareTitleForPlan,
   planTitleForMonth,
   sortTeachersForReport,
@@ -774,11 +774,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </Button>
           <Button
             onClick={() => {
-              // WhatsApp'ta linkin ÜSTÜNDE başlık görünsün: bağlantı sorgu parametreli üretilir
-              // ve KESİN KURAL ile hazır mesaj kopyalanır:
+              // Kısa, URL-güvenli link + KESİN KURAL başlığı:
               //   "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
               const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
-              const url = getShareablePlanUrlWithTitle(plan.id, school.okulAdi, plan.startDate);
+              const url = getShortShareUrl(plan.id, school.okulAdi, plan.startDate);
               const message = copyShareMessage(fullTitle, url);
               alert(
                 `Paylaşım mesajı panoya kopyalandı! WhatsApp'a yapıştırın:\n\n${message}\n\nÖğretmenler yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.`
