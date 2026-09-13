@@ -45,6 +45,11 @@ Bu dört tuzağın hepsi geçmişte **gerçek veri kaybına** yol açtı. Bekçi
 `tests/features.test.ts` → **F10, F11, F12, F16, F19, F20, F23, F24a, F24b, F25, F26**.
 **Bu testler kırmızıysa iş bitmemiştir.**
 
+### Güncelleme (yeni sürüm) veri kaybettirmez
+Yeni sürüm yayınlamak `teachers` / `areas` / `school` / **`savedPlans` + `currentPlan`**
+verisini etkilemez; aynı adres kullanıldığı sürece tarayıcı deposu olduğu gibi kalır.
+Bu davranış `F27` testiyle kilitlidir.
+
 ### Kayıt okunamazsa (bozuk JSON)
 `getInitialState` **asla** doğrudan gömülü veriye düşmez:
 1. Önce `normalizeState` ile eldeki alanlar kurtarılır (hoşgörülü),
@@ -154,5 +159,5 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **56** test:
-  engine 11, units 6, violations 7, features 27, backup 5); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **57** test:
+  engine 11, units 6, violations 7, features 28, backup 5); testleri kırmadan ilerle.

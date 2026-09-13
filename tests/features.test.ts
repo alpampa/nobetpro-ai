@@ -1081,6 +1081,75 @@ console.log('================================================================');
   ]);
 }
 
+// ---------------------------------------------------------------- F27
+{
+  // GÜNCELLEME SENARYOSU: Kod güncellenir, sayfa yeniden açılır.
+  // Öğretmen/şube/alan/okul verisi + HESAPLAMALAR (kayıtlı çizelgeler) aynen durmalı.
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  const plan1 = generate('2026-09-14', '2026-09-18');
+  const plan2 = generate('2026-09-21', '2026-09-25');
+  const mine: Teacher[] = [
+    { ...DEMO_TEACHERS[0], id: 'g1', name: 'BENİM ÖĞRETMENİM', sinifSube: '2/C', active: true },
+    { ...DEMO_TEACHERS[1], id: 'g2', name: 'İKİNCİ ÖĞRETMEN', sinifSube: '5/D', active: false },
+  ];
+
+  const before: AppState = {
+    school: { ...DEMO_SCHOOL, okulAdi: 'BENİM OKULUM' },
+    teachers: mine,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: plan1,
+    savedPlans: [plan1, plan2],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+  store['nobetpro_ai_master_state_v1'] = JSON.stringify(before);
+
+  // "Güncelleme sonrası yeniden açılış"
+  const after = getInitialState();
+
+  const teachersSame =
+    after.teachers.length === 2 &&
+    after.teachers.every((t) => {
+      const b = mine.find((x) => x.id === t.id)!;
+      return b.name === t.name && b.sinifSube === t.sinifSube && b.active === t.active;
+    });
+  const areasSame = after.areas.length === DEMO_AREAS.length;
+  const schoolSame = after.school.okulAdi === 'BENİM OKULUM';
+  const plansKept =
+    after.savedPlans.length === 2 &&
+    after.savedPlans.every((p, i) =>
+      [plan1, plan2][i] ? p.id === [plan1, plan2][i].id && p.assignments.length === [plan1, plan2][i].assignments.length : false
+    );
+  const currentKept = after.currentPlan?.id === plan1.id;
+  const scoreKept = after.savedPlans[0]?.fairnessScore?.overallScore === plan1.fairnessScore?.overallScore;
+
+  record(
+    'F27',
+    'Güncelleme sonrası: kadro, şube, alan, okul VE hesaplamalar (çizelgeler) aynen durur',
+    teachersSame && areasSame && schoolSame && plansKept && currentKept && scoreKept,
+    [
+      `Öğretmenler: ${after.teachers.map((t) => `${t.name}[${t.sinifSube}]`).join(', ')}`,
+      `Okul: ${after.school.okulAdi} | Alan: ${after.areas.length}`,
+      `Kayıtlı çizelge: ${after.savedPlans.length} (beklenen 2) | Aktif çizelge korundu: ${currentKept}`,
+      `Çizelge kart sayıları: ${after.savedPlans.map((p) => p.assignments.length).join(', ')} | Adalet skoru korundu: ${scoreKept}`,
+    ]
+  );
+}
+
 const failed = checks.filter((c) => !c.pass);
 console.log('\n================================================================');
 console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);
