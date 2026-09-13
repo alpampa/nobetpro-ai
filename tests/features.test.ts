@@ -5,7 +5,7 @@
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
-import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, saveState, getLastSaveError, getRosterHistory, restoreRosterHistory, AppState } from '../src/services/storageService';
+import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, saveState, getLastSaveError, getRosterHistory, restoreRosterHistory, applyPlanToState, AppState } from '../src/services/storageService';
 import {
   performYearRollover,
   isDateInAcademicYear,
@@ -878,6 +878,103 @@ console.log('================================================================');
       `Geri yükleme sonucu: ${restoreRes ? (restoreRes.ok ? 'ok' : restoreRes.reason) : '-'}`,
       `Geri yüklenen kadro: ${restored ? restored.teachers.map((t) => `${t.name}[${t.sinifSube}]`).join(', ') : '-'}`,
       `Bilinmeyen id için doğru hata sebebi: ${badReasonOk}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- F24
+{
+  // ================================================================
+  // KULLANICI VERİSİ DOKUNULMAZLIK KİLİDİ
+  // Hiçbir OTOMATİK kod yolu öğretmen / nöbet alanı / okul verisini
+  // değiştiremez. Bu test, o kuralın bekçisidir.
+  // ================================================================
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  const base = DEMO_TEACHERS[0];
+  const mine: Teacher[] = [
+    { ...base, id: 'k1', name: 'BENİM ÖĞRETMENİM', branch: 'Sınıf Öğretmeni', sinifSube: '3/A', active: true, email: 'k1@meb.k12.tr' },
+    { ...base, id: 'k2', name: 'RAPORLU ÖĞRETMEN', branch: 'Sınıf Öğretmeni', sinifSube: '4/B', active: false, email: 'k2@meb.k12.tr' },
+  ];
+  const myAreas: DutyArea[] = [{ ...DEMO_AREAS[0], id: 'a1', name: 'BENİM ALANIM', block: 'İlkokul' }];
+  const mySchool = { ...DEMO_SCHOOL, okulAdi: 'BENİM OKULUM', mudurAdi: 'BENİM MÜDÜRÜM' };
+
+  store['nobetpro_ai_master_state_v1'] = JSON.stringify({
+    school: mySchool,
+    teachers: mine,
+    areas: myAreas,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  });
+
+  // 1) Açılış yüklemesi kullanıcı verisini AYNEN korumalı
+  const loaded = getInitialState();
+  const schoolKept = loaded.school.okulAdi === 'BENİM OKULUM' && loaded.school.mudurAdi === 'BENİM MÜDÜRÜM';
+  const areasKept = loaded.areas.length === 1 && loaded.areas[0].name === 'BENİM ALANIM';
+  const countKept = loaded.teachers.length === 2;
+  const subeKept = loaded.teachers.map((t) => t.sinifSube).sort().join(',') === '3/A,4/B';
+  const activeKept =
+    loaded.teachers.find((t) => t.id === 'k2')?.active === false &&
+    loaded.teachers.find((t) => t.id === 'k1')?.active === true;
+  const namesKept = loaded.teachers.map((t) => t.name).sort().join(',') === 'BENİM ÖĞRETMENİM,RAPORLU ÖĞRETMEN';
+  const emailsKept = loaded.teachers.every((t) => !!t.email && t.email.includes('@'));
+
+  record(
+    'F24a',
+    'Açılış yüklemesi öğretmen/şube/aktif/alan/okul verisini AYNEN korur',
+    schoolKept && areasKept && countKept && subeKept && activeKept && namesKept && emailsKept,
+    [
+      `Okul: ${loaded.school.okulAdi} | Müdür: ${loaded.school.mudurAdi}`,
+      `Kadro: ${loaded.teachers.length} | Şubeler: ${loaded.teachers.map((t) => t.sinifSube).join(', ')}`,
+      `Aktif bayrakları korundu: ${activeKept} | Alanlar: ${loaded.areas.map((a) => a.name).join(', ')}`,
+    ]
+  );
+
+  // 2) Plan yayınlama (applyPlanToState) kimlik alanlarına DOKUNMAMALI; sadece sayaç artmalı
+  const plan = generate('2026-10-05', '2026-10-09', {}, myAreas);
+  const after = applyPlanToState(plan, loaded);
+
+  const identityKept = after.teachers.every((t) => {
+    const before = loaded.teachers.find((x) => x.id === t.id)!;
+    return (
+      before.name === t.name &&
+      before.branch === t.branch &&
+      before.sinifSube === t.sinifSube &&
+      before.active === t.active &&
+      before.email === t.email &&
+      before.role === t.role
+    );
+  });
+  const noTeacherLost = after.teachers.length === loaded.teachers.length;
+  const areasUntouched = JSON.stringify(after.areas) === JSON.stringify(loaded.areas);
+  const schoolUntouched = JSON.stringify(after.school) === JSON.stringify(loaded.school);
+  const countersAdvanced =
+    after.teachers.reduce((s, t) => s + (t.totalPastDuties || 0), 0) >=
+    loaded.teachers.reduce((s, t) => s + (t.totalPastDuties || 0), 0);
+
+  record(
+    'F24b',
+    'Plan yayınlama kimlik/şube/okul verisine dokunmaz, yalnızca sayaç işler',
+    identityKept && noTeacherLost && areasUntouched && schoolUntouched && countersAdvanced,
+    [
+      `Kimlik alanları (isim/branş/şube/aktif/e-posta) korundu: ${identityKept}`,
+      `Öğretmen sayısı: ${loaded.teachers.length} → ${after.teachers.length}`,
+      `Alanlar aynen korundu: ${areasUntouched} | Okul aynen korundu: ${schoolUntouched}`,
     ]
   );
 }

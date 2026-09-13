@@ -3,6 +3,75 @@
 Bu dosya, bu depoda çalışan her yapay zeka ajanının **zorunlu** kurallarını tanımlar.
 Talimatlar kullanıcı tarafından verilmiştir ve istisnasız uygulanır.
 
+---
+
+## 0. MUTLAK KURAL — KULLANICI VERİSİNE ASLA DOKUNMA
+
+> **Bu kural diğer tüm kuralların üstündedir. İstisnası yoktur.**
+
+Kullanıcının girdiği **öğretmen, nöbet alanı ve okul verisi kutsaldır.** Hiçbir güncelleme,
+hiçbir otomatik kod yolu, hiçbir "iyileştirme" bu veriyi:
+
+- **silemez**, **ekleyemez**, **değiştiremez**, **aktif/pasif yapamaz**,
+- **sıfırlayamaz**, **yeniden adlandıramaz**, **üzerine yazamaz**,
+- **gömülü/varsayılan/örnek veriyle değiştiremez.**
+
+Kapsam (tamamı korunur):
+
+| Veri | Korunan alanlar |
+|---|---|
+| **Öğretmen kadrosu** (`teachers`) | isim, branş, **sınıf/şube (`sinifSube`)**, rol, sabit blok, aktif/pasif, izinler, muafiyetler, e-posta, telefon, TC |
+| **Nöbet alanları** (`areas`) | isim, blok, günler, zorunlu kişi sayısı, zorluk, ortak alan, sabit öğretmen |
+| **Okul bilgisi** (`school`) | okul adı, il/ilçe, tür, öğretim şekli, müdür/yardımcı adı ve unvanı, **imza & mühür görselleri** |
+| **Takvim** (`calendar`) | tatil/gün kayıtları |
+| **Kurallar** (`rules`) | adalet ağırlıkları ve kısıtlar |
+
+### Neye izin verilir?
+- Nöbet **sayaçları** (`totalPastDuties`, `dutyDayHistory`, `dutyAreaHistory`, `lastDutyDate`…)
+  adalet devri için işlenebilir — bu **veri değil**, moturun hesap durumudur.
+- Gömülü varsayılan veri (`DEMO_TEACHERS` vb.) **yalnızca**:
+  1. tarayıcıda **hiç kayıtlı veri yoksa**, veya
+  2. kullanıcı **açıkça** bir sıfırlama düğmesine bastıysa devreye girer.
+
+### Zorunlu ön kontrol (her değişiklikten önce)
+Yeni bir özellik/düzeltme yazmadan önce şu soruları sor; **herhangi biri "evet" ise dur**:
+
+1. Bu kod, kullanıcı bir düğmeye basmadan `teachers` / `areas` / `school` dizisine yazıyor mu?
+2. Bir "varsayılan/yedek/gömülü" listeyi kullanıcının listesinin yerine koyuyor mu?
+3. Bir formu `useState(ilkDeğer)` ile kurup, kaydın kimliği değişince eski veriyi kaydeder mi?
+4. Kayıt hatasını sessizce yutuyor mu?
+
+Bu dört tuzağın hepsi geçmişte **gerçek veri kaybına** yol açtı. Bekçi testleri:
+`tests/features.test.ts` → **F10, F11, F12, F16, F19, F20, F23, F24a, F24b**.
+**Bu testler kırmızıysa iş bitmemiştir.**
+
+### Yazılımı kilit (bayat veri tuzağı)
+Bir modal formu, seçilen kaydı `useState(initial)` ile yalnızca **ilk render'da** kurarsa,
+sonraki seçimlerde **bayat veri** kaydedilir ve seçilen kaydın alanları (ör. sınıf/şube) ezilir.
+**Çözüm:** formu, kaydın `id`'si ile `key` verilen **ayrı bir iç bileşene** taşı
+(bkz. `TeacherDetailModal`). Hook'ları koşullu `return`'den **önce** çağır.
+
+### Kayıt (localStorage) güvenliği
+Depo dolduğunda **sessizce başarısız olmak yasaktır**. Sıralama:
+
+1. Normal yaz.
+2. Kota hatası → kritik olmayanları buda (bildirim, eski çizelge, log, arşiv) ve tekrar yaz.
+3. Hâlâ kota hatası → ağır görselleri (imza) çıkar, **önce metin verisini anlık yedeğe al**.
+4. Hâlâ başarısızsa → kullanıcıya görünür uyarı göster (`getLastSaveError`).
+
+Yeni eklenen görseller (imza vb.) **kaydedilmeden önce küçültülür**; tam çözünürlüklü
+base64 depoyu doldurup tüm kayıtları bozar.
+
+### Kadro geçmişi (kalıcı güvence)
+`saveState` her kayıtta kadro/alan/okul içeriğini `nobetpro_ai_roster_history_v1` geçmişine
+alır (son 12 **farklı** sürüm, imza görselleri hariç → liste asla boş olmaz). Kullanıcı
+Ayarlar → **Kadro Geçmişi** üzerinden tek tuşla geri döner (`getRosterHistory` /
+`restoreRosterHistory`). Bir geri yükleme fonksiyonu **senkron** olmalı ve sonucu
+**çağırana döndürmeli**dir; React `setState` updater'ı içinde çağrılırsa sonuç gecikmeli
+okunur ve yanlış hata üretir (geçmişte bu hata yaşandı).
+
+---
+
 ## 1. Her değişiklikte: commit + GitHub'a push (+ gerekliyse yayın)
 
 Her kod değişikliğinden sonra **her seferinde** şu zincir eksiksiz çalıştırılır:
@@ -23,51 +92,14 @@ curl -s -o /dev/null -w "%{http_code}" https://nobetpro-ai.vercel.app
 - Commit mesajları **İngilizce** ve konvansiyonel; kullanıcıya **Türkçe** yanıt verilir.
 - Kullanıcı onay istemez; işi tamamla.
 
-## 2. Kullanıcı verisi ASLA otomatik değiştirilmez
-
-Şu veriler **yalnızca kullanıcının açık eylemiyle** değişir; hiçbir otomatik kod yolu
-bunları ekleyemez, silemez, aktif/pasif yapamaz veya üzerine yazamaz:
-
-- **Okul bilgisi** (`school`) — imza/mühür dahil
-- **Öğretmen kadrosu** (`teachers`) — sınıf/şube, branş, aktif/pasif, izinler
-- **Nöbet alanları** (`areas`)
-- **Takvim** (`calendar`) ve **kurallar** (`rules`)
-
-Yani: kullanıcı bir öğretmeni sildiyse, pasife aldıysa veya şube adı yazdıysa bu veri
-kalıcıdır. Varsayılan/gömülü kadro (DEMO_TEACHERS) yalnızca **hiç kayıtlı veri yoksa**
-veya kullanıcı açıkça sıfırlama düğmesine bastıysa devreye girer.
-
-### Kayıt (localStorage) güvenliği — kritik
-Depo dolduğunda **sessizce başarısız olmak yasaktır**. Sıralama:
-
-1. Normal yaz.
-2. Kota hatası → kritik olmayanları buda (bildirim, eski çizelge, log, arşiv) ve tekrar yaz.
-3. Hâlâ kota hatası → ağır görselleri (imza) çıkar, **önce metin verisini anlık yedeğe al**.
-4. Hâlâ başarısızsa → kullanıcıya görünür uyarı göster (`getLastSaveError`).
-
-Yeni eklenen görseller (imza vb.) **kaydedilmeden önce küçültülür**; tam çözünürlüklü
-base64 depoyu doldurup tüm kayıtları bozar.
-
-### Kadro geçmişi (kalıcı güvence)
-`saveState` her yazmadan **önce** mevcut kaydı `nobetpro_ai_roster_history_v1` geçmişine alır
-(son 12 sürüm, imza görselleri hariç). Kullanıcı Ayarlar → **Kadro Geçmişi** üzerinden tek
-tuşla geri dönebilir (`getRosterHistory` / `restoreRosterHistory`). Öğretmen, alan veya okul
-bilgisi yanlışlıkla değişirse veri **asla** geri dönüşsüz olmaz.
-
-### Form/modallarda bayat veri tuzağı
-Bir modal formu, seçilen kaydı `useState(initial)` ile **yalnızca ilk render'da** kurarsa,
-sonraki seçimlerde **bayat veri** kaydedilir ve seçilen kaydın alanları (ör. sınıf/şube) ezilir.
-Çözüm: formu, kaydın `id`'si ile `key` verilen **ayrı bir iç bileşene** taşı (bkz.
-`TeacherDetailModal`). Ayrıca hook'ları koşullu `return`'den **önce** çağır.
-
-## 3. Adres (URL) kuralı
+## 2. Adres (URL) kuralı
 
 Kullanıcıya **her zaman** `https://nobetpro-ai.vercel.app` (www'suz) adresi söylenir.
 `nobetpro-XXXX.vercel.app` biçimindeki donmuş adresler **ayrı bir tarayıcı deposu**
 kullanır; veri kaybı gibi görünen durumların kaynağıdır. Uygulama bu adreste kırmızı
 uyarı bandı gösterir.
 
-## 4. Değişmez iş kuralları (nöbet planlama)
+## 3. Değişmez iş kuralları (nöbet planlama)
 
 - Her öğretmen **her hafta en az 1 nöbet** alır (Adalet 1. kural).
 - **"Atanmadı" / boş yuva kabul edilemez** (0 boş yuva).
@@ -88,7 +120,7 @@ uyarı bandı gösterir.
   Yuva sayısı kadroya eşitse **herkese tam 1 nöbet** yazılır; çift nöbet yasaktır.
   Bu durum kullanıcıya kritik ihlal değil, açıklamalı **bilgi** olarak raporlanır.
 
-## 5. Rapor sıralaması (özet/istatistik tabloları)
+## 4. Rapor sıralaması (özet/istatistik tabloları)
 
 `sortTeachersForReport` kullanılır (uygulandığı yerler: Raporlar “Öğretmen Bazlı Görev
 Dağılımı” ve “Ek Ders Puantajı”, Baskı & Çıktı ekranındaki “NÖBET İSTATİSTİK VE ÖZET
@@ -100,12 +132,14 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 4. Özel Eğitim
 5. İdare / Müdür Yardımcıları — en sonda
 
-## 6. Tuzaklar
+## 5. Tuzaklar
 
 - `toISOString()` **kullanma** → TR (UTC+3) tarihini 1 gün kaydırır; `toLocalDateISO()` kullan.
-- React'te hook'ları **koşullu `return`'den önce** çağır (`DutyPlansView`, `ExportHubView`
-  gibi plan guard'ı olan bileşenlerde bu hata geçmişte çökmeye yol açtı).
+- React'te hook'ları **koşullu `return`'den önce** çağır (`DutyPlansView`, `ExportHubView`,
+  `TeacherDetailModal` gibi plan/kayıt guard'ı olan bileşenlerde bu hata geçmişte çökmeye
+  ve veri kaybına yol açtı).
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısı 49/49 PASS olmalıdır; testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **54** test:
+  engine 11, units 6, violations 7, features 25, backup 5); testleri kırmadan ilerle.
