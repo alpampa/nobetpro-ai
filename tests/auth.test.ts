@@ -14,13 +14,18 @@
  *   A6  Doğrulanmamış e-posta reddedilir
  *   A7  Bozuk / eksik belirteç reddedilir
  *   A8  Okul/kadro verisi bu modüle girmez; oturum anahtarı ayrıdır (veri korunur)
+ *   A9  Firebase (Google) belirteci kabul edilir; başka proje/sağlayıcı reddedilir
+ *   A10 Firebase belirteci için süre ve audience kontrolü
  */
 
 import { DEMO_SCHOOL } from '../src/services/demoDataService';
 import type { SchoolProfile, Teacher } from '../src/types';
 import {
+  DEFAULT_FIREBASE_CONFIG,
+  FIREBASE_PROJECT_ID,
   GOOGLE_ISSUERS,
   adminOptions,
+  decodeFirebaseIdToken,
   decodeGoogleCredential,
   getGoogleClientId,
   readAdminSession,
@@ -223,6 +228,82 @@ record(
   [
     `Veri değişmedi: ${untouched ? 'evet' : 'HAYIR'}`,
     `Tarayıcı dışı oturum: ${sessionOutsideBrowser === null ? 'yok (doğru)' : 'VAR (hatalı)'}`,
+  ]
+);
+
+/* -------------------------------------------------------------------------- */
+/* A9–A10 — Firebase (Google) belirteci                                        */
+/* -------------------------------------------------------------------------- */
+
+/** Firebase ID belirteci alanlarıyla sahte belirteç üretir. */
+function firebaseToken(overrides: TokenClaims & { sub?: string; provider?: string } = {}): string {
+  const now = Math.floor(Date.now() / 1000);
+  const { sub, provider, ...rest } = overrides;
+  return makeToken({
+    aud: FIREBASE_PROJECT_ID,
+    iss: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+    exp: now + 3600,
+    iat: now,
+    email: 'mudur@okul.k12.tr',
+    email_verified: true,
+    name: 'Recep KIZILIRMAK',
+    ...rest,
+    // Bu alanlar JWT gövdesine ek alan olarak yazılır
+    ...({ sub: sub ?? 'uid-1', firebase: { sign_in_provider: provider ?? 'google.com' } } as object),
+  });
+}
+
+const fbOk = decodeFirebaseIdToken(firebaseToken(), FIREBASE_PROJECT_ID);
+const fbWrongProject = decodeFirebaseIdToken(
+  firebaseToken({ iss: 'https://securetoken.google.com/baska-proje', aud: 'baska-proje' }),
+  FIREBASE_PROJECT_ID
+);
+const fbWrongProvider = decodeFirebaseIdToken(
+  firebaseToken({ provider: 'password' }),
+  FIREBASE_PROJECT_ID
+);
+record(
+  'A9',
+  'Firebase (Google) belirteci kabul edilir; başka proje ve sağlayıcı reddedilir',
+  fbOk.ok === true &&
+    fbOk.identity?.email === 'mudur@okul.k12.tr' &&
+    fbWrongProject.ok === false &&
+    fbWrongProvider.ok === false,
+  [
+    `Geçerli: ${fbOk.ok ? fbOk.identity?.email : fbOk.error}`,
+    `Başka proje: ${fbWrongProject.error || 'KABUL EDİLDİ (hatalı)'}`,
+    `Başka sağlayıcı: ${fbWrongProvider.error || 'KABUL EDİLDİ (hatalı)'}`,
+  ]
+);
+
+const fbExpired = decodeFirebaseIdToken(
+  firebaseToken({ exp: Math.floor(Date.now() / 1000) - 600 }),
+  FIREBASE_PROJECT_ID
+);
+const fbWrongAud = decodeFirebaseIdToken(firebaseToken({ aud: 'baska-proje' }), FIREBASE_PROJECT_ID);
+const fbNoSub = decodeFirebaseIdToken(firebaseToken({ sub: '' }), FIREBASE_PROJECT_ID);
+record(
+  'A10',
+  'Firebase belirteci: süre, audience ve kullanıcı kimliği kontrol edilir',
+  fbExpired.ok === false && fbWrongAud.ok === false && fbNoSub.ok === false,
+  [
+    `Süresi dolmuş: ${fbExpired.error || 'KABUL EDİLDİ (hatalı)'}`,
+    `Yanlış audience: ${fbWrongAud.error || 'KABUL EDİLDİ (hatalı)'}`,
+    `Kimliksiz: ${fbNoSub.error || 'KABUL EDİLDİ (hatalı)'}`,
+  ]
+);
+
+record(
+  'A11',
+  'Gömülü Firebase yapılandırması geçerli ve gizli bilgi içermiyor',
+  DEFAULT_FIREBASE_CONFIG.projectId === FIREBASE_PROJECT_ID &&
+    /^1:\d+:web:[a-z0-9]+$/.test(DEFAULT_FIREBASE_CONFIG.appId) &&
+    DEFAULT_FIREBASE_CONFIG.authDomain.endsWith('.firebaseapp.com') &&
+    DEFAULT_FIREBASE_CONFIG.apiKey.startsWith('AIza'),
+  [
+    `Proje: ${DEFAULT_FIREBASE_CONFIG.projectId}`,
+    `authDomain: ${DEFAULT_FIREBASE_CONFIG.authDomain}`,
+    'Not: apiKey istemciye açık, gizli değildir (Firebase web istemci anahtarı).',
   ]
 );
 

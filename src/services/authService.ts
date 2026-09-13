@@ -75,6 +75,18 @@ export async function verifyGoogleCredential(
   return post<{ identity: GoogleIdentity }>('verify', { credential });
 }
 
+/**
+ * Kimlik belirtecini sunucuda doğrular.
+ * `mode` yalnızca sunucuya ipucu verir (Firebase mi Google mı); sunucu belirteci kendi de
+ * kontrol eder ve uygun doğrulamayı seçer.
+ */
+export async function verifyIdentityToken(
+  credential: string,
+  mode: 'firebase' | 'google'
+): Promise<AuthApiResult<{ identity: GoogleIdentity }>> {
+  return post<{ identity: GoogleIdentity }>('verify', { credential, mode });
+}
+
 /** İdare onay kodunu doğrular (acil giriş yolu). */
 export async function verifyApprovalCode(code: string): Promise<AuthApiResult<null>> {
   return post<null>('idcode', { code });

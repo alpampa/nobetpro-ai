@@ -91,7 +91,10 @@ export const GoogleAuthCard: React.FC = () => {
 
       <p className="mt-1 text-xs text-slate-500 leading-relaxed">
         Panel <b>Google hesabı</b> ile açılır; girişten sonra hangi idareci olduğunuz sorulur.
-        <b> Yetkili hesaplar</b> boş bırakılırsa okulun her Google hesabı girebilir; doldurulursa
+        Giriş, okulun kendi <b>Firebase projesi</b> üzerinden çalışır ve <b>istemci kimliği
+        gerektirmez</b> — aşağıdaki alan yalnızca <b>isteğe bağlı ikinci yol</b> içindir.
+        <br />
+        <b>Yetkili hesaplar</b> boş bırakılırsa okulun her Google hesabı girebilir; doldurulursa
         yalnızca yazdığınız adresler panele erişebilir. Değişiklik <b>İdare Onay Kodu</b> ile
         korunur; kod depoda açık saklanmaz.
       </p>

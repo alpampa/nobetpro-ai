@@ -230,10 +230,17 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 > ve oturum kapatılana kadar saklanır.
 
 **Akış:**
-1. **Google ile giriş** — Google Identity Services düğmesi. Dönen ID belirteci (JWT)
-   `POST /api/auth?action=verify` ile **sunucuda imza düzeyinde** doğrulanır (Google JWKS).
-   Kontroller: imza (RS256), `aud` = istemci kimliği, `iss` ∈ Google, `exp`, `email_verified`.
-   Yetki listesi (`allowedEmails`) doluysa yalnızca yazılı hesaplar geçer.
+1. **Google ile giriş** — Giriş, okulun **kendi Firebase projesi** (`okulnobetci`) üzerinden
+   yapılır: Google, OAuth istemcisini **kendisi oluşturur**; okulun istemci kimliği
+   oluşturup kopyalaması gerekmez. Dönen **Firebase ID belirteci** (JWT)
+   `POST /api/auth?action=verify` ile **sunucuda imza düzeyinde** doğrulanır (Google
+   `securetoken` sertifikaları, RS256). Kontroller: imza, `iss` = `securetoken.google.com/{proje}`,
+   `aud` = proje, `exp`, `sub`, `firebase.sign_in_provider` = `google.com`, `email_verified`.
+   Parola vb. başka yöntemle üretilen belirteç **reddedilir**. Yetki listesi (`allowedEmails`)
+   doluysa yalnızca yazılı hesaplar geçer.
+   *İsteğe bağlı ikinci yol:* Ayarlar → **🔐 Google ile Yönetici Girişi** bölümüne bir Google
+   Cloud **OAuth istemci kimliği** yazılırsa giriş ekranında klasik Google düğmesi de çıkar
+   (o belirteç de aynı uç noktada doğrulanır). **Zorunlu değildir.**
 2. **İdareci seçimi (karşılama)** — okul müdürü + **Müdür Yardımcısı rolündeki** öğretmenler
    listelenir; kişi kendini seçer, "Tamam" der. Pasif işaretli müdür yardımcıları da listede
    kalır (kişi kendini seçemezse panele giremezdi).
@@ -241,11 +248,13 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
    henüz kurulmadıysa yönetici kendi İdare Onay Kodu ile girer ve yine idareci seçimi sorulur.
    **Amaç: yönetici kendi panelinden ASLA kilitli kalmaz.**
 
-**Yapılandırma:** Ayarlar → **🔐 Google ile Yönetici Girişi** (veya giriş ekranındaki
-*⚙️ Google girişini kur*). Google Cloud Console → API'ler ve Servisler → Kimlik Bilgileri →
-**OAuth istemci kimliği** (Web uygulaması); yetkili kaynak `https://nobetpro-ai.vercel.app`.
-Yalnızca `…apps.googleusercontent.com` ile biten kimlik kabul edilir. Kayıt, İdare Onay Kodu
-ile korunur ve PRIVATE depoda `config/auth.json` olarak saklanır (kişisel veri yoktur).
+**Kurulum — TEK ADIM (faturalandırma YOK):** Firebase Console → `okulnobetci` projesi →
+**Authentication → Sign-in method → Google → Enable**. Google, OAuth istemcisini bu sırada
+kendisi oluşturur. Yetkili alan (`nobetpro-ai.vercel.app`) ve web uygulaması tanımı
+`Identity Toolkit` / `Firebase Management` API'leriyle **zaten yapılmıştır**. Ayrıntı:
+`docs/GOOGLE-GIRIS-KURULUMU.md`. O zamana kadar **İdare Onay Kodu** ile girilir.
+Firebase yapılandırması (`projectId`/`appId`/`apiKey`/`authDomain`) uygulamaya gömülüdür ve
+**gizli değildir** (her Firebase web uygulamasında tarayıcıya açıkça yazılır).
 
 **İSTİSNA — ÖĞRETMEN LİNKİ GİRİŞ İSTEMEZ (G12):** Paylaşılan çizelge bağlantıları
 (`/p/{planId}`, `#cizelge=…`) ve takas onay bağlantısı (`#talep=…`) bu kapıdan **geçmez**;
@@ -289,7 +298,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G13 | Görünüm seçici (Günlük/Haftalık/Aylık/Benim) veriyi değiştirmez | `test:guard` (G13), `test:views` |
 | G14 | Çift nöbet rozeti: haftanın kaçıncı nöbeti (tek nöbette rozet yok) | `test:guard` (G14), `test:views` (W6–W7) |
 | G15 | İdare onaylı takas: motor çalışmaz, sayılar değişmez, hücreler kilitlenir | `test:guard` (G15), `test:views` (W10) |
-| G16 | Yönetici paneli Google hesabı ile açılır, girişten sonra idareci seçilir; öğretmen linki giriş istemez | `test:auth` (A1–A8) |
+| G16 | Yönetici paneli Google hesabı ile açılır, girişten sonra idareci seçilir; öğretmen linki giriş istemez | `test:auth` (A1–A11) |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)
@@ -321,9 +330,10 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 19, units 7, violations 8,
-  features 32, backup 6, share 5, views 10; ayrıca `test:donerli`, `test:rotasyon` ve
-  `test:guard` (G1–G15) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 11, units 6, violations 7,
+  features 31, backup 5, share 5, views 10; ayrıca `test:donerli`, `test:rotasyon`,
+  `test:guard` (G1–G15) ve `test:auth` (A1–A11) teşhis takımları hatasız bitmelidir);
+  testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
 - **PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL:** Paylaşılan öğretmen linkinde (WhatsApp,

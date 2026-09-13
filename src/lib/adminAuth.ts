@@ -17,6 +17,58 @@ import type { SchoolProfile, Teacher } from '../types';
 
 const SESSION_KEY = 'nobetpro_ai_admin_session_v1';
 const CLIENT_ID_KEY = 'nobetpro_ai_google_client_id_v1';
+const FIREBASE_KEY = 'nobetpro_ai_firebase_config_v1';
+
+/**
+ * FIREBASE KİMLİK YAPILANDIRMASI
+ * ------------------------------
+ * Google ile giriş, okulun kendi Firebase projesi üzerinden yapılır. Bu değerler
+ * **gizli değildir** (tarayıcıya açıkça gömülür); yalnızca projeyi tanımlar.
+ *
+ * Neden Firebase: Bu yolla Google, OAuth istemcisini **kendisi oluşturur** — okulun
+ * istemci kimliği oluşturup kopyalaması gerekmez. Kimlik doğrulaması yine Google
+ * tarafından yapılır ve sunucuda imza düzeyinde doğrulanır.
+ */
+export interface FirebaseWebConfig {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  authDomain: string;
+}
+
+export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig = {
+  projectId: 'okulnobetci',
+  appId: '1:574952328890:web:fd0b00deeb3f8077bafc83',
+  apiKey: 'AIzaSyABc6CpHkMEItD1i6AasyN7cnNKaK4vHN0',
+  authDomain: 'okulnobetci.firebaseapp.com',
+};
+
+/** Sunucunun da bildiği Firebase proje kimliği (belirteç doğrulaması için). */
+export const FIREBASE_PROJECT_ID = DEFAULT_FIREBASE_CONFIG.projectId;
+
+/** Firebase yapılandırması (tarayıcıda kayıtlı değer varsa o, yoksa gömülü varsayılan). */
+export function getFirebaseConfig(): FirebaseWebConfig {
+  if (typeof window === 'undefined') return DEFAULT_FIREBASE_CONFIG;
+  try {
+    const raw = window.localStorage.getItem(FIREBASE_KEY);
+    if (!raw) return DEFAULT_FIREBASE_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<FirebaseWebConfig>;
+    if (!parsed?.projectId || !parsed?.apiKey || !parsed?.authDomain) return DEFAULT_FIREBASE_CONFIG;
+    return { ...DEFAULT_FIREBASE_CONFIG, ...parsed } as FirebaseWebConfig;
+  } catch {
+    return DEFAULT_FIREBASE_CONFIG;
+  }
+}
+
+export function setFirebaseConfig(config: Partial<FirebaseWebConfig> | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!config) window.localStorage.removeItem(FIREBASE_KEY);
+    else window.localStorage.setItem(FIREBASE_KEY, JSON.stringify(config));
+  } catch {
+    /* yoksay */
+  }
+}
 
 /** Giriş ekranlarında kullanılan başlık. */
 export const ADMIN_SESSION_TITLE = 'Okul Yönetim Paneli — Güvenli Giriş';
@@ -192,6 +244,84 @@ export function decodeGoogleCredential(
   // çevrilmemelidir (`I` → `ı` olur ve adres bozulur). Bu yüzden düz `toLowerCase()`.
   const email = String(payload.email || '').trim().toLowerCase();
   if (!email) return { ok: false, error: 'Belirteçte e-posta adresi bulunamadı.' };
+
+  return {
+    ok: true,
+    identity: {
+      email,
+      name: String(payload.name || '').trim() || email,
+      picture: payload.picture ? String(payload.picture) : undefined,
+    },
+  };
+}
+
+/**
+ * Firebase ID belirtecini (JWT) çözer ve TEMEL alanları doğrular.
+ *
+ * Firebase belirteçleri Google tarafından imzalanır ve şu ayırt edici alanlara sahiptir:
+ * `iss = https://securetoken.google.com/{projectId}`, `aud = {projectId}` ve
+ * `firebase.sign_in_provider` (ör. `google.com`). İmza doğrulaması sunucuda yapılır;
+ * burası yalnızca istemci tarafı ön kontroldür.
+ */
+export function decodeFirebaseIdToken(
+  idToken: string,
+  projectId: string,
+  now: number = Date.now()
+): DecodeResult {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) return { ok: false, error: 'Geçersiz kimlik belirteci.' };
+
+  let header: { alg?: string };
+  let payload: {
+    aud?: string | string[];
+    iss?: string;
+    exp?: number;
+    iat?: number;
+    sub?: string;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+    picture?: string;
+    firebase?: { sign_in_provider?: string };
+  };
+  try {
+    header = JSON.parse(decodeBase64Url(parts[0]));
+    payload = JSON.parse(decodeBase64Url(parts[1]));
+  } catch {
+    return { ok: false, error: 'Kimlik belirteci okunamadı.' };
+  }
+
+  if (header?.alg !== 'RS256') return { ok: false, error: 'Beklenmeyen imza algoritması.' };
+  if (String(payload?.iss || '') !== `https://securetoken.google.com/${projectId}`) {
+    return { ok: false, error: 'Belirteç beklenen Firebase projesinden değil.' };
+  }
+
+  const seconds = Math.floor(now / 1000);
+  if (!payload?.exp || payload.exp < seconds) {
+    return { ok: false, error: 'Oturumunuzun süresi dolmuş. Tekrar giriş yapın.' };
+  }
+  if (payload.iat && payload.iat > seconds + 300) {
+    return { ok: false, error: 'Belirteç zamanı geçersiz.' };
+  }
+
+  const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!audience.includes(projectId)) {
+    return { ok: false, error: 'Bu giriş bu uygulama için düzenlenmemiş.' };
+  }
+
+  if (!payload.sub) return { ok: false, error: 'Belirteçte kullanıcı kimliği yok.' };
+
+  // Yalnızca Google ile giriş kabul edilir (başka bir yöntemle üretilen belirteç değil).
+  const provider = payload.firebase?.sign_in_provider;
+  if (provider && provider !== 'google.com') {
+    return { ok: false, error: 'Giriş yalnızca Google hesabı ile yapılabilir.' };
+  }
+
+  const email = String(payload.email || '').trim().toLowerCase();
+  if (!email) return { ok: false, error: 'Belirteçte e-posta adresi bulunamadı.' };
+  if (payload.email_verified === false) {
+    return { ok: false, error: 'Google hesabınızın e-posta adresi doğrulanmamış.' };
+  }
 
   return {
     ok: true,

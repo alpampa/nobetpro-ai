@@ -39,13 +39,13 @@ export const GoogleSetupSteps: React.FC<{ compact?: boolean }> = ({ compact }) =
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
       <p className="text-[11px] font-extrabold text-slate-900">
-        Google girişini kurmak için 2 adım
+        İsteğe bağlı: Google Cloud istemci kimliği (gerekli değil)
       </p>
 
       {!compact && (
         <p className="mt-1 text-[10px] text-slate-500 leading-relaxed">
-          İstemci kimliği yalnızca sizin Google hesabınızdan oluşturulabilir; okul verisi bu
-          işlem sırasında hiçbir yere gönderilmez.
+          Giriş zaten okulun Firebase projesi üzerinden çalışır. Bu bölüm yalnızca Google Cloud
+          istemci kimliğiyle <b>ikinci bir giriş yolu</b> eklemek için kullanılır.
         </p>
       )}
 

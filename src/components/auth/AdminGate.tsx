@@ -4,8 +4,10 @@ import {
   ADMIN_SESSION_TITLE,
   AdminOption,
   AdminSession,
+  FIREBASE_PROJECT_ID,
   GoogleIdentity,
   adminOptions,
+  decodeFirebaseIdToken,
   decodeGoogleCredential,
   getGoogleClientId,
   writeAdminSession,
@@ -14,8 +16,9 @@ import {
   fetchAuthConfig,
   saveAuthConfig,
   verifyApprovalCode,
-  verifyGoogleCredential,
+  verifyIdentityToken,
 } from '../../services/authService';
+import { readGoogleRedirectResult, signInWithGooglePopup } from '../../services/firebaseAuth';
 import { GoogleSetupSteps } from './GoogleSetupSteps';
 
 /* -------------------------------------------------------------------------- */
@@ -123,6 +126,8 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
   // Acil giriş (İdare Onay Kodu)
   const [showCodeEntry, setShowCodeEntry] = useState(false);
   const [code, setCode] = useState('');
+  /** Google Cloud istemci kimliği ile giriş (isteğe bağlı ikinci yol). */
+  const [showGisButton, setShowGisButton] = useState(false);
 
   // İlk kurulum (Google istemci kimliği + yetkili hesaplar)
   const [setupOpen, setSetupOpen] = useState(false);
@@ -135,7 +140,7 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
 
   /** Google'dan dönen ID belirtecini doğrula (önce sunucu, olmazsa yerel kontrol). */
   const handleCredential = useCallback(
-    async (credential: string) => {
+    async (credential: string, mode: 'firebase' | 'google' = 'firebase') => {
       if (!credential) {
         setError('Google girişi tamamlanamadı. Tekrar deneyin.');
         return;
@@ -143,7 +148,7 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
       setBusy(true);
       setError(null);
 
-      const serverResult = await verifyGoogleCredential(credential);
+      const serverResult = await verifyIdentityToken(credential, mode);
       if (serverResult.ok && serverResult.data?.identity) {
         setIdentity(serverResult.data.identity);
         setBusy(false);
@@ -152,7 +157,10 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
       }
 
       if (serverResult.fallback) {
-        const local = decodeGoogleCredential(credential, clientId);
+        const local =
+          mode === 'firebase'
+            ? decodeFirebaseIdToken(credential, FIREBASE_PROJECT_ID)
+            : decodeGoogleCredential(credential, clientId);
         if (local.ok && local.identity) {
           setIdentity(local.identity);
           setNotice('Giriş tarayıcıda doğrulandı (sunucu deposu yapılandırılmamış).');
@@ -171,9 +179,28 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
     [clientId]
   );
 
+  /** Firebase (Google) ile giriş — okulun kendi projesi üzerinden. */
+  const handleFirebaseSignIn = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const result = await signInWithGooglePopup();
+    if (!result.ok || !result.idToken) {
+      setBusy(false);
+      if (!result.cancelled && result.error) setError(result.error);
+      return;
+    }
+    await handleCredential(result.idToken, 'firebase');
+  };
+
   /** Sunucudaki yapılandırmayı oku; istemci kimliği varsa onu esas al. */
   useEffect(() => {
     let cancelled = false;
+    // Yönlendirme akışından (popup engellenmiş tarayıcı) dönüldüyse sonucu işle.
+    void readGoogleRedirectResult().then((res) => {
+      if (cancelled || !res?.idToken) return;
+      void handleCredential(res.idToken, 'firebase');
+    });
     void fetchAuthConfig().then((res) => {
       if (cancelled) return;
       const fromServer = res.ok ? (res.data?.clientId || '').trim() : '';
@@ -186,11 +213,12 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Google girişini hazırla ve düğmeyi çiz. */
+  /** Google girişini hazırla ve düğmeyi çiz (yalnızca istemci kimliği tanımlıysa). */
   useEffect(() => {
-    if (step !== 'signin' || !clientId) return;
+    if (step !== 'signin' || !clientId || !showGisButton) return;
     let cancelled = false;
 
     void loadGsi().then((ready) => {
@@ -206,7 +234,7 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
         auto_select: false,
         cancel_on_tap_outside: true,
         use_fedcm_for_prompt: true,
-        callback: (response) => void handleCredential(response?.credential || ''),
+        callback: (response) => void handleCredential(response?.credential || '', 'google'),
       });
       const host = googleButtonRef.current;
       if (host) {
@@ -228,7 +256,7 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
     return () => {
       cancelled = true;
     };
-  }, [step, clientId, handleCredential]);
+  }, [step, clientId, handleCredential, showGisButton]);
 
   /** Acil giriş: İdare Onay Kodu. */
   const handleCodeEntry = async () => {
@@ -323,38 +351,66 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
                 olduğunuz sorulur.
               </p>
 
-              {clientId ? (
-                <div className="mt-5 flex flex-col items-center gap-2">
-                  <div ref={googleButtonRef} className="min-h-[44px] flex items-center" />
-                  {!gsiReady && !gsiFailed && (
-                    <p className="text-[11px] font-semibold text-slate-400">
-                      Google düğmesi hazırlanıyor…
-                    </p>
+              {/* Ana yol: Firebase üzerinden Google girişi (istemci kimliği gerekmez). */}
+              <button
+                onClick={() => void handleFirebaseSignIn()}
+                disabled={busy}
+                className="mt-5 w-full h-12 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 disabled:opacity-60 transition-colors flex items-center justify-center gap-3"
+              >
+                <svg viewBox="0 0 48 48" className="w-5 h-5 shrink-0" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                  />
+                </svg>
+                <span className="text-[13px] font-bold text-slate-700">
+                  {busy ? 'Doğrulanıyor…' : 'Google ile giriş yap'}
+                </span>
+              </button>
+
+              {/* İkinci yol: Google Cloud istemci kimliği tanımlıysa klasik düğme. */}
+              {clientId && (
+                <div className="mt-3">
+                  <button
+                    onClick={() => setShowGisButton((v) => !v)}
+                    className="text-[11px] font-bold text-indigo-600 hover:underline"
+                  >
+                    {showGisButton ? '▲ İstemci kimliği ile girişi kapat' : '▾ İstemci kimliği ile giriş'}
+                  </button>
+                  {showGisButton && (
+                    <div className="mt-2 flex flex-col items-center gap-2">
+                      <div ref={googleButtonRef} className="min-h-[44px] flex items-center" />
+                      {!gsiReady && !gsiFailed && (
+                        <p className="text-[11px] font-semibold text-slate-400">
+                          Google düğmesi hazırlanıyor…
+                        </p>
+                      )}
+                      {gsiFailed && (
+                        <p className="text-[11px] font-semibold text-amber-700 text-center leading-relaxed">
+                          Google giriş servisine ulaşılamadı (ağ veya reklam engelleyici
+                          olabilir).
+                        </p>
+                      )}
+                    </div>
                   )}
-                  {gsiFailed && (
-                    <p className="text-[11px] font-semibold text-amber-700 text-center leading-relaxed">
-                      Google giriş servisine ulaşılamadı (ağ veya reklam engelleyici olabilir).
-                      Aşağıdaki <b>İdare Onay Kodu</b> ile giriş yapabilirsiniz.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-[11px] font-bold text-amber-900">
-                    Google girişi henüz kurulmadı
-                  </p>
-                  <p className="mt-1 text-[11px] text-amber-900 leading-relaxed">
-                    Aşağıdaki <b>⚙️ Google girişini kur</b> düğmesine basın; gerekli tek şey
-                    Google'dan alacağınız istemci kimliğidir (bağlantı doğrudan doğru sayfaya
-                    götürür). O zamana kadar{' '}
-                    <b>İdare Onay Kodu</b> ile girebilirsiniz.
-                  </p>
                 </div>
               )}
 
               {busy && (
                 <p className="mt-3 text-center text-[11px] font-semibold text-indigo-600">
-                  Doğrulanıyor…
+                  Google doğrulaması yapılıyor…
                 </p>
               )}
 
@@ -380,7 +436,7 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
                         }}
                         className="text-[11px] font-bold text-indigo-600 hover:underline"
                       >
-                        ⚙️ Google girişini kur
+                        ⚙️ İstemci kimliği ile giriş (isteğe bağlı)
                       </button>
                     )}
                   </div>

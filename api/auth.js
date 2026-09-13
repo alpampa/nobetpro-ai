@@ -21,9 +21,17 @@ const CONFIG_PATH = 'config/auth.json';
 const APPROVAL_PATH = 'config/approval.json';
 const JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+/**
+ * Firebase ID belirteçleri, Google'ın "securetoken" sertifikalarıyla imzalanır.
+ * Okulun kendi Firebase projesi kullanılır (istemci kimliği oluşturma zorunluluğu yoktur).
+ */
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'okulnobetci';
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 const MAX_EMAILS = 40;
 
 let jwksCache = { fetchedAt: 0, keys: [] };
+let certsCache = { fetchedAt: 0, map: {} };
 
 function sendJson(res, status, payload) {
   res.statusCode = status;
@@ -70,6 +78,22 @@ function b64urlToBuffer(input) {
   return Buffer.from(normalized, 'base64');
 }
 
+/**
+ * Belirtecin `iss` (kaynak) alanını okur.
+ * DİKKAT: JWT gövdesi base64url ile kodludur; `iss` değeri belirteç metninde DÜZ olarak
+ * geçmez. Bu yüzden tür ayrımı metin aramasıyla DEĞİL, alan çözülerek yapılır.
+ */
+function tokenIssuer(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return '';
+  try {
+    const payload = JSON.parse(b64urlToBuffer(parts[1]).toString('utf8'));
+    return String(payload?.iss || '');
+  } catch {
+    return '';
+  }
+}
+
 /** Google açık anahtarları (1 saat önbelleklenir). */
 async function getGoogleKeys() {
   if (jwksCache.keys.length && Date.now() - jwksCache.fetchedAt < 3600_000) {
@@ -84,6 +108,144 @@ async function getGoogleKeys() {
     return jwksCache.keys;
   } catch {
     return jwksCache.keys;
+  }
+}
+
+/**
+ * Firebase ID belirtecini doğrular (Google "securetoken" sertifikalarıyla, RS256).
+ * Beklenen alanlar: `iss = https://securetoken.google.com/{proje}`, `aud = {proje}`,
+ * `sub` dolu, `firebase.sign_in_provider = google.com`.
+ */
+async function verifyFirebaseIdToken(idToken, projectId) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) return { ok: false, error: 'Geçersiz kimlik belirteci.' };
+  const [headerPart, payloadPart, signaturePart] = parts;
+
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(b64urlToBuffer(headerPart).toString('utf8'));
+    payload = JSON.parse(b64urlToBuffer(payloadPart).toString('utf8'));
+  } catch {
+    return { ok: false, error: 'Kimlik belirteci okunamadı.' };
+  }
+
+  if (header?.alg !== 'RS256') return { ok: false, error: 'Beklenmeyen imza algoritması.' };
+  if (String(payload?.iss || '') !== `https://securetoken.google.com/${projectId}`) {
+    return { ok: false, error: 'Belirteç beklenen Firebase projesinden değil.' };
+  }
+
+  const pem = (await getFirebaseCerts())[header?.kid];
+  if (!pem) return { ok: false, error: 'Firebase imza sertifikası bulunamadı.' };
+
+  let signatureOk = false;
+  try {
+    await ensureWebCrypto();
+    signatureOk = await verifyWithCrypto(
+      pem,
+      Buffer.from(`${headerPart}.${payloadPart}`, 'utf8'),
+      b64urlToBuffer(signaturePart)
+    );
+  } catch {
+    signatureOk = false;
+  }
+  if (!signatureOk) return { ok: false, error: 'Belirteç imzası doğrulanamadı.' };
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!payload?.exp || payload.exp < nowSeconds) {
+    return { ok: false, error: 'Oturumunuzun süresi dolmuş. Tekrar giriş yapın.' };
+  }
+  if (payload.iat && payload.iat > nowSeconds + 300) {
+    return { ok: false, error: 'Belirteç zamanı geçersiz.' };
+  }
+
+  const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!audiences.includes(projectId)) {
+    return { ok: false, error: 'Bu giriş bu uygulama için düzenlenmemiş.' };
+  }
+  if (!payload.sub) return { ok: false, error: 'Belirteçte kullanıcı kimliği yok.' };
+
+  const provider = payload?.firebase?.sign_in_provider;
+  if (provider && provider !== 'google.com') {
+    return { ok: false, error: 'Giriş yalnızca Google hesabı ile yapılabilir.' };
+  }
+
+  const email = cleanText(payload.email, 200).toLowerCase();
+  if (!email) return { ok: false, error: 'Belirteçte e-posta adresi bulunamadı.' };
+  if (payload.email_verified === false) {
+    return { ok: false, error: 'Google hesabınızın e-posta adresi doğrulanmamış.' };
+  }
+
+  return {
+    ok: true,
+    identity: {
+      email,
+      name: cleanText(payload.name, 120) || email,
+      picture: typeof payload.picture === 'string' ? payload.picture : undefined,
+    },
+  };
+}
+
+/**
+ * İmza doğrulama: önce Node `crypto`, olmazsa Web Crypto (Edge runtime uyumluluğu).
+ * Sertifika PEM biçimindedir; Web Crypto PEM'i doğrudan kabul etmez, bu yüzden DER'e çevrilir.
+ */
+let webCryptoReady = null;
+
+async function ensureWebCrypto() {
+  if (webCryptoReady) return webCryptoReady;
+  const subtle =
+    typeof globalThis.crypto?.subtle !== 'undefined' ? globalThis.crypto.subtle : null;
+  webCryptoReady = subtle ? { subtle } : null;
+  return webCryptoReady;
+}
+
+async function verifyWithCrypto(pem, data, signature) {
+  if (typeof verifySignature === 'function') {
+    try {
+      const key = createPublicKey(pem);
+      return verifySignature('RSA-SHA256', data, key, signature);
+    } catch {
+      /* Web Crypto'ya düş */
+    }
+  }
+  const wc = await ensureWebCrypto();
+  if (!wc) return false;
+  const der = pemToDer(pem);
+  const key = await wc.subtle.importKey(
+    'spki',
+    der,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['verify']
+  );
+  return wc.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, data);
+}
+
+/** PEM gövdesini DER baytlarına çevirir. */
+function pemToDer(pem) {
+  const body = String(pem)
+    .replace(/-----BEGIN CERTIFICATE-----/, '')
+    .replace(/-----END CERTIFICATE-----/, '')
+    .replace(/\s+/g, '');
+  return Buffer.from(body, 'base64');
+}
+
+/** Firebase imza sertifikaları (1 saat önbelleklenir). */
+async function getFirebaseCerts() {
+  if (Object.keys(certsCache.map).length && Date.now() - certsCache.fetchedAt < 3600_000) {
+    return certsCache.map;
+  }
+  try {
+    const res = await fetch(FIREBASE_CERTS_URL);
+    if (!res.ok) return certsCache.map;
+    const body = await res.json();
+    if (body && typeof body === 'object') {
+      certsCache = { fetchedAt: Date.now(), map: body };
+    }
+    return certsCache.map;
+  } catch {
+    return certsCache.map;
   }
 }
 
@@ -212,11 +374,21 @@ export default async function handler(req, res) {
     return;
   }
 
-  // --- Google ID belirtecini doğrula -------------------------------------
+  // --- Google / Firebase ID belirtecini doğrula ---------------------------
   if (action === 'verify') {
     const cfg = await readRepoJson(CONFIG_PATH);
     const clientId = cleanText(cfg?.clientId, 200);
-    const result = await verifyGoogleIdToken(body.credential, clientId);
+    const credential = String(body.credential || '');
+
+    // Belirteç hangi kaynaktan? Firebase (`securetoken`) mi, yoksa doğrudan Google mı?
+    // Ayrim `iss` alanı okunarak yapılır — istemcinin `mode` ipucuna GÜVENİLMEZ.
+    const issuer = tokenIssuer(credential);
+    const isFirebase = issuer.startsWith('https://securetoken.google.com/');
+    const projectId = cleanText(cfg?.firebaseProjectId, 80) || FIREBASE_PROJECT_ID;
+    const result = isFirebase
+      ? await verifyFirebaseIdToken(credential, projectId)
+      : await verifyGoogleIdToken(credential, clientId);
+
     if (!result.ok) {
       sendJson(res, 403, { ok: false, error: result.error });
       return;
