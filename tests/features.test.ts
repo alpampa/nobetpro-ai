@@ -1218,6 +1218,68 @@ console.log('================================================================');
   );
 }
 
+// ---------------------------------------------------------------- F29
+{
+  // KESİN KURAL: Bir haftada/birimde yuva sayısı kadroya eşit veya fazlaysa HERKESE en az 1
+  // nöbet verilmeden kimseye çift nöbet yazılamaz.
+  // Senaryo: Ekim 2026, İlkokul 8 kişi. 4. hafta 29 Ekim tatili → 4 iş günü × 2 alan = 8 yuva,
+  // 8 öğretmen → herkese TAM 1 nöbet olmalı. (Önceden Çiğdem 2, Tülay 0 idi.)
+  const teachers = DEMO_TEACHERS.filter((t) => t.id !== '1769939609376.898');
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'hafta-adaleti', startDate: '2026-10-05', endDate: '2026-10-30', includeWeekends: false },
+    teachers,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+
+  const wk = (d: string) => {
+    const dt = new Date(d + 'T00:00:00');
+    return `${dt.getFullYear()}-${String(getWeekNumber(dt)).padStart(2, '0')}`;
+  };
+
+  let problems = 0;
+  let shortWeekIlkokulCounts: number[] = [];
+  const weeks = Array.from(new Set(plan.assignments.map((a) => wk(a.date)))).sort();
+
+  weeks.forEach((w) => {
+    const inWeek = plan.assignments.filter((a) => wk(a.date) === w);
+    ['İlkokul', 'Okul Öncesi', 'Özel Eğitim'].forEach((block) => {
+      const staff = teachers.filter(
+        (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === block
+      );
+      const countOf = (t: Teacher) => inWeek.filter((a) => a.teacherId === t.id).length;
+      const counts = staff.map(countOf);
+      const zeros = counts.filter((c) => c === 0).length;
+      const multis = counts.filter((c) => c >= 2).length;
+      // Biri 2+ alırken başkası 0 ise kapsama adaleti ihlali
+      if (zeros > 0 && multis > 0) problems += 1;
+      const slots = inWeek.filter((a) => {
+        const t = teachers.find((x) => x.id === a.teacherId);
+        return t ? teacherBlock(t) === block : false;
+      }).length;
+      if (slots >= staff.length && zeros > 0) problems += 1;
+
+      if (w === '2026-44' && block === 'İlkokul') shortWeekIlkokulCounts = counts;
+    });
+  });
+
+  const empty = plan.assignments.filter((a) => !a.teacherId).length;
+  const allOneInShortWeek =
+    shortWeekIlkokulCounts.length > 0 && shortWeekIlkokulCounts.every((c) => c === 1);
+
+  record(
+    'F29',
+    'Kısa haftada (29 Ekim) herkese 1 nöbet: biri çift alırken kimse boşta kalmaz',
+    problems === 0 && allOneInShortWeek && empty === 0,
+    [
+      `Kapsama ihlali olan hafta/birim: ${problems} (0 olmalı)`,
+      `2026-44 İlkokul kişi başı nöbet: ${shortWeekIlkokulCounts.join(', ')} (hepsi 1 olmalı)`,
+      `Boş yuva: ${empty} (0 olmalı) | Toplam kart: ${plan.assignments.length}`,
+    ]
+  );
+}
+
 const failed = checks.filter((c) => !c.pass);
 console.log('\n================================================================');
 console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);

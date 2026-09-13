@@ -79,6 +79,156 @@ function sameAreaRepeatCount(areaIds: string[]): number {
   return bad;
 }
 
+/**
+ * HAFTALIK KAPSAMA ADALETİ — KESİN KURAL
+ * ---------------------------------------
+ * Bir haftada, bir birimde nöbet YUVASI sayısı kadroya eşit veya fazlaysa HERKES en az 1 nöbet
+ * almalıdır; kimse 1 nöbet almadan başkasına 2. nöbet yazılamaz.
+ *
+ * Kısa haftalarda (bayram/tatil) bu kritik hâle gelir: ör. 29 Ekim nedeniyle 4 iş günü × 2 alan
+ * = 8 yuva ve 8 öğretmen varsa herkese TAM 1 nöbet yazılmalıdır. Motorun son çare fazları
+ * açgözlü (greedy) ilerlediği için birine 2, diğerine 0 yazabiliyordu.
+ *
+ * Bu geçiş, fazla nöbeti olan öğretmenden hiç nöbeti olmayan öğretmene **devir** yapar.
+ * (Takastan farkı: nöbet SAYISI değişir — bu, kapsama adaleti için gerekli ve istenen davranıştır.)
+ * Yalnızca kurallara uygun ve ihlal puanını artırmayan devirler kabul edilir.
+ */
+function repairWeeklyCoverage(
+  assignments: DutyAssignment[],
+  teachers: Teacher[],
+  teacherMap: Map<string, Teacher>,
+  teacherBlockOf: (id: string) => string,
+  canTeacherTake: (id: string, target: DutyAssignment) => boolean,
+  teacherScore: (id: string) => number
+): number {
+  const staff = teachers.filter(
+    (t) => t.active && t.role !== 'Müdür Yardımcısı' && !isSingleAreaBlock(teacherBlockOf(t.id))
+  );
+  if (staff.length === 0) return 0;
+
+  const movable = (a: DutyAssignment) => !!a.teacherId && !a.isLocked && !a.manuallyCleared;
+
+  const snapshotOf = (x: DutyAssignment) => ({
+    teacherId: x.teacherId,
+    teacherName: x.teacherName,
+    teacherRole: x.teacherRole,
+    explanation: x.explanation,
+  });
+  const restoreOf = (x: DutyAssignment, s: ReturnType<typeof snapshotOf>) => {
+    x.teacherId = s.teacherId;
+    x.teacherName = s.teacherName;
+    x.teacherRole = s.teacherRole;
+    x.explanation = s.explanation;
+  };
+  const assignTo = (id: string, a: DutyAssignment) => {
+    const t = teacherMap.get(id);
+    if (!t) return;
+    a.teacherId = id;
+    a.teacherName = t.name;
+    a.teacherRole = t.role;
+    a.explanation = undefined;
+  };
+
+  const weekKeys = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();
+  let transfers = 0;
+
+  for (const wk of weekKeys) {
+    const blocks = Array.from(new Set(staff.map((t) => teacherBlockOf(t.id))));
+
+    for (const block of blocks) {
+      const blockStaff = staff.filter((t) => teacherBlockOf(t.id) === block);
+      if (blockStaff.length < 2) continue;
+
+      const weekOf = (id: string) =>
+        assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === wk && movable(a));
+
+      /**
+       * `id` bu nöbeti alması temel kurallara uygun mu? (müsaitlik/izin/muafiyet/sabit alan/birim)
+       */
+      const canTake = (id: string, d: DutyAssignment): boolean => canTeacherTake(id, d);
+
+      let guard = 0;
+      while (guard < 200) {
+        guard += 1;
+
+        const zeros = blockStaff.filter((t) => weekOf(t.id).length === 0);
+        if (zeros.length === 0) break;
+
+        let moved = false;
+
+        for (const zero of zeros) {
+          if (moved) break;
+
+          // ZİNCİR ARAMA (augmenting path): nöbetsiz öğretmenden başlayıp haftada 2+ nöbeti
+          // olan bir öğretmene ulaşan devir zinciri.
+          //
+          // ÖNEMLİ: Zincir adımları "mevcut duruma göre" değerlendirilemez; çünkü bir
+          // öğretmen kendi nöbetini devredince ESKİ nöbeti kalkar. Bu yüzden adımlar yalnızca
+          // temel kurallarla (müsaitlik/izin/muafiyet/sabit alan/birim) süzülür; ardından
+          // zincir bir bütün olarak uygulanıp ihlal puanı kontrol edilir, artarsa geri alınır.
+          const parent = new Map<string, { from: string; assignment: DutyAssignment }>();
+          const visited = new Set<string>([zero.id]);
+          const queue: string[] = [zero.id];
+          const targets: string[] = [];
+
+          while (queue.length > 0) {
+            const cur = queue.shift() as string;
+            for (const other of blockStaff) {
+              if (visited.has(other.id)) continue;
+              const duties = weekOf(other.id);
+              if (duties.length === 0) continue;
+              const candidate = duties.find((d) => canTake(cur, d));
+              if (!candidate) continue;
+              visited.add(other.id);
+              parent.set(other.id, { from: cur, assignment: candidate });
+              if (duties.length >= 2) targets.push(other.id);
+              else queue.push(other.id);
+            }
+          }
+
+          if (targets.length === 0) continue;
+
+          let solved = false;
+          for (const targetId of targets) {
+            // Zinciri geri izle: hedeften nöbetsize doğru
+            const chain: { from: string; assignment: DutyAssignment }[] = [];
+            let node: string | undefined = targetId;
+            while (node && parent.has(node)) {
+              const p = parent.get(node) as { from: string; assignment: DutyAssignment };
+              chain.push(p);
+              node = p.from;
+            }
+            if (node !== zero.id) continue; // zincir nöbetsize ulaşmıyor
+
+            const involved = Array.from(
+              new Set(chain.flatMap((c) => [c.from, c.assignment.teacherId || '']))
+            );
+            const before = involved.reduce((s, id) => s + (id ? teacherScore(id) : 0), 0);
+
+            const snaps = chain.map((c) => ({ a: c.assignment, s: snapshotOf(c.assignment) }));
+            chain.forEach((c) => assignTo(c.from, c.assignment));
+            const after = involved.reduce((s, id) => s + (id ? teacherScore(id) : 0), 0);
+
+            if (after <= before) {
+              moved = true;
+              solved = true;
+              transfers += 1;
+              break;
+            }
+
+            // İhlal artıyor → bu zinciri geri al, başka hedefi dene
+            snaps.forEach((x) => restoreOf(x.a, x.s));
+          }
+        }
+
+        if (!moved) break;
+      }
+    }
+  }
+
+  return transfers;
+}
+
 export function repairPlanRotations(
   plan: DutyPlan,
   teachers: Teacher[],
@@ -103,6 +253,10 @@ export function repairPlanRotations(
     !!a.teacherId && !a.isLocked && !a.manuallyCleared && teacherMap.has(a.teacherId);
 
   const ofTeacher = (id: string) => assignments.filter((x) => x.teacherId === id);
+  const teacherBlockOf = (id: string) => {
+    const t = teacherMap.get(id);
+    return t ? teacherBlock(t) : 'İlkokul';
+  };
 
   /** Bir öğretmen için ihlal puanı (0 = kusursuz). */
   const teacherScore = (id: string): number => {
@@ -180,6 +334,18 @@ export function repairPlanRotations(
   };
 
   const MAX_ITER = 400;
+
+  // 1) HAFTALIK KAPSAMA ADALETİ: "herkese 1 nöbet vermeden çift nöbet yok"
+  repairWeeklyCoverage(
+    assignments,
+    teachers,
+    teacherMap,
+    teacherBlockOf,
+    canTeacherTake,
+    teacherScore
+  );
+
+  // 2) ROTASYON ONARIMI: aynı hafta aynı alan ve önlenebilir üst üste gün (yük-nötr takas)
   for (let iter = 0; iter < MAX_ITER; iter += 1) {
     const problematic = teachers
       .filter((t) => {

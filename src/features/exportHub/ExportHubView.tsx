@@ -26,6 +26,7 @@ import {
   copyShareableLink,
   formatDistrictLine,
   sortTeachersForReport,
+  toLocalDateISO,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
@@ -100,7 +101,30 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   }
 
   // Benzersiz tarihler ve Hafta Grupları
-  const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
+  //
+  // ÖNEMLİ: Tatil günleri nöbet ÜRETMEDİĞİ için eskiden çizelgede hiç görünmüyordu;
+  // kullanıcı "29 Ekim nerede?" diye soruyordu. Artık aralıktaki resmî tatil günleri de
+  // listeye eklenir ve tabloda "MEB RESMİ TATİL — NÖBET VERİLMEZ" satırı olarak gösterilir.
+  const dutyDates = Array.from(new Set(plan.assignments.map((a) => a.date)));
+  const dutyDateSet = new Set(dutyDates);
+  const holidayDates: string[] = [];
+  {
+    const start = new Date(plan.startDate + 'T00:00:00');
+    const end = new Date(plan.endDate + 'T00:00:00');
+    const cursor = new Date(start);
+    while (cursor.getTime() <= end.getTime()) {
+      const dow = cursor.getDay();
+      const iso = toLocalDateISO(cursor);
+      if (dow >= 1 && dow <= 5 && !dutyDateSet.has(iso)) {
+        const holiday = calendar.find(
+          (h) => h.isNoDutyDay && iso >= h.startDate && iso <= h.endDate
+        );
+        if (holiday) holidayDates.push(iso);
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+  }
+  const uniqueDates = Array.from(new Set([...dutyDates, ...holidayDates])).sort();
   const weekGroups = groupDatesByWeek(uniqueDates);
 
   // Aktif Müdür Yardımcıları ve Tek/Çoklu Md Yrd Tespiti
@@ -470,13 +494,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
           {/* Signature Block (Sayfa 1 Altı) */}
           <div className={`flex justify-between items-end ${isCompact ? 'pt-2' : 'pt-5'} font-serif`}>
-            {/* Hazırlayan */}
+            {/* Hazırlayan — rapor sayfasıyla AYNI boyut (mühür büyütüldü) */}
             <SignatureBlock
               date={documentDate}
               name={singleVpName}
               title={school.mudurYrdUnvan}
               signature={school.mudurYrdImza}
-              compact={isCompact}
+              compact={false}
             />
 
             {/* Onaylayan (Okul Müdürü) */}
@@ -485,7 +509,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               name={school.mudurAdi}
               title={school.mudurUnvan}
               signature={school.mudurImza}
-              compact={isCompact}
+              compact={false}
             />
           </div>
         </div>

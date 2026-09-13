@@ -126,7 +126,11 @@ uyarı bandı gösterir.
 
 ## 3. Değişmez iş kuralları (nöbet planlama)
 
-- Her öğretmen **her hafta en az 1 nöbet** alır (Adalet 1. kural).
+- Her öğretmen **her hafta en az 1 nöbet** alır (Adalet 1. kural). **KESİN:** Bir haftada bir
+  birimde yuva sayısı kadroya eşit/fazlaysa **herkese 1 nöbet verilmeden kimseye çift nöbet
+  yazılamaz**.`RotationRepair.repairWeeklyCoverage` bunu zincirleme (augmenting path) devirle
+  garanti eder: fazla nöbet, nöbetsiz öğretmene aktarılır (gerekirse ara öğretmen üzerinden).
+  Kısa haftalarda (bayram/tatil) çift nöbetler sonraki haftalara kaydırılır. Bekçi testleri: F29.
 - **"Atanmadı" / boş yuva kabul edilemez** (0 boş yuva).
 - **Müdür yardımcısına normal nöbet yazılmaz.**
 - **Her birim kendi içinde** nöbet tutar (İlkokul / Okul Öncesi / Özel Eğitim ayrı).
@@ -173,5 +177,5 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **58** test:
-  engine 11, units 6, violations 7, features 29, backup 5); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **59** test:
+  engine 11, units 6, violations 7, features 30, backup 5); testleri kırmadan ilerle.
