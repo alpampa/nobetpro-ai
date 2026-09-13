@@ -570,6 +570,24 @@ function encodeShareCode(okulAdi: string, startDate: string): string {
   }
 }
 
+/**
+ * KISA PAYLAŞIM YOLU (kök-göreli): `/p/{planId}` (+ kişisel bağlantıda `?t={teacherId}`).
+ *
+ * Öğretmen bağlantısı bu kadar kısa olmalıdır; okul adı ve çizelge başlığı URL'de
+ * TAŞINMAZ. Önizleme başlığını sunucu fonksiyonu (`api/share.js`) çizelgenin paylaşım
+ * deposundaki kaydından üretir.
+ */
+export function buildSharePath(planId: string, teacherId?: string): string {
+  const base = `/p/${encodeURIComponent(planId)}`;
+  return teacherId ? `${base}?t=${encodeURIComponent(teacherId)}` : base;
+}
+
+/** Tam kısa paylaşım bağlantısı. */
+export function getShareUrl(planId: string, teacherId?: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}${buildSharePath(planId, teacherId)}`;
+}
+
 /** Kısa (ve URL-güvenli) öğretmen paylaşım bağlantısını üretir. */
 export function getShortShareUrl(
   planId: string,

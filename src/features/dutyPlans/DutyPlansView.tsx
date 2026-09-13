@@ -51,11 +51,14 @@ import {
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
   copyShareMessage,
+  buildShareMessage,
+  getShareUrl,
   getShortShareUrl,
   shareTitleForPlan,
   planTitleForMonth,
   sortTeachersForReport,
 } from '../../lib/utils';
+import { publishSharedPlan } from '../../services/shareService';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { ViolationEngine, ViolationCategory } from '../../engine/scheduling/ViolationEngine';
 import { ViolationReportModal } from './ViolationReportModal';
@@ -109,6 +112,8 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [isDoubleDutyModalOpen, setIsDoubleDutyModalOpen] = useState(false);
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [isApprovedCheck, setIsApprovedCheck] = useState(false);
+  /** Paylaşım bağlantısı hazırlanırken (çizelge sunucuya yüklenirken) düğme kilitlenir. */
+  const [isSharePublishing, setIsSharePublishing] = useState(false);
 
   // Düzenleme Modalı State'i
   const [editingAssignment, setEditingAssignment] = useState<DutyAssignment | null>(null);
@@ -249,6 +254,38 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       isTableLocked: next,
       tableLockedAt: next ? new Date().toISOString() : undefined,
     });
+  };
+
+  /**
+   * ÖĞRETMEN İZLEME BAĞLANTISI
+   * --------------------------
+   * Bağlantı kopyalanmadan önce çizelge sunucu deposuna yüklenir; böylece öğretmenin
+   * telefonunda / WhatsApp tarayıcısında da açılır. Yükleme başarısız olursa durum
+   * açıkça bildirilir ve eski (yalnızca bu cihazda açılan) bağlantı kopyalanır.
+   */
+  const handleCopyShareLink = async () => {
+    if (!plan) return;
+    const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
+    setIsSharePublishing(true);
+    const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
+    setIsSharePublishing(false);
+
+    const message = buildShareMessage(fullTitle, getShareUrl(plan.id));
+    copyShareMessage(fullTitle, getShareUrl(plan.id));
+
+    if (result.ok) {
+      alert(
+        `✅ Paylaşım mesajı panoya kopyalandı ve çizelge sunucuya yüklendi.\n\n${message}\n\n` +
+          'Bu bağlantı HER CİHAZDA açılır: öğretmenler yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.'
+      );
+    } else {
+      const fallbackTitle = fullTitle;
+      const fallbackUrl = getShortShareUrl(plan.id, school.okulAdi, plan.startDate);
+      alert(
+        `⚠️ Çizelge sunucuya yüklenemedi: ${result.error || 'bilinmeyen hata'}\n\n` +
+          `Bağlantı yine de kopyalandı; ancak yalnızca bu cihazda açılır.\n\n${buildShareMessage(fallbackTitle, fallbackUrl)}`
+      );
+    }
   };
 
   // Kilit Aç / Kapat (elle boşaltılmış hücrenin kilidi açılırsa yeniden planlanabilir hale döner)
@@ -773,21 +810,13 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             {isTableLocked ? 'Tablo Kilidini Aç' : 'Çizelgeyi Kilitle'}
           </Button>
           <Button
-            onClick={() => {
-              // Kısa, URL-güvenli link + KESİN KURAL başlığı:
-              //   "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
-              const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
-              const url = getShortShareUrl(plan.id, school.okulAdi, plan.startDate);
-              const message = copyShareMessage(fullTitle, url);
-              alert(
-                `Paylaşım mesajı panoya kopyalandı! WhatsApp'a yapıştırın:\n\n${message}\n\nÖğretmenler yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.`
-              );
-            }}
+            onClick={handleCopyShareLink}
+            disabled={isSharePublishing}
             variant="outline"
             size="sm"
             icon={<Link className="w-4 h-4 text-indigo-600" />}
           >
-            Öğretmen İzleme Linki
+            {isSharePublishing ? 'Paylaşıma hazırlanıyor…' : 'Öğretmen İzleme Linki'}
           </Button>
           <Button
             onClick={() => setIsDoubleDutyModalOpen(true)}

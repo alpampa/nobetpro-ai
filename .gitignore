@@ -91,3 +91,6 @@ tests/hafta-adaleti-diag.cjs
 tests/alan-rotasyon-diag.cjs
 tests/cift-nobet-diag.cjs
 tests/rules-guard.test.cjs
+
+# paylaşım testi çıktısı
+tests/share.test.cjs

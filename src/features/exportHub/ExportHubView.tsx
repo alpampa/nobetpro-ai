@@ -26,6 +26,8 @@ import {
   getWeeklyTeacherDutyCounts,
   copyShareableLink,
   copyShareMessage,
+  buildShareMessage,
+  getShareUrl,
   getShortShareUrl,
   shareTitleForPlan,
   formatDistrictLine,
@@ -35,6 +37,7 @@ import {
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
+import { publishSharedPlan } from '../../services/shareService';
 
 interface ExportHubViewProps {
   school: SchoolProfile;
@@ -114,6 +117,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);
   /** Paylaşılacak kişisel izleme bağlantısı için seçilen öğretmen ("" = genel link). */
   const [linkTeacherId, setLinkTeacherId] = useState('');
+  /** Paylaşım bağlantısı hazırlanırken (çizelge sunucuya yüklenirken) düğme kilitlenir. */
+  const [sharePublishing, setSharePublishing] = useState(false);
 
   if (!plan) {
     return (
@@ -309,6 +314,39 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     window.print();
   };
 
+  /**
+   * ÖĞRETMEN İZLEME BAĞLANTISI
+   * --------------------------
+   * Bağlantıyı kopyalamadan önce çizelge sunucu deposuna yüklenir; böylece bağlantı
+   * öğretmenin telefonunda / WhatsApp tarayıcısında da açılır. Yükleme başarısız olursa
+   * (ör. ağ yok) bağlantı yine kopyalanır ve durum açıkça bildirilir.
+   */
+  const handleCopyShareLink = async () => {
+    const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
+    setSharePublishing(true);
+    const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
+    setSharePublishing(false);
+
+    const url = getShareUrl(plan.id, linkTeacherId || undefined);
+    const message = buildShareMessage(fullTitle, url);
+    copyShareMessage(fullTitle, url);
+
+    if (result.ok) {
+      alert(
+        `✅ Paylaşım mesajı panoya kopyalandı ve çizelge sunucuya yüklendi.\n\n${message}\n\n` +
+          'Bu bağlantı HER CİHAZDA açılır: öğretmen yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.'
+      );
+    } else {
+      const fallback = getShortShareUrl(plan.id, school.okulAdi, plan.startDate, linkTeacherId || undefined);
+      const fallbackMessage = buildShareMessage(fullTitle, fallback);
+      copyShareMessage(fullTitle, fallback);
+      alert(
+        `⚠️ Çizelge sunucuya yüklenemedi: ${result.error || 'bilinmeyen hata'}\n\n` +
+          `Bağlantı yine de kopyalandı; ancak yalnızca bu cihazda açılır.\n\n${fallbackMessage}`
+      );
+    }
+  };
+
   let globalDayCounter = 0;
 
   return (
@@ -346,19 +384,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             ))}
           </select>
           <Button
-            onClick={() => {
-              const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
-              const url = getShortShareUrl(plan.id, school.okulAdi, plan.startDate, linkTeacherId || undefined);
-              const message = copyShareMessage(fullTitle, url);
-              alert(
-                `Paylaşım mesajı panoya kopyalandı! WhatsApp'a yapıştırın:\n\n${message}\n\nBu bağlantıyı açan öğretmen, çizelgenin en üstünde yalnızca KENDİ nöbet günlerini görür; yönetim panelini göremez.`
-              );
-            }}
+            onClick={handleCopyShareLink}
+            disabled={sharePublishing}
             variant="outline"
             size="sm"
             icon={<Link className="w-4 h-4 text-indigo-600" />}
           >
-            {linkTeacherId ? 'Kişisel Linki Kopyala' : 'Öğretmen İzleme Linki'}
+            {sharePublishing
+              ? 'Paylaşıma hazırlanıyor…'
+              : linkTeacherId
+                ? 'Kişisel Linki Kopyala'
+                : 'Öğretmen İzleme Linki'}
           </Button>
           <Button
             onClick={() => setIsDirectiveOpen(true)}

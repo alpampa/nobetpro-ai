@@ -9,8 +9,13 @@
  * Gerçek kullanıcı (tarayıcı) ise aynı bağlantıyla uygulamaya yönlendirilir; uygulama
  * öğretmen görünümünü açar (#cizelge=...&t=...).
  *
- * Not: `baslik`/`okul` yalnızca GÖRÜNTÜLEME amaçlıdır; hiçbir veri sunucuda saklanmaz.
+ * KISA BAĞLANTI: `/p/{planId}` biçimindeki kısa bağlantıda okul adı ve çizelge başlığı
+ * URL'de taşınmaz; önizleme başlığı, çizelgenin sunucu deposundan (shares/{planId}.json)
+ * okunan `okul` + `baslik` alanlarından üretilir. Böylece bağlantı kısa kalır ve
+ * metin içine yapıştırıldığında okul adı + çizelge başlığı görünür.
  */
+
+import { readShare } from './_store.js';
 
 /** HTML kaçışı — başlık ve okul adı kullanıcı girdisidir. */
 function esc(value) {
@@ -22,7 +27,7 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host || 'nobetpro-ai.vercel.app'}`);
 
   /** base64url kodu çöz: "{Okul}|{YIL}|{Ay No}" */
@@ -65,18 +70,33 @@ export default function handler(req, res) {
   const teacherId = (url.searchParams.get('t') || '').trim();
   const personal = url.searchParams.get('kisisel') === '1';
 
-  // Hash'e çevirerek uygulamayı aç (öğretmen görünümü)
-  const hashParams = new URLSearchParams();
-  if (planId) hashParams.set('cizelge', planId);
-  if (teacherId) hashParams.set('t', teacherId);
-  const appTarget = `/#${hashParams.toString()}`;
-
   if (!planId) {
     res.statusCode = 302;
     res.setHeader('Location', '/');
     res.end();
     return;
   }
+
+  // Okul adı ve/veya başlık URL'de yoksa (kısa bağlantı) sunucu deposundan tamamlanır.
+  // Depo erişilemezse bağlantı yine de açılır; yalnızca önizleme başlığı genel kalır.
+  if (!okul || !baslik) {
+    try {
+      const record = await readShare(planId);
+      if (record) {
+        if (!okul && record.okul) okul = String(record.okul).slice(0, 120);
+        if (!baslik && record.baslik) baslik = String(record.baslik).slice(0, 120);
+      }
+    } catch {
+      /* yoksay — önizleme başlığı genel kalır, bağlantı çalışır */
+    }
+  }
+
+  // Hash'e çevirerek uygulamayı aç (öğretmen görünümü). Paylaşılan çizelge verisi
+  // uygulama tarafından `/api/plan?id={planId}` ile çekildiği için URL'de taşınmaz.
+  const hashParams = new URLSearchParams();
+  hashParams.set('cizelge', planId);
+  if (teacherId) hashParams.set('t', teacherId);
+  const appTarget = `/#${hashParams.toString()}`;
 
   // KESİN KURAL: "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
   const fullTitle =

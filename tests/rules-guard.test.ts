@@ -16,11 +16,21 @@
  *   G8  Nöbet yeri rotasyonu A-B-A-B (üst üste aynı yer yok) — aylık plan
  *   G9  Çift nöbet rotasyonu (üst üste iki hafta çift nöbet yok)
  *   G10 Rapor sıralaması (İlkokul şube → branş → Okul Öncesi → Özel Eğitim → İdare)
+ *   G11 Paylaşım başlığı: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
+ *   G12 Paylaşılan çizelge kısa bağlantıyla ve KİŞİSEL VERİSİZ taşınır (her cihazda açılır)
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
-import { DEMO_TEACHERS, DEMO_AREAS } from '../src/services/demoDataService';
+import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
-import { sortTeachersForReport, getWeekNumber, teacherBlock, shareTitleForPlan, shareHeadingForPlan } from '../src/lib/utils';
+import {
+  sortTeachersForReport,
+  getWeekNumber,
+  teacherBlock,
+  shareTitleForPlan,
+  shareHeadingForPlan,
+  buildSharePath,
+} from '../src/lib/utils';
+import { buildSharedPayload, encodeSharedPayload, decodeSharedPayload } from '../src/services/shareService';
 import type { DutyArea, DutyPlan, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -368,6 +378,52 @@ const canTakeDouble = (t: Teacher): boolean => {
     `Okul adı hariç başlık: ${shareHeadingForPlan('2026-09-14')}`,
     `Platform adı görünmüyor: ${noBrand ? 'evet' : 'HAYIR'}`,
   ]);
+}
+
+// ---------------------------------------------------------------- G12
+{
+  // KESİN KURAL: Paylaşılan çizelge (a) KISA bağlantıyla taşınır, (b) okul adı/başlık URL'de
+  // ham hâlde bulunmaz, (c) kişisel veri (telefon, e-posta, TC, izin/geçmiş) İÇERMEZ.
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'g12', startDate: '2026-09-14', endDate: '2026-10-02', includeWeekends: false },
+    DEMO_TEACHERS,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+  const source = {
+    school: DEMO_SCHOOL,
+    teachers: DEMO_TEACHERS.map((t, i) =>
+      i === 0 ? { ...t, phone: '0555-111-22-33', nationalId: '99988877766' } : t
+    ),
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+  };
+  const payload = buildSharedPayload(source, plan);
+  const code = encodeSharedPayload(payload);
+  const decoded = decodeSharedPayload(code);
+
+  const path = buildSharePath(plan.id);
+  const shortLink = path === `/p/${plan.id}` && !/okul=|baslik=/.test(path);
+  const roundTrip = !!decoded && decoded.plan.assignments.length === plan.assignments.length;
+  const json = JSON.stringify(payload);
+  const privateDataFree =
+    !json.includes('0555-111-22-33') &&
+    !json.includes('99988877766') &&
+    !/"phone"|"email"|"nationalId"|"dutyAreaHistory"|"leaves"|"exemptions"/.test(json);
+  const titleOk = payload.baslik === shareHeadingForPlan(plan.startDate);
+
+  record(
+    'G12',
+    'Paylaşılan çizelge kısa bağlantıyla ve kişisel verisiz taşınır (her cihazda açılır)',
+    shortLink && roundTrip && privateDataFree && titleOk,
+    [
+      `Kısa bağlantı: ${path}`,
+      `Kayıpsız tur: ${roundTrip ? 'evet' : 'HAYIR'} (${decoded?.plan.assignments.length ?? 0} görev)`,
+      `Kişisel veri içermiyor: ${privateDataFree ? 'evet' : 'HAYIR'}`,
+      `Başlık: ${payload.baslik}`,
+    ]
+  );
 }
 
 const failed = checks.filter((c) => !c.pass);

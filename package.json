@@ -11,6 +11,7 @@
     "test:backup": "esbuild tests/backup.test.ts --bundle --platform=node --format=cjs --outfile=tests/backup.test.cjs --log-level=error && node tests/backup.test.cjs",
     "test:violations": "esbuild tests/violations.test.ts --bundle --platform=node --format=cjs --outfile=tests/violations.test.cjs --log-level=error && node tests/violations.test.cjs",
     "test:features": "esbuild tests/features.test.ts --bundle --platform=node --format=cjs --outfile=tests/features.test.cjs --log-level=error && node tests/features.test.cjs",
+    "test:share": "esbuild tests/share.test.ts --bundle --platform=node --format=cjs --outfile=tests/share.test.cjs --log-level=error && node tests/share.test.cjs",
     "test:units": "esbuild tests/unit-isolation.test.ts --bundle --platform=node --format=cjs --outfile=tests/unit-isolation.test.cjs --log-level=error && node tests/unit-isolation.test.cjs",
     "test:eylul": "esbuild tests/eylul-olcum.ts --bundle --platform=node --format=cjs --outfile=tests/eylul-olcum.cjs --log-level=error && node tests/eylul-olcum.cjs",
     "test:donerli": "esbuild tests/ikili-donerli.ts --bundle --platform=node --format=cjs --outfile=tests/ikili-donerli.cjs --log-level=error && node tests/ikili-donerli.cjs",
@@ -24,7 +25,7 @@
     "test:guard": "esbuild tests/rules-guard.test.ts --bundle --platform=node --format=cjs --outfile=tests/rules-guard.test.cjs --log-level=error && node tests/rules-guard.test.cjs",
     "rules": "npm run test:guard && npm run test:alan && npm run test:alan2 && npm run test:cift",
     "test:hafta": "esbuild tests/hafta-adaleti-diag.ts --bundle --platform=node --format=cjs --outfile=tests/hafta-adaleti-diag.cjs --log-level=error && node tests/hafta-adaleti-diag.cjs",
-    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:donerli && npm run test:rotasyon && npm run test:guard"
+    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:share && npm run test:donerli && npm run test:rotasyon && npm run test:guard"
   },
   "dependencies": {
     "clsx": "^2.1.1",

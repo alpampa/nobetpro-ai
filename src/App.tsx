@@ -43,6 +43,7 @@ import {
   performYearRollover,
   YearRolloverSummary,
 } from './services/yearRolloverService';
+import { fetchSharedPlan, SharedPlanPayload } from './services/shareService';
 
 /** Bildirim merkezinde tutulacak en fazla kayıt (eskiler otomatik düşer). */
 const MAX_NOTIFICATIONS = 50;
@@ -102,6 +103,15 @@ export const App: React.FC = () => {
     if (typeof window === 'undefined') return null;
     return readHashParam('t') || readHashParam('ogretmen') || readHashParam('teacher');
   });
+
+  /**
+   * SUNUCUDAN GELEN PAYLAŞILAN ÇİZELGE
+   * ----------------------------------
+   * Çizelge bu cihazın deposunda yoksa (ör. öğretmenin telefonu) veri paylaşım
+   * deposundan indirilir; böylece bağlantı HER cihazda açılır.
+   */
+  const [sharedPayload, setSharedPayload] = useState<SharedPlanPayload | null>(null);
+  const [sharedLoading, setSharedLoading] = useState(false);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -335,9 +345,45 @@ export const App: React.FC = () => {
   // (tarayıcı sekmesi, PWA ve JavaScript çalıştıran önizlemeler bunu anında görür)
   useEffect(() => {
     if (!standalonePlanId) return;
-    const p = state.savedPlans.find((x) => x.id === standalonePlanId) || state.currentPlan;
-    setSharePreview(state.school.okulAdi, shareTitleForPlan(state.school.okulAdi, p?.startDate || ''));
-  }, [standalonePlanId, state.savedPlans, state.currentPlan, state.school.okulAdi]);
+    const localPlan =
+      state.savedPlans.find((x) => x.id === standalonePlanId) ||
+      (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
+    const school = localPlan ? state.school : sharedPayload?.school || state.school;
+    const startDate = localPlan?.startDate || sharedPayload?.plan.startDate || '';
+    setSharePreview(school.okulAdi, shareTitleForPlan(school.okulAdi, startDate));
+  }, [standalonePlanId, state.savedPlans, state.currentPlan, state.school, sharedPayload]);
+
+  /**
+   * PAYLAŞILAN ÇİZELGEYİ SUNUCUDAN ÇEK
+   * ----------------------------------
+   * Öğretmen bağlantısı (`/p/{planId}` → `#cizelge={planId}`) açıldığında çizelge o
+   * cihazın tarayıcı deposunda yoksa veri paylaşım deposundan indirilir.
+   */
+  useEffect(() => {
+    if (!standalonePlanId) {
+      setSharedPayload(null);
+      setSharedLoading(false);
+      return;
+    }
+    const localPlan =
+      state.savedPlans.find((x) => x.id === standalonePlanId) ||
+      (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
+    if (localPlan) {
+      setSharedPayload(null);
+      setSharedLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSharedLoading(true);
+    fetchSharedPlan(standalonePlanId).then((payload) => {
+      if (cancelled) return;
+      setSharedPayload(payload);
+      setSharedLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [standalonePlanId, state.savedPlans, state.currentPlan]);
 
   // ÖĞRETMEN DİREKT İZLEME MODU (URL'den #cizelge=plan-id ile gelindiğinde sadece resmi rapor açılır)
   //
@@ -345,28 +391,59 @@ export const App: React.FC = () => {
   // e-posta gönderimi, Excel indirme) burada YOKTUR. Öğretmen yalnızca resmî A4
   // çizelgesini + özet raporu görür ve tek tuşla yazdırır/PDF alır.
   if (standalonePlanId) {
-    // Plan YALNIZCA oluşturulduğu cihazın tarayıcı deposunda bulunur. Başka bir cihazda
-    // (ör. WhatsApp'ın kendi tarayıcısı) kayıt yoksa yanlış/boş bir çizelge göstermek yerine
-    // net bir bilgilendirme ekranı çıkarılır.
-    const savedPlan = state.savedPlans.find((p) => p.id === standalonePlanId);
-    const targetPlan =
-      savedPlan || (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
+    // 1) Çizelge bu cihazın deposunda varsa doğrudan gösterilir (yönetici cihazı).
+    // 2) Yoksa (öğretmenin telefonu) veri paylaşım deposundan indirilir.
+    const localPlan =
+      state.savedPlans.find((p) => p.id === standalonePlanId) ||
+      (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
 
-    if (!targetPlan) {
+    const view = localPlan
+      ? {
+          school: state.school,
+          plan: localPlan,
+          teachers: state.teachers,
+          areas: state.areas,
+          calendar: state.calendar,
+        }
+      : sharedPayload
+        ? {
+            school: sharedPayload.school,
+            plan: sharedPayload.plan,
+            teachers: sharedPayload.teachers,
+            areas: sharedPayload.areas,
+            calendar: sharedPayload.calendar,
+          }
+        : null;
+
+    if (!view) {
+      // Sunucudan indirme sürerken boş/yanlış çizelge göstermek yerine beklenir.
+      if (sharedLoading) {
+        return (
+          <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 text-center">
+              <div className="text-4xl mb-3 animate-pulse">⏳</div>
+              <h1 className="text-base font-extrabold text-slate-900">Çizelge yükleniyor…</h1>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                Nöbet çizelgesi güvenli paylaşım sunucusundan indiriliyor. Lütfen bekleyin.
+              </p>
+            </div>
+          </div>
+        );
+      }
       return (
         <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
           <div className="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-200 p-6 text-center">
             <div className="text-4xl mb-2">📭</div>
             <h1 className="text-base font-extrabold text-slate-900">
-              Bu çizelge bu cihazda kayıtlı değil
+              Bu çizelge paylaşım deposunda bulunamadı
             </h1>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Nöbet çizelgeleri, oluşturulduğu cihazın tarayıcı deposunda saklanır. Bağlantıyı
-              açtığınız cihazda çizelge kaydı bulunamadı.
+              Bağlantı geçersiz olabilir ya da çizelge henüz paylaşıma hazırlanmamış olabilir.
+              Çizelge sahibi yönetim panelinden <b>“Öğretmen İzleme Linki”</b> düğmesine bastığında
+              bağlantı bu cihazda da açılır.
             </p>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Çizelgeyi oluşturan yöneticiden <b>PDF çıktısını</b> istemeniz en hızlı çözümdür.
-              Bağlantı, çizelgenin oluşturulduğu cihazda/tarayıcıda açıldığında çalışır.
+              Emin olmak için çizelgeyi oluşturan yöneticiden bağlantıyı yeniden istemeniz yeterlidir.
             </p>
             <button
               onClick={() => {
@@ -384,12 +461,10 @@ export const App: React.FC = () => {
     }
     // KESİN KURAL: paylaşım başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
     // Üst şeritte okul adı bir satır üstte yazıldığı için burada okul dışı kısım gösterilir.
-    const shareTitle = targetPlan
-      ? shareHeadingForPlan(targetPlan.startDate)
-      : 'Öğretmen Nöbet Çizelgesi';
+    const shareTitle = shareHeadingForPlan(view.plan.startDate);
     /** Kişisel bağlantıyla gelen öğretmen (varsa). */
     const focusTeacher = standaloneTeacherId
-      ? state.teachers.find((t) => t.id === standaloneTeacherId)
+      ? view.teachers.find((t) => t.id === standaloneTeacherId)
       : undefined;
 
     return (
@@ -398,7 +473,7 @@ export const App: React.FC = () => {
         <div className="w-full sm:w-[210mm] max-w-full bg-white px-4 sm:px-5 py-4 rounded-2xl shadow-md border border-slate-200 mb-4 sm:mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print font-sans">
           <div className="min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block">
-              🏫 {state.school.okulAdi}
+              🏫 {view.school.okulAdi}
             </span>
             <h2 className="text-sm font-extrabold text-slate-900">{shareTitle}</h2>
             <span className="text-[10px] font-semibold text-slate-400">
@@ -419,11 +494,11 @@ export const App: React.FC = () => {
         {/* Sadece Resmi MEB Çizelgesi Raporunu Göster */}
         <div className="w-full flex justify-center">
           <ExportHubView
-            school={state.school}
-            plan={targetPlan}
-            teachers={state.teachers}
-            areas={state.areas}
-            calendar={state.calendar}
+            school={view.school}
+            plan={view.plan}
+            teachers={view.teachers}
+            areas={view.areas}
+            calendar={view.calendar}
             teacherView
             focusTeacherId={focusTeacher?.id}
           />

@@ -222,6 +222,8 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G8 | Nöbet yeri rotasyonu A-B-A-B | `test:guard` (G8), `test:alan2` |
 | G9 | Çift nöbet rotasyonu: üst üste iki hafta çift nöbet yok | `test:guard` (G9), `test:cift` |
 | G10 | Rapor sıralaması (şubeli İlkokul → branş → diğerleri → İdare) | `test:guard` (G10) |
+| G11 | Paylaşım başlığı `"{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"` | `test:guard` (G11) |
+| G12 | Paylaşılan çizelge kısa link + kişisel verisiz (her cihazda açılır) | `test:guard` (G12), `test:share` |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)
@@ -248,9 +250,9 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **72** test:
-  engine 19, units 7, violations 8, features 32, backup 6; ayrıca `test:donerli` ve
-  `test:rotasyon` teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 19, units 7, violations 8,
+  features 32, backup 6, share 5; ayrıca `test:donerli`, `test:rotasyon` ve `test:guard`
+  (G1–G12) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
 - **PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL:** Paylaşılan öğretmen linkinde (WhatsApp,
@@ -262,3 +264,17 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   bağlantının `baslik` parametresi). Sunucu önizleme fonksiyonu `api/share.js`,
   `okul` + `baslik` parametrelerini birleştirip `og:title`/`<title>` olarak yazar.
   Platform adı ("NÖBET AI" vb.) önizlemede **görünmez**. Bekçi testi: **G11**.
+- **PAYLAŞILAN ÇİZELGE HER CİHAZDA AÇILIR — KESİN KURAL (G12):** Öğretmenlere gönderilen
+  bağlantı **kısa** olur: `https://nobetpro-ai.vercel.app/p/{planId}` (+ kişisel:
+  `?t={teacherId}`). Okul adı/başlık URL'de **taşınmaz**.
+  - Yönetici "Öğretmen İzleme Linki"ne bastığında çizelgenin SLIM kopyası gzip'lenip
+    sunucuya (`POST /api/plan`) yüklenir ve `shares/{planId}.json` olarak **PRIVATE** depoda
+    saklanır. Aynı plan tekrar paylaşılırsa aynı dosya güncellenir (link sabit kalır).
+  - Öğretmen bağlantıyı açtığında veri yerelde yoksa `GET /api/plan?id={planId}` ile çekilir.
+    Böylece "bu çizelge bu cihazda kayıtlı değil" ekranı **ortadan kalkar**.
+  - Önizleme başlığını `api/share.js`, depodaki kaydın `okul` + `baslik` alanlarından üretir.
+  - **Gizlilik:** paylaşılan veride telefon, e-posta, TC kimlik, izin/muafiyet, geçmiş
+    sayaçlar ve sürüm geçmişi **yoktur** (`src/services/shareService.ts` → `slim*`).
+  - `GH_TOKEN` yalnızca **sunucu ortam değişkeninde** durur; koda/depoya/URL'ye **asla**
+    yazılmaz. Yükleme başarısız olursa uygulama eski (cihaza bağlı) bağlantıya düşer ve
+    kullanıcıya durumu **açıkça** bildirir. Bekçi testi: **G12**, `npm run test:share`.
