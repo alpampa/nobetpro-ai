@@ -10,6 +10,7 @@ import {
   Download,
   FileSpreadsheet,
   Landmark,
+  Printer,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DutyPlan, Teacher, DutyArea, SchoolProfile } from '../../types';
@@ -17,6 +18,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { BarChart } from '../../components/ui/BarChart';
+import { DonutChart } from '../../components/ui/DonutChart';
 import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 
@@ -271,29 +274,40 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
 
         {/* Rapor Türü Sekmeleri */}
-        <div className="flex items-center gap-1 border border-slate-200 rounded-xl p-1 bg-slate-50 shrink-0">
-          <button
-            onClick={() => setReportMode('adalet')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-              reportMode === 'adalet'
-                ? 'bg-white text-indigo-600 shadow-sm'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 border border-slate-200 rounded-xl p-1 bg-slate-50">
+            <button
+              onClick={() => setReportMode('adalet')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                reportMode === 'adalet'
+                  ? 'bg-white text-indigo-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Scale className="w-3.5 h-3.5" />
+              Adalet Raporu
+            </button>
+            <button
+              onClick={() => setReportMode('puantaj')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                reportMode === 'puantaj'
+                  ? 'bg-white text-indigo-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Landmark className="w-3.5 h-3.5" />
+              Ek Ders Puantajı
+            </button>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Printer className="w-4 h-4" />}
+            onClick={() => window.print()}
+            className="no-print"
           >
-            <Scale className="w-3.5 h-3.5" />
-            Adalet Raporu
-          </button>
-          <button
-            onClick={() => setReportMode('puantaj')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-              reportMode === 'puantaj'
-                ? 'bg-white text-indigo-600 shadow-sm'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Landmark className="w-3.5 h-3.5" />
-            Ek Ders Puantajı
-          </button>
+            Yazdır
+          </Button>
         </div>
       </div>
 
@@ -335,8 +349,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <Badge variant="success" size="md">
-                    Yüksek Adalet Standardı
+                  <Badge
+                    variant={
+                      plan.fairnessScore.overallScore >= 85
+                        ? 'success'
+                        : plan.fairnessScore.overallScore >= 65
+                        ? 'warning'
+                        : 'danger'
+                    }
+                    size="md"
+                  >
+                    {plan.fairnessScore.overallScore >= 85
+                      ? 'Yüksek Adalet Standardı'
+                      : plan.fairnessScore.overallScore >= 65
+                      ? 'İyileştirilebilir Denge'
+                      : 'Müdahale Gerekli'}
                   </Badge>
                 </div>
               </CardHeader>
@@ -370,6 +397,49 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </CardContent>
             </Card>
           )}
+
+          {/* Görsel Dağılım: Alan ve Öğretmen Yükü */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print-break">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-emerald-600" />
+                  <span>Alan Bazlı Nöbet Dağılımı</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DonutChart
+                  data={areaStats.map((a) => ({ label: a.area.name, value: a.assignedCount }))}
+                  centerValue={String(areaStats.reduce((s, a) => s + a.assignedCount, 0))}
+                  centerLabel="Nöbet"
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-indigo-600" />
+                  <span>Öğretmen Bazlı Yük Dağılımı</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart
+                  data={(() => {
+                    const rows = teacherStats.filter((s) => s.teacher.role !== 'Müdür Yardımcısı');
+                    const peak = Math.max(1, ...rows.map((s) => s.dutyCount));
+                    return rows.map((s) => ({
+                      label: s.teacher.name,
+                      sublabel: s.teacher.sinifSube || s.teacher.branch,
+                      value: s.dutyCount,
+                      highlight: s.dutyCount === peak && peak > 1,
+                    }));
+                  })()}
+                  valueSuffix="nöbet"
+                />
+              </CardContent>
+            </Card>
+          </div>
 
           {/* Öğretmen Karşılaştırma Tablosu */}
           <Card>

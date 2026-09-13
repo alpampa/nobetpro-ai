@@ -1,51 +1,13 @@
 import React from 'react';
-import {
-  LayoutDashboard,
-  CalendarDays,
-  Users,
-  MapPin,
-  CalendarCheck,
-  Scale,
-  UserCheck,
-  BarChart3,
-  Printer,
-  Settings,
-  Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  GraduationCap,
-  ShieldCheck,
-  Bell,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShieldCheck, Bell } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { Badge } from '../ui/Badge';
+import {
+  ADMIN_NAV_GROUPS,
+  TEACHER_NAV_GROUPS,
+  type NavTabId,
+} from '../../lib/navigation';
 
-export type NavTabId =
-  | 'dashboard'
-  | 'notifications'
-  | 'dutyPlans'
-  | 'teachers'
-  | 'dutyAreas'
-  | 'calendar'
-  | 'rules'
-  | 'substitutions'
-  | 'teacherPortal'
-  | 'reports'
-  | 'exportHub'
-  | 'settings';
-
-interface NavItem {
-  id: string;
-  label: string;
-  icon: any;
-  badge?: string;
-  countBadge?: number;
-}
-
-interface NavGroup {
-  title: string;
-  items: NavItem[];
-}
+export type { NavTabId };
 
 interface SidebarProps {
   activeTab: NavTabId;
@@ -55,6 +17,8 @@ interface SidebarProps {
   isTeacherMode: boolean;
   pendingSubstitutionCount?: number;
   unreadNotificationCount?: number;
+  /** Marka bloğunda gösterilen okul adı */
+  schoolName?: string;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -65,135 +29,90 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isTeacherMode,
   pendingSubstitutionCount = 0,
   unreadNotificationCount = 0,
+  schoolName,
 }) => {
-  const notificationBadge =
-    unreadNotificationCount > 0 ? unreadNotificationCount : undefined;
-
-  // Sadeleştirilmiş menü: 4 başlık altında toplanmıştır.
-  // "Bildirim Merkezi" ayrı sekme olarak YOK; üst çubuktaki zil düğmesinden açılır.
-  const adminNavGroups: NavGroup[] = [
-    {
-      title: 'Planlama',
-      items: [
-        { id: 'dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard },
-        { id: 'dutyPlans', label: 'Nöbet Çizelgesi', icon: CalendarDays },
-        {
-          id: 'substitutions',
-          label: 'Yedek & Değişim',
-          icon: UserCheck,
-          countBadge: pendingSubstitutionCount > 0 ? pendingSubstitutionCount : undefined,
-        },
-      ],
-    },
-    {
-      title: 'Tanımlar',
-      items: [
-        { id: 'teachers', label: 'Öğretmenler', icon: Users },
-        { id: 'dutyAreas', label: 'Nöbet Alanları', icon: MapPin },
-        { id: 'calendar', label: 'Takvim & Tatil', icon: CalendarCheck },
-      ],
-    },
-    {
-      title: 'Çıktı',
-      items: [
-        { id: 'reports', label: 'Adalet & Puantaj', icon: BarChart3 },
-        { id: 'exportHub', label: 'Baskı & Çıktı', icon: Printer },
-      ],
-    },
-    {
-      title: 'Sistem',
-      items: [
-        { id: 'rules', label: 'Kural & Kısıtlar', icon: Scale },
-        { id: 'settings', label: 'Okul Ayarları', icon: Settings },
-      ],
-    },
-  ];
-
-  const teacherNavGroups: NavGroup[] = [
-    {
-      title: 'Menü',
-      items: [
-        { id: 'teacherPortal', label: 'Nöbetlerim & Durum', icon: GraduationCap },
-        { id: 'dutyPlans', label: 'Genel Çizelge', icon: CalendarDays },
-        { id: 'exportHub', label: 'Yazdır / İndir', icon: Printer },
-      ],
-    },
-  ];
-
-  const navGroups = isTeacherMode ? teacherNavGroups : adminNavGroups;
+  const navGroups = isTeacherMode ? TEACHER_NAV_GROUPS : ADMIN_NAV_GROUPS;
 
   return (
     <aside
       className={cn(
-        'relative bg-white border-r border-slate-200/80 flex flex-col transition-all duration-300 select-none z-30',
-        isCollapsed ? 'w-20' : 'w-64'
+        'relative bg-white border-r border-slate-200/80 flex flex-col transition-[width] duration-300 ease-out-expo select-none z-30',
+        isCollapsed ? 'w-[76px]' : 'w-[264px]'
       )}
     >
-      {/* Brand Header */}
-      <div className="h-20 flex items-center px-5 border-b border-slate-100 gap-3">
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-indigo-200 shrink-0">
-          <ShieldCheck className="w-6 h-6" />
+      {/* Marka */}
+      <div className={cn('h-20 flex items-center border-b border-slate-100 gap-3', isCollapsed ? 'px-4 justify-center' : 'px-5')}>
+        <div className="w-10 h-10 rounded-[14px] bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-indigo-200/70 shrink-0">
+          <ShieldCheck className="w-[22px] h-[22px]" />
         </div>
         {!isCollapsed && (
-          <div className="overflow-hidden">
+          <div className="overflow-hidden min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-base tracking-tight text-slate-900">NÖBETPRO</span>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-indigo-50 text-indigo-600 border border-indigo-200 uppercase">
+              <span className="font-extrabold text-[15px] tracking-tight text-slate-900">NÖBETPRO</span>
+              <span className="px-1.5 py-[1px] rounded-md text-[10px] font-black bg-indigo-50 text-indigo-600 border border-indigo-100 uppercase tracking-wide">
                 AI
               </span>
             </div>
-            <p className="text-[11px] font-medium text-slate-400 truncate">Akıllı Nöbet Platformu</p>
+            <p className="text-[11px] font-medium text-slate-400 truncate" title={schoolName}>
+              {schoolName || 'Akıllı Nöbet Platformu'}
+            </p>
           </div>
         )}
       </div>
 
-      {/* Navigation List */}
-      <div className="flex-1 overflow-y-auto px-3 py-3">
+      {/* Menü */}
+      <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Ana menü">
         {navGroups.map((group) => (
-          <div key={group.title} className="pb-1">
+          <div key={group.title} className="pt-3 first:pt-1">
             {!isCollapsed ? (
-              <div className="px-3 pt-3 pb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              <p className="px-3 pb-2 text-[10px] font-bold tracking-[0.12em] text-slate-400 uppercase">
                 {group.title}
-              </div>
+              </p>
             ) : (
-              <div className="my-2 mx-2 border-t border-slate-100" />
+              <div className="mx-2 mb-3 border-t border-slate-100" />
             )}
+
             <div className="space-y-1">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
+                const count =
+                  item.id === 'substitutions' && pendingSubstitutionCount > 0
+                    ? pendingSubstitutionCount
+                    : undefined;
+
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setActiveTab(item.id as NavTabId)}
+                    onClick={() => setActiveTab(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={isCollapsed ? item.label : undefined}
                     className={cn(
-                      'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 group relative',
+                      'w-full flex items-center gap-3 rounded-xl text-[13px] font-semibold transition-colors duration-150 group relative',
+                      isCollapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2.5',
                       isActive
-                        ? 'bg-indigo-50 text-indigo-700 shadow-sm shadow-indigo-100/50'
+                        ? 'bg-gradient-to-r from-indigo-50 to-indigo-50/40 text-indigo-700'
                         : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     )}
-                    title={isCollapsed ? item.label : undefined}
                   >
-                    {/* Active Indicator Bar */}
-                    {isActive && (
-                      <span className="absolute left-0 top-2 bottom-2 w-1 bg-indigo-600 rounded-r-full" />
+                    {isActive && !isCollapsed && (
+                      <span className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-indigo-600" />
                     )}
                     <Icon
                       className={cn(
-                        'w-5 h-5 shrink-0 transition-colors',
+                        'w-[18px] h-[18px] shrink-0 transition-colors',
                         isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'
                       )}
                     />
-                    {!isCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
-                    {!isCollapsed && item.badge && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
-                        {item.badge}
-                      </span>
-                    )}
-                    {!isCollapsed && item.countBadge && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white">
-                        {item.countBadge}
-                      </span>
+                    {!isCollapsed && (
+                      <>
+                        <span className="truncate flex-1 text-left">{item.label}</span>
+                        {count !== undefined && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white tabular">
+                            {count}
+                          </span>
+                        )}
+                      </>
                     )}
                   </button>
                 );
@@ -201,22 +120,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
         ))}
-      </div>
+      </nav>
 
-      {/* Collapse Toggle Button */}
-      <div className="p-3 border-t border-slate-100 flex items-center justify-between">
-        {!isCollapsed && (
-          <div className="flex items-center gap-2 text-xs text-slate-400 font-medium px-2">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-            <span>v1.0 Pro Edition</span>
-          </div>
-        )}
+      {/* Alt bilgi */}
+      <div className="border-t border-slate-100 p-3 space-y-1">
+        <button
+          onClick={() => setActiveTab('notifications')}
+          className={cn(
+            'w-full flex items-center gap-3 rounded-xl text-[13px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors',
+            isCollapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2.5'
+          )}
+          title="Bildirimler"
+        >
+          <span className="relative shrink-0">
+            <Bell className="w-[18px] h-[18px] text-slate-400" />
+            {unreadNotificationCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
+            )}
+          </span>
+          {!isCollapsed && (
+            <>
+              <span className="flex-1 text-left">Bildirimler</span>
+              {unreadNotificationCount > 0 && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white tabular">
+                  {unreadNotificationCount}
+                </span>
+              )}
+            </>
+          )}
+        </button>
+
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors mx-auto"
+          className={cn(
+            'w-full flex items-center gap-3 rounded-xl text-[12px] font-semibold text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors',
+            isCollapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2.5'
+          )}
           title={isCollapsed ? 'Menüyü Genişlet' : 'Menüyü Daralt'}
         >
-          {isCollapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
+          {isCollapsed ? <ChevronRight className="w-[18px] h-[18px]" /> : <ChevronLeft className="w-[18px] h-[18px]" />}
+          {!isCollapsed && <span>Menüyü Daralt</span>}
         </button>
       </div>
     </aside>

@@ -29,6 +29,8 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { BarChart } from '../../components/ui/BarChart';
+import { DonutChart } from '../../components/ui/DonutChart';
 import { formatDateTR, getDayNameTR, toLocalDateISO } from '../../lib/utils';
 import { ViolationEngine, ViolationSeverity } from '../../engine/scheduling/ViolationEngine';
 
@@ -141,6 +143,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [plan, assignableTeachers]);
 
   const maxLoad = Math.max(1, ...teacherLoads.map((t) => t.count));
+
+  // ---- Birim (blok) bazlı nöbet dağılımı ----
+  const blockDistribution = useMemo(() => {
+    const counts: Record<string, number> = {};
+    (plan?.assignments || []).forEach((a) => {
+      if (!a.teacherId) return;
+      const b = a.areaBlock || 'Diğer';
+      counts[b] = (counts[b] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [plan]);
 
   // ---- ADALET DEVRİ (Kaldığı yer) ----
   // Yayınlanan her çizelge kadroya işlenir; bu değerler sonraki dönemlere devreder.
@@ -384,50 +399,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </CardContent>
           </Card>
 
-          {/* Öğretmen Yük Dağılımı — veriden türetilir */}
-          <Card>
-            <CardHeader>
-              <div>
+          {/* Görsel Dağılım: Birim ve Öğretmen Yükü */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Users className="w-5 h-5 text-indigo-600" />
+                  <MapPin className="w-4 h-4 text-emerald-600" />
+                  <span>Birim Bazlı Nöbet Dağılımı</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DonutChart
+                  data={blockDistribution}
+                  centerValue={String(blockDistribution.reduce((s, b) => s + b.value, 0))}
+                  centerLabel="Nöbet"
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-indigo-600" />
                   <span>Öğretmen Yük Dağılımı</span>
                 </CardTitle>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Mevcut plan içindeki nöbet sayıları (toplam geçmiş yük ile birlikte)
-                </p>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {teacherLoads.length === 0 ? (
-                <p className="text-sm text-slate-500 text-center py-6">Atanabilir öğretmen bulunmuyor.</p>
-              ) : (
-                teacherLoads.map((t) => (
-                  <div key={t.id} className="flex items-center gap-3">
-                    <div className="w-40 shrink-0">
-                      <p className="text-xs font-bold text-slate-800 truncate" title={t.name}>
-                        {t.name}
-                      </p>
-                      <p className="text-[10px] text-slate-400 truncate">{t.branch}</p>
-                    </div>
-                    <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          t.count >= maxLoad && maxLoad > 1
-                            ? 'bg-amber-400'
-                            : 'bg-indigo-500'
-                        }`}
-                        style={{ width: `${maxLoad > 0 ? (t.count / maxLoad) * 100 : 0}%` }}
-                      />
-                    </div>
-                    <div className="w-24 shrink-0 text-right">
-                      <span className="text-xs font-black text-slate-800">{t.count}</span>
-                      <span className="text-[10px] text-slate-400"> / geçmiş {t.past}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+              </CardHeader>
+              <CardContent>
+                <BarChart
+                  data={teacherLoads.map((t) => ({
+                    label: t.name,
+                    sublabel: t.count > 0 ? `${t.branch} • geçmiş ${t.past}` : `${t.branch} • bu planda yok`,
+                    value: t.count,
+                    highlight: t.count >= maxLoad && maxLoad > 1,
+                  }))}
+                  valueSuffix="nöbet"
+                  labelWidthClass="w-36"
+                  emptyText="Atanabilir öğretmen bulunmuyor."
+                />
+              </CardContent>
+            </Card>
+          </div>
 
           {/* Adalet Skor Detayı Kartı */}
           {plan && plan.fairnessScore && (

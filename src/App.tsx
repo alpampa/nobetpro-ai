@@ -379,6 +379,7 @@ export const App: React.FC = () => {
           isTeacherMode={isTeacherMode}
           pendingSubstitutionCount={pendingSubstitutions}
           unreadNotificationCount={unreadNotificationCount}
+          schoolName={state.school.okulAdi}
         />
       </div>
 
@@ -388,6 +389,7 @@ export const App: React.FC = () => {
         <div className="no-print">
           <Header
             school={state.school}
+            activeTab={activeTab}
             currentUserRole={state.currentUserRole}
             setCurrentUserRole={(role) => {
               setState((prev) => ({ ...prev, currentUserRole: role }));
@@ -404,9 +406,6 @@ export const App: React.FC = () => {
             teachers={state.teachers}
             notifications={state.notifications}
             onOpenScheduler={() => setIsSchedulerOpen(true)}
-            onResetDemo={() => {
-              setState((prev) => resetToFactoryDefaults(prev));
-            }}
             onMarkNotificationRead={handleMarkNotificationRead}
             onDeleteNotification={handleDeleteNotification}
             onClearAllNotifications={handleClearAllNotifications}
