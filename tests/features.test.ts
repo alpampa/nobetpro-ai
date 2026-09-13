@@ -979,6 +979,108 @@ console.log('================================================================');
   );
 }
 
+// ---------------------------------------------------------------- F25
+{
+  // BOZUK KAYIT: JSON okunamazsa veri YOK OLMAMALI; yedekten kurtarılmalı.
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  // Ana kayıt bozuk (yarım yazılmış JSON gibi)
+  store['nobetpro_ai_master_state_v1'] = '{"teachers":[{"id":"k1","name":"BOZUK"'
+
+  // Anlık yedekte kullanıcının gerçek kadrosu var
+  const myTeachers: Teacher[] = [
+    { ...DEMO_TEACHERS[0], id: 'z1', name: 'KURTARILAN ÖĞRETMEN', sinifSube: '7/C' },
+  ];
+  store['nobetpro_ai_auto_snapshot_v1'] = JSON.stringify({
+    savedAt: new Date().toISOString(),
+    raw: JSON.stringify({
+      school: DEMO_SCHOOL,
+      teachers: myTeachers,
+      areas: DEMO_AREAS,
+      calendar: MEB_2026_HOLIDAYS,
+      rules: DEFAULT_RULES,
+      currentPlan: null,
+      savedPlans: [],
+      auditLogs: [],
+      notifications: [],
+      acknowledgments: [],
+      currentUserRole: 'principal',
+    }),
+  });
+
+  const recovered = getInitialState();
+  const notDemo = recovered.teachers.length === 1;
+  const nameKept = recovered.teachers[0]?.name === 'KURTARILAN ÖĞRETMEN';
+  const subeKept = recovered.teachers[0]?.sinifSube === '7/C';
+  const rawPreserved = store['nobetpro_ai_master_state_v1']?.startsWith('{"teachers":[{"id":"k1"');
+
+  record(
+    'F25',
+    'Bozuk kayıt veri kaybına dönüşmez: yedekten kurtarılır, ham kayıt silinmez',
+    notDemo && nameKept && subeKept && !!rawPreserved,
+    [
+      `Kurtarılan kadro: ${recovered.teachers.map((t) => `${t.name}[${t.sinifSube}]`).join(', ') || '-'}`,
+      `Gömülü/demo veriye düşülmedi: ${notDemo} | Şube korundu: ${subeKept}`,
+      `Bozuk ham kayıt yerinde duruyor (silinmedi): ${!!rawPreserved}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- F26
+{
+  // BOŞ KADRO, DOLU KAYDIN ÜZERİNE YAZILAMAZ.
+  const store: Record<string, string> = {};
+  let writeCount = 0;
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+      writeCount++;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  const full: AppState = {
+    school: DEMO_SCHOOL,
+    teachers: DEMO_TEACHERS,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+  saveState(full);
+  const before = store['nobetpro_ai_master_state_v1'];
+
+  // Boş kadroyla yazma denemesi (ör. hatalı/bozuk bir otomatik yol)
+  saveState({ ...full, teachers: [] });
+  const after = store['nobetpro_ai_master_state_v1'];
+
+  const notOverwritten = before === after;
+  const stillFull = (JSON.parse(after).teachers as Teacher[]).length === DEMO_TEACHERS.length;
+  const warned = !!getLastSaveError();
+
+  record('F26', 'Boş kadro dolu kaydın üzerine yazılamaz (veri kaybı kesin engellenir)', notOverwritten && stillFull && warned, [
+    `Kayıt değişmedi: ${notOverwritten} | Kadro hâlâ: ${stillFull ? '14 kişi' : 'BOZULDU'}`,
+    `Kullanıcıya uyarı gösterildi: ${warned}`,
+  ]);
+}
+
 const failed = checks.filter((c) => !c.pass);
 console.log('\n================================================================');
 console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);

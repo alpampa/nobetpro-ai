@@ -42,8 +42,21 @@ Yeni bir özellik/düzeltme yazmadan önce şu soruları sor; **herhangi biri "e
 4. Kayıt hatasını sessizce yutuyor mu?
 
 Bu dört tuzağın hepsi geçmişte **gerçek veri kaybına** yol açtı. Bekçi testleri:
-`tests/features.test.ts` → **F10, F11, F12, F16, F19, F20, F23, F24a, F24b**.
+`tests/features.test.ts` → **F10, F11, F12, F16, F19, F20, F23, F24a, F24b, F25, F26**.
 **Bu testler kırmızıysa iş bitmemiştir.**
+
+### Kayıt okunamazsa (bozuk JSON)
+`getInitialState` **asla** doğrudan gömülü veriye düşmez:
+1. Önce `normalizeState` ile eldeki alanlar kurtarılır (hoşgörülü),
+2. olmazsa anlık yedek → kadro geçmişi sırasıyla denenir,
+3. hiçbiri yoksa gömülü varsayılan yüklenir ama `pendingPreserveStoredRecord` bayrağıyla
+   **ilk yazma atlanır** — bozuk da olsa kayıtlı veri asla üzerine yazılarak yok edilmez.
+
+Ayrıca `saveState`, **boş kadroyu dolu kaydın üzerine yazmayı reddeder** (F26).
+
+### Service worker önbelleği
+`public/sw.js` **ağ öncelikli** olmalıdır. "Önce önbellek" stratejisi, F5/yenilemede eski
+sürümü gösterip kullanıcıya "verilerim gitti" izlenimi veriyordu (geçmişte yaşandı).
 
 ### Yazılımı kilit (bayat veri tuzağı)
 Bir modal formu, seçilen kaydı `useState(initial)` ile yalnızca **ilk render'da** kurarsa,
@@ -141,5 +154,5 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 - Sabit/gömülü örnek veri veya sabit skor varsayımı (`?? 94` gibi) **ekleme**; değerler
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
-- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **54** test:
-  engine 11, units 6, violations 7, features 25, backup 5); testleri kırmadan ilerle.
+- `npm test` çıktısında **tüm takımlar PASS** olmalıdır (şu an toplam **56** test:
+  engine 11, units 6, violations 7, features 27, backup 5); testleri kırmadan ilerle.

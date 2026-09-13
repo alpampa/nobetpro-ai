@@ -138,7 +138,7 @@ export const SignatureCanvasModal: React.FC<SignatureCanvasModalProps> = ({
         <div className="relative border-2 border-dashed border-slate-300 rounded-2xl bg-white p-2 overflow-hidden shadow-inner">
           {imagePreview ? (
             <div className="relative h-44 flex flex-col items-center justify-center bg-slate-50 rounded-xl">
-              <img src={imagePreview} alt="Yüklenen İmza" className="max-h-32 object-contain" />
+              <img src={imagePreview} alt="Yüklenen İmza" className="max-h-[154px] object-contain" />
               <button
                 onClick={() => setImagePreview(null)}
                 className="absolute top-2 right-2 text-xs text-rose-600 bg-rose-50 hover:bg-rose-100 p-1.5 rounded-lg flex items-center gap-1 font-bold"

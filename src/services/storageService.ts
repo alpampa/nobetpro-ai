@@ -159,20 +159,132 @@ export function saveAsFactoryDefaults(state: AppState): AppState {
   return newState;
 }
 
+/**
+ * Kayıtlı veri okunamadığında (bozuk kayıt) üzerine yazmayı engelleyen bayrak.
+ * true ise ilk `saveState` çağrısı atlanır; böylece kurtarılabilir kayıt yok edilmez.
+ */
+let pendingPreserveStoredRecord = false;
+
+/**
+ * Kayıtlı ham veriden uygulama durumu üretir.
+ *
+ * KORUMA TASARIMI: Bu fonksiyon "hoşgörülü"dür — eksik/bozuk alanları varsayılanla
+tamamlar ama **kullanıcının kadrosunu, alanlarını ve okulunu asla gömülü veriyle
+değiştirmez** (yalnızca o alan hiç yoksa varsayılana düşer). Hata fırlatması beklenmez;
+bu yüzden çağıran taraf gömülü veriye düşmek zorunda kalmaz.
+ */
+function normalizeState(parsed: unknown): AppState {
+  const baseline = getFactoryBaseline();
+  const src: any = parsed && typeof parsed === 'object' ? parsed : {};
+
+  const teachers: Teacher[] =
+    Array.isArray(src.teachers) && src.teachers.length > 0
+      ? src.teachers
+      : baseline && baseline.teachers.length > 0
+        ? baseline.teachers
+        : DEMO_TEACHERS;
+
+  const areas: DutyArea[] =
+    Array.isArray(src.areas) && src.areas.length > 0
+      ? src.areas
+      : baseline && baseline.areas.length > 0
+        ? baseline.areas
+        : DEMO_AREAS;
+
+  const school: SchoolProfile =
+    src.school && typeof src.school === 'object'
+      ? src.school
+      : baseline
+        ? baseline.school
+        : DEMO_SCHOOL;
+
+  return {
+    school,
+    teachers: teachers.map((t: Teacher) => ({
+      ...t,
+      email: t.email || generateTeacherEmail(t.name),
+    })),
+    areas,
+    calendar: Array.isArray(src.calendar) ? src.calendar : MEB_2026_HOLIDAYS,
+    rules: { ...DEFAULT_RULES, ...(src.rules || {}) },
+    currentPlan: src.currentPlan ?? null,
+    savedPlans: Array.isArray(src.savedPlans) ? src.savedPlans : [],
+    auditLogs: Array.isArray(src.auditLogs) ? src.auditLogs : [],
+    notifications: Array.isArray(src.notifications) ? src.notifications : [],
+    acknowledgments: Array.isArray(src.acknowledgments) ? src.acknowledgments : [],
+    currentUserRole: src.currentUserRole || 'principal',
+    currentTeacherId:
+      src.currentTeacherId || (teachers.length > 0 ? teachers[0].id : undefined),
+    academicYearArchives: Array.isArray(src.academicYearArchives)
+      ? src.academicYearArchives
+      : undefined,
+  };
+}
+
+/**
+ * Kayıt okunamadığında yedeklerden kurtarma: önce yıkıcı işlem öncesi anlık yedek,
+ * sonra kadro geçmişinin en yeni sürümü. Böylece bozuk kayıt veri kaybına dönüşmez.
+ */
+function recoverFromBackups(): AppState | null {
+  // 1) Anlık yedek
+  try {
+    const raw = localStorage.getItem(AUTO_SNAPSHOT_KEY);
+    if (raw) {
+      const wrapper = JSON.parse(raw);
+      const snapshot = JSON.parse(wrapper.raw);
+      if (snapshot && Array.isArray(snapshot.teachers) && snapshot.teachers.length > 0) {
+        return normalizeState(snapshot);
+      }
+    }
+  } catch {
+    /* sıradaki kaynağı dene */
+  }
+
+  // 2) Kadro geçmişinin en yeni sürümü
+  try {
+    const raw = localStorage.getItem(ROSTER_HISTORY_KEY);
+    if (raw) {
+      const list = JSON.parse(raw);
+      const entry = Array.isArray(list) ? list[0] : null;
+      if (entry && Array.isArray(entry.teachers) && entry.teachers.length > 0) {
+        const base = buildEmbeddedDefaultState();
+        return {
+          ...base,
+          teachers: entry.teachers,
+          areas: Array.isArray(entry.areas) && entry.areas.length > 0 ? entry.areas : base.areas,
+          school: entry.schoolLite || base.school,
+        };
+      }
+    }
+  } catch {
+    /* kurtarma yok */
+  }
+
+  return null;
+}
+
 export function getInitialState(): AppState {
   const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved) {
-    try {
-      const parsed = JSON.parse(saved);
 
+  if (saved) {
+    let parsed: unknown = null;
+    let parsedOk = false;
+    try {
+      parsed = JSON.parse(saved);
+      parsedOk = !!parsed && typeof parsed === 'object';
+    } catch (e) {
+      console.error('Kayıtlı veri okunamadı (bozuk kayıt):', e);
+    }
+
+    if (parsedOk) {
       // --- ESKİ SENTETİK DEMO VERİSİ TEMİZLİĞİ ---
-      // Önceki demo kadrosu yalnızca "t-1", "t-2" ... "t-33" biçiminde yapay kimlikler kullanıyordu.
-      // Tarayıcıda böyle bir kadro kalmışsa bu GERÇEK okul verisi değildir; kullanıcı eski sahte
-      // kadroyu görmesin diye gömülü gerçek okul verisine geçilir.
+      // Yalnızca "t-1", "t-2" … gibi yapay kimlikli ESKİ demo kadrosu için çalışır.
+      // Gerçek okul verisi (ör. 1769939609376.898) bu kurala hiçbir zaman takılmaz.
       const rawBaseline = getFactoryBaseline();
-      const baselineSynthetic = isLegacySyntheticTeachers(rawBaseline?.teachers);
-      const savedSynthetic = isLegacySyntheticTeachers(parsed.teachers);
-      if (baselineSynthetic || savedSynthetic) {
+      if (
+        isLegacySyntheticTeachers(rawBaseline?.teachers) ||
+        isLegacySyntheticTeachers((parsed as any).teachers)
+      ) {
         try {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(FACTORY_BASELINE_KEY);
@@ -185,52 +297,27 @@ export function getInitialState(): AppState {
         );
       }
 
-      const baseline = getFactoryBaseline();
-      const defaultSchool = baseline ? baseline.school : DEMO_SCHOOL;
-      const defaultTeachers = (baseline && baseline.teachers.length > 0) ? baseline.teachers : DEMO_TEACHERS;
-      const defaultAreas = (baseline && baseline.areas.length > 0) ? baseline.areas : DEMO_AREAS;
-
-      const finalTeachers = (parsed.teachers && parsed.teachers.length > 0) ? parsed.teachers : defaultTeachers;
-      const finalAreas = (parsed.areas && parsed.areas.length > 0) ? parsed.areas : defaultAreas;
-      const finalSchool = parsed.school || defaultSchool;
-
-      // KORUMA: Uygulama kendiliğinden plan ÜRETMEZ. Kullanıcı "Plan Oluştur" demeden
-      // çizelge ve ona bağlı uyarılar görünmesin diye kayıtlı plan yoksa boş başlanır.
-      const initialPlan = parsed.currentPlan || null;
-
-      const savedPlans = (parsed.savedPlans && parsed.savedPlans.length > 0)
-        ? parsed.savedPlans
-        : (initialPlan ? [initialPlan] : []);
-
-      return {
-        school: finalSchool,
-        teachers: finalTeachers.map((t: Teacher) => ({
-          ...t,
-          email: t.email || generateTeacherEmail(t.name),
-        })),
-        areas: finalAreas,
-        calendar: parsed.calendar !== undefined ? parsed.calendar : MEB_2026_HOLIDAYS,
-        rules: { ...DEFAULT_RULES, ...(parsed.rules || {}) },
-        currentPlan: initialPlan,
-        savedPlans,
-        auditLogs: parsed.auditLogs || [],
-        notifications: parsed.notifications || [],
-        acknowledgments: parsed.acknowledgments || [],
-        currentUserRole: parsed.currentUserRole || 'principal',
-        currentTeacherId: parsed.currentTeacherId || (finalTeachers.length > 0 ? finalTeachers[0].id : undefined),
-      };
-    } catch (e) {
-      console.error('Storage parse error:', e);
+      // KORUMA: normalizeState hoşgörülüdür; hata fırlatsa bile gömülü veriye DÜŞÜLMEZ.
+      try {
+        return normalizeState(parsed);
+      } catch (e) {
+        console.error('Kayıtlı veri normalleştirilemedi:', e);
+      }
     }
-  }
 
-  // Check if a factory baseline exists
-  const baseline = getFactoryBaseline();
-  const baseSchool = baseline ? baseline.school : DEMO_SCHOOL;
-  const baseTeachers = (baseline && baseline.teachers.length > 0) ? baseline.teachers : DEMO_TEACHERS;
-  const baseAreas = (baseline && baseline.areas.length > 0) ? baseline.areas : DEMO_AREAS;
-  const baseCalendar = baseline ? baseline.calendar : MEB_2026_HOLIDAYS;
-  const baseRules = baseline ? baseline.rules : DEFAULT_RULES;
+    // Bozuk/okunamayan kayıt → yedeklerden kurtarmayı dene.
+    const recovered = recoverFromBackups();
+    if (recovered) {
+      console.warn('Kayıtlı veri okunamadı; yedekten kurtarıldı.');
+      return recovered;
+    }
+
+    // Son çare: gömülü varsayılan. Ancak KAYITLI VERİYİ SİLMEYİZ (üzerine yazma engellenir).
+    pendingPreserveStoredRecord = true;
+    return buildEmbeddedDefaultState(
+      'Kayıtlı veri okunamadı; gömülü varsayılan yüklendi. Kayıtlı veri SİLİNMEDİ.'
+    );
+  }
 
   return buildEmbeddedDefaultState();
 }
@@ -380,6 +467,31 @@ function pruneHeavyImages(state: AppState): AppState {
 
 export function saveState(state: AppState): void {
   lastSaveError = null;
+
+  // KORUMA 1: Kayıtlı veri okunamamışsa ilk yazmayı atla — kurtarılabilir kayıt yok edilmesin.
+  if (pendingPreserveStoredRecord) {
+    pendingPreserveStoredRecord = false;
+    lastSaveError =
+      'Kayıtlı veri okunamadığı için bu oturumdaki değişiklikler yazılmadı; mevcut kayıt KORUNDU. Ayarlar → "Son Otomatik Yedeği Geri Yükle" veya "Kadro Geçmişi" ile kurtarmayı deneyin.';
+    return;
+  }
+
+  // KORUMA 2: Boş kadro, dolu kaydın üzerine YAZILAMAZ (veri kaybını kesin engeller).
+  try {
+    if ((state.teachers?.length ?? 0) === 0) {
+      const existing = localStorage.getItem(STORAGE_KEY);
+      if (existing) {
+        const ex = JSON.parse(existing);
+        if (Array.isArray(ex?.teachers) && ex.teachers.length > 0) {
+          lastSaveError =
+            'Boş kadro kaydedilmek istendi; mevcut kayıt korundu (üzerine yazılmadı).';
+          return;
+        }
+      }
+    }
+  } catch {
+    /* koruma kontrolü başarısızsa normal akışa devam */
+  }
 
   // KADRO GEÇMİŞİ: her farklı kadro/alan/okul sürümünü sakla (geri alınabilir olsun).
   recordRosterHistory(state);

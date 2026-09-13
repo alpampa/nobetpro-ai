@@ -283,7 +283,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
                 {formData.mudurImza && (
                   <div className="flex items-center gap-2">
-                    <img src={formData.mudurImza} alt="İmza" className="h-8 max-w-[80px] object-contain border p-0.5 rounded bg-white" />
+                    <img src={formData.mudurImza} alt="İmza" className="h-10 max-w-[96px] object-contain border p-0.5 rounded bg-white" />
                     <button
                       onClick={() => setFormData({ ...formData, mudurImza: undefined })}
                       className="text-xs text-rose-500 hover:underline"
@@ -324,7 +324,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
                 {formData.mudurYrdImza && (
                   <div className="flex items-center gap-2">
-                    <img src={formData.mudurYrdImza} alt="İmza" className="h-8 max-w-[80px] object-contain border p-0.5 rounded bg-white" />
+                    <img src={formData.mudurYrdImza} alt="İmza" className="h-10 max-w-[96px] object-contain border p-0.5 rounded bg-white" />
                     <button
                       onClick={() => setFormData({ ...formData, mudurYrdImza: undefined })}
                       className="text-xs text-rose-500 hover:underline"
