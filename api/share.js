@@ -43,11 +43,12 @@ export default function handler(req, res) {
     return;
   }
 
+  // KESİN KURAL: "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
   const fullTitle =
-    okul && baslik ? `${okul} — ${baslik}` : baslik || okul || 'Öğretmen Nöbet Çizelgesi';
-  const description = `${okul ? `${okul} · ` : ''}${baslik || 'Öğretmen nöbet çizelgesi'}${
+    okul && baslik ? `${okul} - ${baslik}` : baslik || okul || 'Öğretmen Nöbet Çizelgesi';
+  const description = `${fullTitle} — nöbet çizelgesi ve özet rapor${
     personal ? ' (kişisel nöbet görünümü)' : ''
-  } — nöbet çizelgesi ve özet rapor.`;
+  }.`;
 
   const html = `<!DOCTYPE html>
 <html lang="tr">
@@ -59,10 +60,10 @@ export default function handler(req, res) {
     <meta property="og:type" content="article" />
     <meta property="og:locale" content="tr_TR" />
     <meta property="og:site_name" content="${esc(okul || 'Öğretmen Nöbet Çizelgesi')}" />
-    <meta property="og:title" content="${esc(baslik || fullTitle)}" />
+    <meta property="og:title" content="${esc(fullTitle)}" />
     <meta property="og:description" content="${esc(description)}" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="${esc(baslik || fullTitle)}" />
+    <meta name="twitter:title" content="${esc(fullTitle)}" />
     <meta name="twitter:description" content="${esc(description)}" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>" />
     <script>location.replace(${JSON.stringify(appTarget)});</script>

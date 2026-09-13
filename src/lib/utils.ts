@@ -414,6 +414,34 @@ export function planTitleForMonth(startDate: string): string {
 }
 
 /**
+ * PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL
+ * -----------------------------------------
+ * Biçim:  "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
+ * Örnek:  "Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi"
+ *
+ * Yıl ve ay adı, çizelgenin BAŞLANGIÇ tarihinden alınır; her ay kendiliğinden değişir.
+ * (Yazdırılan resmî evrak başlığı `planTitleForMonth` ile AYRI kalır: "EYLÜL ÖĞRETMEN
+ * NÖBET ÇİZELGESİ".)
+ */
+export function shareTitleForPlan(okulAdi: string, startDate: string): string {
+  const okul = (okulAdi || '').trim();
+  const baslik = shareHeadingForPlan(startDate);
+  return okul ? `${okul} - ${baslik}` : baslik;
+}
+
+/**
+ * Paylaşım başlığının okul adı DIŞINDAKİ kısmı: "{YIL} {Ay} Öğretmen Nöbet Çizelgesi".
+ * Bağlantının `baslik` parametresinde bu kullanılır; sunucu önizleme kartı okul adını
+ * bu başlığın önüne ekler.
+ */
+export function shareHeadingForPlan(startDate: string): string {
+  const dt = startDate ? new Date(startDate + 'T00:00:00') : new Date(NaN);
+  if (isNaN(dt.getTime())) return 'Öğretmen Nöbet Çizelgesi';
+  const month = dt.toLocaleString('tr-TR', { month: 'long' });
+  return `${dt.getFullYear()} ${month} Öğretmen Nöbet Çizelgesi`;
+}
+
+/**
  * Öğretmenin hangi birime (kademe) ait olduğunu belirler.
  * Sabit blok esas alınır; yoksa branşa bakılır.
  */
@@ -499,44 +527,42 @@ export function sortTeachersForReport<
  * WhatsApp gibi uygulamalar önizlemeyi sunucudan okur; ancak tarayıcı sekmesi, PWA ve
  * JavaScript çalıştıran önizlemeler bu değerleri anında görür.
  */
-export function setSharePreview(okulAdi: string, planTitle: string): void {
+export function setSharePreview(okulAdi: string, fullTitle: string): void {
   if (typeof document === 'undefined') return;
-  const title = okulAdi ? `${okulAdi} — ${planTitle}` : planTitle;
+  const title = fullTitle || okulAdi || 'Öğretmen Nöbet Çizelgesi';
   document.title = title;
   const setMeta = (selector: string, attr: string, value: string) => {
     const el = document.querySelector(selector);
     if (el) el.setAttribute(attr, value);
   };
-  setMeta('meta[property="og:title"]', 'content', okulAdi || planTitle);
-  setMeta('meta[property="og:description"]', 'content', planTitle);
+  setMeta('meta[property="og:title"]', 'content', title);
+  setMeta('meta[property="og:description"]', 'content', title);
   setMeta('meta[property="og:site_name"]', 'content', okulAdi || 'Öğretmen Nöbet Çizelgesi');
-  setMeta('meta[name="twitter:title"]', 'content', okulAdi || planTitle);
-  setMeta('meta[name="twitter:description"]', 'content', planTitle);
-  setMeta('meta[name="description"]', 'content', `${planTitle} — ${okulAdi}`);
+  setMeta('meta[name="twitter:title"]', 'content', title);
+  setMeta('meta[name="twitter:description"]', 'content', title);
+  setMeta('meta[name="description"]', 'content', title);
 }
 
 /**
  * ÖĞRETMEN PAYLAŞIM METNİ
  * ----------------------
- * WhatsApp'ta linkin ÜSTÜNDE okul adı ve çizelge başlığı görünsün diye hazır mesaj üretir:
+ * WhatsApp'ta linkin ÜSTÜNDE başlık görünsün diye hazır mesaj üretir:
  *
- *   🏫 Zeynep Kamil İlkokulu
- *   📋 EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ
- *   https://nobetpro-ai.vercel.app/?cizelge=...
+ *   📋 Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi
+ *   https://nobetpro-ai.vercel.app/paylas?...
  *
- * Böylece platform adı yerine kullanıcının girdiği okul adı + başlık görünür.
+ * Başlık KESİN KURAL ile üretilir: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
  */
-export function buildShareMessage(okulAdi: string, planTitle: string, url: string): string {
+export function buildShareMessage(fullTitle: string, url: string): string {
   const lines: string[] = [];
-  if (okulAdi) lines.push(`🏫 ${okulAdi}`);
-  if (planTitle) lines.push(`📋 ${planTitle}`);
+  if (fullTitle) lines.push(`📋 ${fullTitle}`);
   lines.push(url);
   return lines.join('\n');
 }
 
-/** Paylaşım mesajını (okul adı + başlık + link) panoya kopyalar. */
-export function copyShareMessage(okulAdi: string, planTitle: string, url: string): string {
-  const message = buildShareMessage(okulAdi, planTitle, url);
+/** Paylaşım mesajını (başlık + link) panoya kopyalar. */
+export function copyShareMessage(fullTitle: string, url: string): string {
+  const message = buildShareMessage(fullTitle, url);
   if (typeof navigator !== 'undefined' && navigator.clipboard) {
     navigator.clipboard.writeText(message);
   }
@@ -565,13 +591,14 @@ export function getShareablePlanUrl(planId?: string, teacherId?: string): string
 export function getShareablePlanUrlWithTitle(
   planId: string,
   okulAdi: string,
-  planTitle: string,
+  startDate: string,
   teacherId?: string
 ): string {
   const base = getShareablePlanUrl(planId, teacherId);
   const params = new URLSearchParams();
   if (okulAdi) params.set('okul', okulAdi);
-  if (planTitle) params.set('baslik', planTitle);
+  const baslik = shareHeadingForPlan(startDate);
+  if (baslik) params.set('baslik', baslik);
   const extra = params.toString();
   return extra ? `${base}&${extra}` : base;
 }

@@ -253,3 +253,12 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   `test:rotasyon` teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
+- **PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL:** Paylaşılan öğretmen linkinde (WhatsApp,
+  Telegram vb.) başlık **tam olarak** şu biçimde olur:
+  `"{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"`
+  → ör. `"Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi"`.
+  Yıl ve ay adı planın **başlangıç** tarihinden hesaplanır; **her ay kendiliğinden değişir**.
+  Üretim: `shareTitleForPlan()` (tam başlık) + `shareHeadingForPlan()` (okul adı hariç kısım,
+  bağlantının `baslik` parametresi). Sunucu önizleme fonksiyonu `api/share.js`,
+  `okul` + `baslik` parametrelerini birleştirip `og:title`/`<title>` olarak yazar.
+  Platform adı ("NÖBET AI" vb.) önizlemede **görünmez**. Bekçi testi: **G11**.

@@ -36,7 +36,7 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground, planTitleForMonth, setSharePreview } from './lib/utils';
+import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview } from './lib/utils';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
@@ -330,13 +330,13 @@ export const App: React.FC = () => {
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
 
-  // Paylaşılan öğretmen linki açıldığında önizleme başlığını (OKUL ADI + ÇİZELGE BAŞLIĞI)
-  // ayarla: tarayıcı sekmesi, PWA ve JavaScript çalıştıran önizlemeler bunu anında görür.
+  // Paylaşılan öğretmen linki açıldığında önizleme başlığını KESİN KURAL ile ayarla:
+  //   "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
+  // (tarayıcı sekmesi, PWA ve JavaScript çalıştıran önizlemeler bunu anında görür)
   useEffect(() => {
     if (!standalonePlanId) return;
     const p = state.savedPlans.find((x) => x.id === standalonePlanId) || state.currentPlan;
-    const planTitle = p ? planTitleForMonth(p.startDate) : 'ÖĞRETMEN NÖBET ÇİZELGESİ';
-    setSharePreview(state.school.okulAdi, planTitle);
+    setSharePreview(state.school.okulAdi, shareTitleForPlan(state.school.okulAdi, p?.startDate || ''));
   }, [standalonePlanId, state.savedPlans, state.currentPlan, state.school.okulAdi]);
 
   // ÖĞRETMEN DİREKT İZLEME MODU (URL'den #cizelge=plan-id ile gelindiğinde sadece resmi rapor açılır)
@@ -347,9 +347,11 @@ export const App: React.FC = () => {
   if (standalonePlanId) {
     const targetPlan =
       state.savedPlans.find((p) => p.id === standalonePlanId) || state.currentPlan;
+    // KESİN KURAL: paylaşım başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
+    // Üst şeritte okul adı bir satır üstte yazıldığı için burada okul dışı kısım gösterilir.
     const shareTitle = targetPlan
-      ? planTitleForMonth(targetPlan.startDate)
-      : 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+      ? shareHeadingForPlan(targetPlan.startDate)
+      : 'Öğretmen Nöbet Çizelgesi';
     /** Kişisel bağlantıyla gelen öğretmen (varsa). */
     const focusTeacher = standaloneTeacherId
       ? state.teachers.find((t) => t.id === standaloneTeacherId)

@@ -20,7 +20,7 @@
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { DEMO_TEACHERS, DEMO_AREAS } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
-import { sortTeachersForReport, getWeekNumber, teacherBlock } from '../src/lib/utils';
+import { sortTeachersForReport, getWeekNumber, teacherBlock, shareTitleForPlan, shareHeadingForPlan } from '../src/lib/utils';
 import type { DutyArea, DutyPlan, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -338,6 +338,35 @@ const canTakeDouble = (t: Teacher): boolean => {
   record('G10', 'Rapor sıralaması: önce şubeli İlkokul, sonra branş, sonra diğer birimler, en sonda İdare', nonDecreasing && branchInsideIlkokul.length > 0, [
     `Blok sırası: ${blocks.join(' → ')}`,
     `İlkokul içinde branş öğretmenleri en altta: ${branchInsideIlkokul.map((t) => t.name).join(', ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G11
+{
+  // KESİN KURAL: paylaşım/bağlantı başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
+  // Yıl ve ay adı planın BAŞLANGIÇ tarihinden gelir; her ay kendiliğinden değişir.
+  const cases: { start: string; expected: string }[] = [
+    { start: '2026-09-14', expected: 'Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi' },
+    { start: '2026-10-05', expected: 'Zeynep Kamil İlkokulu - 2026 Ekim Öğretmen Nöbet Çizelgesi' },
+    { start: '2027-02-01', expected: 'Zeynep Kamil İlkokulu - 2027 Şubat Öğretmen Nöbet Çizelgesi' },
+    { start: '2027-01-04', expected: 'Zeynep Kamil İlkokulu - 2027 Ocak Öğretmen Nöbet Çizelgesi' },
+  ];
+  const results = cases.map((c) => ({
+    ...c,
+    actual: shareTitleForPlan('Zeynep Kamil İlkokulu', c.start),
+  }));
+  const allOk = results.every((r) => r.actual === r.expected);
+  // Okul adı hariç başlık (bağlantının `baslik` parametresi) da doğru olmalı
+  const headingOk = shareHeadingForPlan('2026-09-14') === '2026 Eylül Öğretmen Nöbet Çizelgesi';
+  // Platform adı ("NÖBET AI") önizleme başlığında ASLA görünmez
+  const noBrand = results.every((r) => !/NÖBET ?AI|NOBETPRO|Akıllı/i.test(r.actual));
+
+  record('G11', 'Paylaşım başlığı: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi" (ay/yıl otomatik)', allOk && headingOk && noBrand, [
+    ...results.map((r) =>
+      r.actual === r.expected ? `✅ ${r.start} → ${r.actual}` : `❌ ${r.start} → ${r.actual} (beklenen: ${r.expected})`
+    ),
+    `Okul adı hariç başlık: ${shareHeadingForPlan('2026-09-14')}`,
+    `Platform adı görünmüyor: ${noBrand ? 'evet' : 'HAYIR'}`,
   ]);
 }
 

@@ -27,6 +27,7 @@ import {
   copyShareableLink,
   copyShareMessage,
   getShareablePlanUrlWithTitle,
+  shareTitleForPlan,
   formatDistrictLine,
   sortTeachersForReport,
   toLocalDateISO,
@@ -346,9 +347,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           </select>
           <Button
             onClick={() => {
-              const baslik = planTitleForMonth(plan.startDate);
-              const url = getShareablePlanUrlWithTitle(plan.id, school.okulAdi, baslik);
-              const message = copyShareMessage(school.okulAdi, baslik, url);
+              const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
+              const url = getShareablePlanUrlWithTitle(
+                plan.id,
+                school.okulAdi,
+                plan.startDate,
+                linkTeacherId || undefined
+              );
+              const message = copyShareMessage(fullTitle, url);
               alert(
                 `Paylaşım mesajı panoya kopyalandı! WhatsApp'a yapıştırın:\n\n${message}\n\nBu bağlantıyı açan öğretmen, çizelgenin en üstünde yalnızca KENDİ nöbet günlerini görür; yönetim panelini göremez.`
               );
