@@ -159,7 +159,7 @@ export function buildSwapRequestMessage(req: SwapRequest, approveUrl: string): s
   const lines = [
     'T.C.',
     ...(district ? [district] : []),
-    school ? `${school.toLocaleUpperCase('tr-TR')} MÜDÜRLÜĞÜNE` : 'OKUL MÜDÜRLÜĞÜNE',
+    school ? `${school} Müdürlüğüne` : 'Okul Müdürlüğüne',
     '',
     `Konu    : Öğretmen Nöbet Değişimi Talebi${req.planRange ? ` — ${req.planRange}` : ''}`,
     `Talep No: ${req.id}`,

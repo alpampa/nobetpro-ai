@@ -343,7 +343,7 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
      yazar → talep `pending_peer`.
   2. **2. öğretmen** kendi linkinde/"Ben kimim?" ile talebi görüp **karşılıklı olarak onaylar**
      → `pending_admin`.
-  3. Sistem **resmî talep mesajını** üretir: `T.C. / {İLÇE} KAYMAKAMLIĞI / {OKUL} MÜDÜRLÜĞÜNE` anteti,
+  3. Sistem **resmî talep mesajını** üretir: `T.C. / {İLÇE} KAYMAKAMLIĞI / {Okul} Müdürlüğüne` anteti,
      `Konu` satırında **çizelge tarih aralığı** ve talep no, numaralı bölümler
      (**1) DEĞİŞİM BİLGİLERİ** — “Talep Sahibi / Karşı Öğretmen” etiketleriyle, **2) MAZERET**
      (sonunda “…nöbet değişiminin yapılmasını arz ederim.”), **3) ONAYLAR**, **4) OKUL İDARESİ

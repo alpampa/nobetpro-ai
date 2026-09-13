@@ -643,7 +643,7 @@ const canTakeDouble = (t: Teacher): boolean => {
   const messageParts = [
     'T.C.',
     'MERKEZ KAYMAKAMLIĞI',
-    'ÖRNEK İLKOKULU MÜDÜRLÜĞÜNE',
+    'Örnek İlkokulu Müdürlüğüne',
     'Konu',
     '14.09.2026 — 02.10.2026',
     'TABC123',
