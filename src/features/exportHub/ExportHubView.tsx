@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Printer,
   FileSpreadsheet,
@@ -52,6 +52,9 @@ type TeacherViewMode = 'weekly' | 'monthly' | 'daily' | 'mine' | 'a4';
 
 /** "Ben kimim?" seçiminin oturum anahtarı (cihazda kalıcı veri tutmaz). */
 const VIEWER_TEACHER_KEY = 'nobetpro_ai_viewer_teacher_v1';
+
+/** A4 sayfa genişliği: 210 mm ≈ 794 px (96 dpi). Telefonda ekrana sığdırmak için kullanılır. */
+const A4_PAGE_WIDTH_PX = 794;
 
 const TEACHER_VIEW_TABS: {
   id: TeacherViewMode;
@@ -168,6 +171,18 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       return '';
     }
   });
+  /** Telefonda resmî A4'ü ekrana sığdır (varsayılan); kapatınca tam boyut + yana kaydırma. */
+  const [a4Fit, setA4Fit] = useState(true);
+  /** Ekran genişliği: A4 küçültme oranını hesaplamak için (yeniden boyutlandırmada güncellenir). */
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window === 'undefined' ? 1024 : window.innerWidth
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   if (!plan) {
     return (
@@ -228,6 +243,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   // Kişisel bağlantıdaki `t=<teacherId>` önceliklidir; "Ben kimim?" seçimi de dikkate alınır.
   const myTeacherId = selfTeacherId || focusTeacherId || '';
   const focusTeacher = myTeacherId ? teachers.find((t) => t.id === myTeacherId) : undefined;
+
+  /** Telefon genişliğinde miyiz? (A4 sığdırma ve masaüstü tablosu ayrımı) */
+  const isNarrowScreen = viewportWidth < 768;
+  /** A4'ü ekrana sığdıran küçültme oranı (0.28 altına inmez; okunamayacak kadar küçültmez). */
+  const a4Scale = Math.min(1, Math.max(0.28, (viewportWidth - 40) / A4_PAGE_WIDTH_PX));
+  const a4ZoomStyle: React.CSSProperties | undefined =
+    teacherView && isNarrowScreen && a4Fit ? { zoom: a4Scale } : undefined;
 
   /** Tarih → hafta numarası eşlemesi (çift nöbet rozetini hafta bazında belirlemek için). */
   const weekIndexByDate = new Map<string, number>();
@@ -1119,14 +1141,33 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       </div>
       )}
 
+      {/* ÖĞRETMEN — TELEFONDA A4'E SIĞDIRMA (zoom) */}
+      {teacherView && teacherViewMode === 'a4' && isNarrowScreen && (
+        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 px-3 py-2.5 font-sans flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-slate-600">
+            📄 Resmî A4 — {a4Fit ? 'ekrana sığdırıldı' : 'tam boyut'}
+          </span>
+          <button
+            onClick={() => setA4Fit((v) => !v)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+          >
+            {a4Fit ? '↔️ Tam boyut (kaydır)' : '🔍 Ekrana sığdır'}
+          </button>
+        </div>
+      )}
+
       {/* A4 PRINT PREVIEW CONTAINER
           Öğretmen görünümünde küçük ekranda gizlenir (yerine mobil kart listesi gelir);
-          yazdırmada A4 olarak aynen basılır. */}
+          yazdırmada A4 olarak aynen basılır. Telefonda `a4-fit-scale` ile ekrana sığdırılır. */}
       <div
-        className={`bg-slate-200/70 p-4 md:p-8 rounded-3xl overflow-x-auto flex flex-col items-center gap-8 ${
+        className={`bg-slate-200/70 p-4 md:p-8 rounded-3xl overflow-x-auto ${
           teacherView && teacherViewMode !== 'a4' ? 'teacher-mobile-hide-a4' : ''
         }`}
       >
+        <div
+          className="a4-fit-scale mx-auto flex w-fit flex-col items-center gap-8"
+          style={a4ZoomStyle}
+        >
         {/* SAYFA 1: RESMİ MEB NÖBET ÇİZELGESİ */}
         <div
           className={`w-[210mm] ${
@@ -1414,6 +1455,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               compact={false}
             />
           </div>
+        </div>
         </div>
       </div>
 

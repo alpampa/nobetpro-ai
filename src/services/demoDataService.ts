@@ -1,20 +1,30 @@
+/**
+ * GÖMÜLÜ ÖRNEK VERİ (yalnızca "hiç kayıt yokken" ve açık sıfırlama düğmelerinde kullanılır)
+ * -------------------------------------------------------------------------------------
+ * KESİN KURAL: Bu dosya HİÇBİR gerçek kişi/okul bilgisi içermez. Uygulama paketi (JS)
+ * halka açık servis edildiği için gerçek isimler buraya YAZILAMAZ. Yalnızca yapı
+ * (kadro sayısı, branş, sınıf/şube, blok, müsaitlik) gerçekçi tutulur.
+ *
+ * Kullanıcı verisi GÖMÜLÜ VERİYLE EZİLMEZ: kayıtlı veri varsa her zaman o kullanılır
+ * (bkz. storageService.getInitialState).
+ */
 import { Teacher, DutyArea, SchoolProfile, DayAvailability } from '../types';
 import { generateTeacherEmail } from '../lib/utils';
 
-export const REAL_14_SCHOOL: SchoolProfile = {
-  id: 'school-real-14',
-  il: 'İstanbul',
-  ilce: 'Üsküdar Kaymakamlığı',
-  okulAdi: 'Zeynep Kamil İlkokulu',
+export const SAMPLE_SCHOOL: SchoolProfile = {
+  id: 'school-sample-1',
+  il: 'İl',
+  ilce: 'Merkez',
+  okulAdi: 'Örnek İlkokulu',
   okulTuru: 'İlkokul',
   ogretimSekli: 'Normal Öğretim',
-  mudurAdi: 'Recep KIZILIRMAK',
+  mudurAdi: 'Murat ŞAHİN',
   mudurUnvan: 'Okul Müdürü',
-  mudurYrdAdi: 'Funda FİDAN',
+  mudurYrdAdi: 'Figen DOĞAN',
   mudurYrdUnvan: 'Müdür Yardımcısı',
 };
 
-export const REAL_14_AREAS: DutyArea[] = [
+export const SAMPLE_AREAS: DutyArea[] = [
   {
     id: '1769939639055',
     block: 'İlkokul',
@@ -71,10 +81,10 @@ const createAvail = (unavailDays: number[] = []): Record<number, DayAvailability
   0: 'unavailable',
 });
 
-export const REAL_14_TEACHERS: Teacher[] = [
+export const SAMPLE_TEACHERS: Teacher[] = [
   {
     id: '1769939609376.117',
-    name: 'Filiz YOKUŞ',
+    name: 'Ferda DEMİR',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -91,7 +101,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.4624',
-    name: 'Özlem ÖZOĞLU BOYRAZ',
+    name: 'Özge KILIÇ',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -108,7 +118,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.3435',
-    name: 'Çiğdem AYDIN',
+    name: 'Çiçek BALCI',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -125,7 +135,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.4077',
-    name: 'Mehri ATASOY',
+    name: 'Melis GÜLER',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -142,7 +152,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.2275',
-    name: 'Tülay AKYOL',
+    name: 'Tuğba YILMAZ',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -159,7 +169,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.467',
-    name: 'Nurseven BALKANCI',
+    name: 'Nazlı KAYA',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -176,7 +186,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.3042',
-    name: 'Pınar Ece ALPASLAN',
+    name: 'Pelin ÖZTÜRK',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -193,7 +203,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.898',
-    name: 'Gül AY',
+    name: 'Gülay ERGÜN',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -210,7 +220,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.923',
-    name: 'Belma ALOĞLU',
+    name: 'Banu AKSOY',
     branch: 'İngilizce',
     role: 'Öğretmen' as const,
     active: true,
@@ -227,7 +237,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.268',
-    name: 'Büşra KARACA',
+    name: 'Berrin ARSLAN',
     branch: 'Özel Eğitim',
     role: 'Öğretmen' as const,
     active: true,
@@ -244,7 +254,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.018',
-    name: 'Esengül PİŞİREN',
+    name: 'Ebru ÇETİN',
     branch: 'Özel Eğitim',
     role: 'Öğretmen' as const,
     active: true,
@@ -261,7 +271,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.161',
-    name: 'Gamze YUMAK',
+    name: 'Gaye ERDEM',
     branch: 'Anasınıfı',
     role: 'Öğretmen' as const,
     active: true,
@@ -278,7 +288,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.759',
-    name: 'Sevda HALİL',
+    name: 'Selma ŞEN',
     branch: 'Anasınıfı',
     role: 'Öğretmen' as const,
     active: true,
@@ -295,7 +305,7 @@ export const REAL_14_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.6719',
-    name: 'Funda FİDAN',
+    name: 'Figen DOĞAN',
     branch: 'Müdür Yardımcısı',
     role: 'Müdür Yardımcısı' as const,
     active: true,
@@ -316,6 +326,6 @@ export const REAL_14_TEACHERS: Teacher[] = [
   email: generateTeacherEmail(t.name),
 }));
 
-export const DEMO_SCHOOL: SchoolProfile = { ...REAL_14_SCHOOL };
-export const DEMO_AREAS: DutyArea[] = [...REAL_14_AREAS];
-export const DEMO_TEACHERS: Teacher[] = [...REAL_14_TEACHERS];
+export const DEMO_SCHOOL: SchoolProfile = { ...SAMPLE_SCHOOL };
+export const DEMO_AREAS: DutyArea[] = [...SAMPLE_AREAS];
+export const DEMO_TEACHERS: Teacher[] = [...SAMPLE_TEACHERS];

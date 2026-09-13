@@ -449,14 +449,10 @@ export const App: React.FC = () => {
               Emin olmak için çizelgeyi oluşturan yöneticiden bağlantıyı yeniden istemeniz yeterlidir.
             </p>
             <button
-              onClick={() => {
-                window.location.hash = '';
-                setStandalonePlanId(null);
-                setStandaloneTeacherId(null);
-              }}
+              onClick={() => window.location.reload()}
               className="mt-5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all"
             >
-              Yönetici paneline git
+              🔄 Tekrar dene
             </button>
           </div>
         </div>
@@ -580,17 +576,11 @@ export const App: React.FC = () => {
           />
         </div>
 
-        {/* Göze batmayan yönetici dönüş bağlantısı (baskıda çıkmaz) */}
-        <button
-          onClick={() => {
-            window.location.hash = '';
-            setStandalonePlanId(null);
-            setStandaloneTeacherId(null);
-          }}
-          className="no-print mt-6 text-[11px] text-slate-400 hover:text-slate-600 underline decoration-dotted transition-colors font-sans"
-        >
-          Yönetici girişi
-        </button>
+        {/*
+          ÖĞRETMEN GÖRÜNÜMÜ — YÖNETİCİYE AÇILAN KAPI YOKTUR.
+          Öğretmenler yalnızca çizelgeyi görür; yönetici paneli bağlantısı bu ekranda
+          bulunmaz. Yönetici panele doğrudan adresten (nobetpro-ai.vercel.app) girer.
+        */}
 
         {/*
           TELEFON: ALT SABİT EYLEM ÇUBUĞU

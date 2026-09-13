@@ -160,8 +160,8 @@ export const MEB_2026_HOLIDAYS: CalendarEvent[] = getMebHolidaysForAcademicYear(
 
 export const DEFAULT_SCHOOL_PROFILE: SchoolProfile = {
   id: 'school-default-1',
-  il: 'İstanbul',
-  ilce: 'Üsküdar',
+  il: 'İl',
+  ilce: 'İlçe',
   okulAdi: 'Okul Adı',
   okulTuru: 'İlkokul',
   ogretimSekli: 'Normal Öğretim',

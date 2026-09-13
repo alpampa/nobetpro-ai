@@ -143,6 +143,18 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* TELEFONDA A4'E SIĞDIRMA (zoom)                                     */
+/* ------------------------------------------------------------------ */
+/* Telefonda resmî A4 sayfası ekrana sığdırılırken eklenen satır içi      */
+/* `zoom` değeri YAZDIRMAYA ve PDF ÇIKTISINA ASLA yansımaz: baskı her     */
+/* zaman gerçek A4 ölçüsünde olur.                                       */
+@media print {
+  .a4-fit-scale {
+    zoom: 1 !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* YAZDIRMA — A4 resmi evrak                                           */
 /* ------------------------------------------------------------------ */
 @media print {

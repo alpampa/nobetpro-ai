@@ -80,9 +80,16 @@ function generate(range: { start: string; end: string }, teachers: Teacher[] = D
   );
 }
 
+/**
+ * İlkokul 8 kişilik senaryo: branş öğretmeni (7. sıra) kadrodan çıkarılır.
+ * Kimliğe göre filtre uygulanır (isme göre DEĞİL) — böylece gömülü örnek veri
+ * nötrleştirilse bile senaryo aynı kalır.
+ */
+const BRANS_TEACHER_ID = '1769939609376.898';
+
 const plan = generate(MONTH);
 const term = generate(TERM);
-const noGul = DEMO_TEACHERS.filter((t) => !t.name.startsWith('Gül'));
+const noGul = DEMO_TEACHERS.filter((t) => t.id !== BRANS_TEACHER_ID);
 const termNoGul = generate(TERM, noGul);
 
 console.log('================================================================');

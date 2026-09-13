@@ -59,6 +59,14 @@ export async function downloadPrintablePagesAsPdf(fileName: string): Promise<Pdf
   );
   hiddenWrappers.forEach((el) => el.classList.add('pdf-capturing'));
 
+  // Telefonda ekrana sığdırma (zoom) açıkken yakalanan sayfa küçük çıkmasın:
+  // yakalama süresince zoom sıfırlanır, işlem bitince eski değer geri konur.
+  const zoomed = Array.from(document.querySelectorAll<HTMLElement>('.a4-fit-scale'));
+  const previousZoom = zoomed.map((el) => el.style.zoom);
+  zoomed.forEach((el) => {
+    el.style.zoom = '1';
+  });
+
   try {
     await nextFrame();
 
@@ -104,5 +112,8 @@ export async function downloadPrintablePagesAsPdf(fileName: string): Promise<Pdf
     return { ok: false, error: (e as Error).message || 'PDF oluşturulamadı.' };
   } finally {
     hiddenWrappers.forEach((el) => el.classList.remove('pdf-capturing'));
+    zoomed.forEach((el, i) => {
+      el.style.zoom = previousZoom[i] || '';
+    });
   }
 }

@@ -291,8 +291,28 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
     **yana kaydırmasız** alt alta liste (gün başlığı + 4 nöbet yeri) verir; eylemler
     (PDF / Yazdır / Paylaş) **alt sabit çubukta** durur (`pb-24` ile içerik gizlenmez,
     `print:pb-0` ile baskıya boş sayfa eklenmez). Masaüstü görünümü değişmez.
+  - **A4'E SIĞDIRMA (telefon) — KESİN KURAL:** telefonda resmî A4, ekrana **sığdırılmış**
+    (zoom) gösterilir; "↔️ Tam boyut" düğmesiyle kaydırmalı tam boyuta geçilir. Eklenen
+    satır içi `zoom` **yazdırmaya/PDF'e ASLA yansımaz**: `@media print { .a4-fit-scale
+    { zoom: 1 !important } }` ve `pdfExport` yakalama sırasında zoom'u sıfırlar. Böylece
+    resmî çıktı her zaman gerçek A4 ölçüsünde kalır.
   - **Yazdırma yalnızca resmî A4'ü basar**: tüm görünümler `no-print`'tir; A4 bloğu
     (`print-page`) yazdırma medyasında daima görünür.
+- **ÖĞRETMEN EKRANINDA YÖNETİCİ KAPISI YOK — KESİN KURAL:** Paylaşılan öğretmen görünümünde
+  yönetim paneli bağlantısı/düğmesi **bulunmaz** ("Yönetici girişi" kaldırıldı). Çizelge
+  bulunamazsa çıkan ekranda da yöneticiye giden bağlantı yerine "🔄 Tekrar dene" vardır.
+  Yönetici panele doğrudan `https://nobetpro-ai.vercel.app` adresinden girer.
+  (Uygulamada hesap/şifre sistemi yoktur; bunun gerekip gerekmediği kullanıcı kararıdır.)
+- **GÖMÜLÜ ÖRNEK VERİ NÖTRDÜR — KESİN KURAL:** `src/services/demoDataService.ts` içindeki
+  gömülü okul/kadro/alan verisi **hiçbir gerçek kişi veya okul bilgisi içermez** (örnek
+  adlar kullanılır). Nedeni: uygulama paketi (JS/HTML) **halka açık** servis edilir; gerçek
+  isimler pakete yazılırsa gizlilik ihlali olur. Yalnızca **yapı** (kadro sayısı, branş,
+  sınıf/şube, blok, müsaitlik) gerçekçi tutulur. Testler bu yüzden **isme göre değil
+  kimliğe (`id`) göre** filtrelemelidir (`BRANS_TEACHER_ID = '1769939609376.898'`).
+  Kullanıcının kendi kadrosu `localStorage` + kadro geçmişi + GitHub yedekleme ile korunur;
+  gömülü veri yalnızca "hiç kayıt yokken" ve açık sıfırlama düğmelerinde devreye girer.
+  Ayrıca `public/` altına **eski build çıktısı (assets/*.js|css) konmaz** — bunlar halka açık
+  servis edildiği için geçmiş sürümlerin verisini sızdırır (09/2026'da temizlendi).
 - **TEK DOKUNUŞLA PDF İNDİRME — KESİN KURAL:** Öğretmen ekranındaki "📄 PDF İndir" düğmesi
   yazdırma penceresine yönlendirmez; `src/lib/pdfExport.ts` ile resmî A4 sayfalarını
   (`print-page`) doğrudan `.pdf` dosyası olarak indirir. `jspdf` + `html2canvas` **tembel

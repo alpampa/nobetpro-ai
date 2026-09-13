@@ -43,8 +43,10 @@ const start = process.argv[2] || '2026-09-14';
 const end = process.argv[3] || '2026-10-30';
 const NOGUL = process.argv.includes('nogul');
 
+/** İlkokul 8 kişilik senaryo: branş öğretmeni (7. sıra) kimliğe göre çıkarılır. */
+const BRANS_TEACHER_ID = '1769939609376.898';
 const roster = NOGUL
-  ? DEMO_TEACHERS.filter((t) => !t.name.startsWith('Gül'))
+  ? DEMO_TEACHERS.filter((t) => t.id !== BRANS_TEACHER_ID)
   : DEMO_TEACHERS;
 
 const plan = AssignmentOptimizer.generatePlan(
