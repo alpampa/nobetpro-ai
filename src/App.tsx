@@ -32,6 +32,7 @@ import {
   isMismatchNoticeDismissed,
   restoreAutoSnapshot,
   resetWorkingData,
+  restoreRosterHistory,
   getLastSaveError,
   AppState,
 } from './services/storageService';
@@ -656,6 +657,16 @@ export const App: React.FC = () => {
                 onResetWorkingData={() => {
                   setState((prev) => resetWorkingData(prev));
                   setActiveTab('dashboard');
+                }}
+                onRestoreRoster={(id) => {
+                  let restored: AppState | null = null;
+                  setState((prev) => {
+                    restored = restoreRosterHistory(id, prev);
+                    return restored ?? prev;
+                  });
+                  if (!restored) {
+                    alert('Seçilen kadro sürümü geri yüklenemedi (kayıt bulunamadı).');
+                  }
                 }}
                 onYearRollover={(options) => {
                   let summary: YearRolloverSummary | undefined;

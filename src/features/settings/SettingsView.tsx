@@ -23,7 +23,7 @@ import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
 import { AcademicYearArchive } from '../../services/storageService';
-import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo } from '../../services/storageService';
+import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 
 interface SettingsViewProps {
@@ -45,6 +45,8 @@ interface SettingsViewProps {
   onRestoreAutoSnapshot?: () => void;
   /** Çizelge, bildirim ve kayıtları temizler; okul/öğretmen/alan verisini KORUR */
   onResetWorkingData?: () => void;
+  /** Kadro geçmişinden bir sürümü geri yükler */
+  onRestoreRoster?: (id: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -63,10 +65,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetToEmbeddedDefaults,
   onRestoreAutoSnapshot,
   onResetWorkingData,
+  onRestoreRoster,
 }) => {
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
   const embeddedDefault = getEmbeddedDefaultSnapshot();
   const autoSnapshot = getAutoSnapshotInfo();
+  const rosterHistory = getRosterHistory();
+  const suspiciousRoster = looksLikeLegacyRoster(teachers);
   const [formData, setFormData] = useState<SchoolProfile>({ ...school });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [activeSignatureModal, setActiveSignatureModal] = useState<'mudur' | 'mudurYrd' | null>(null);
@@ -479,7 +484,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </Button>
             )}
           </div>
-          {teachers.length !== embeddedDefault.teacherCount && (
+
+          {/* KADRO GEÇMİŞİ — kullanıcı verisi her zaman geri alınabilir */}
+          {onRestoreRoster && rosterHistory.length > 0 && (
+            <div className="mt-4 p-4 rounded-2xl border border-emerald-200 bg-emerald-50/50">
+              <p className="text-xs font-extrabold text-emerald-900 flex items-center gap-2">
+                <History className="w-4 h-4" />
+                <span>Kadro Geçmişi ({rosterHistory.length} sürüm)</span>
+              </p>
+              <p className="text-[11px] text-emerald-800 mt-1">
+                Öğretmen, nöbet alanı ve okul bilgilerinizin son sürümleri saklanır. Yanlışlıkla
+                değişen bir liste olursa buradan geri dönebilirsiniz.
+              </p>
+              <div className="mt-3 space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {rosterHistory.map((h, i) => (
+                  <div
+                    key={h.id}
+                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white border border-emerald-100"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-slate-800">
+                        {i === 0 ? 'En yeni sürüm' : `${i + 1}. sürüm`} •{' '}
+                        {new Date(h.savedAt).toLocaleString('tr-TR')}
+                      </p>
+                      <p className="text-[10px] text-slate-500 truncate">
+                        {h.teacherCount} öğretmen • {h.areaCount} alan
+                        {h.sample.length > 0 ? ` • ${h.sample.join(', ')}…` : ''}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `Bu sürüm geri yüklenecek:\n\n` +
+                              `• Zaman: ${new Date(h.savedAt).toLocaleString('tr-TR')}\n` +
+                              `• Kadro: ${h.teacherCount} öğretmen, ${h.areaCount} nöbet alanı\n\n` +
+                              `Öğretmen, nöbet alanı ve okul bilgileri değişir; mevcut imzanız korunur. Devam edilsin mi?`
+                          )
+                        ) {
+                          onRestoreRoster(h.id);
+                        }
+                      }}
+                      className="shrink-0 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 hover:underline"
+                    >
+                      Geri Yükle
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {suspiciousRoster && (
             <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
               <p className="font-extrabold">⚠️ Tarayıcıdaki kadro ile varsayılan kadro farklı</p>
               <p>

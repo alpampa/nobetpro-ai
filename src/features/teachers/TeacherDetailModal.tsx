@@ -20,15 +20,27 @@ interface TeacherDetailModalProps {
   onSaveTeacher: (updated: Teacher) => void;
 }
 
-export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
+interface TeacherDetailModalInnerProps extends Omit<TeacherDetailModalProps, 'teacher'> {
+  teacher: Teacher;
+}
+
+/**
+ * Öğretmen düzenleme formu.
+ *
+ * ÖNEMLİ: Bu bileşen `key={teacher.id}` ile çağrılır (aşağıdaki sarmalayıcıya bakın).
+ * Böylece her öğretmen seçiminde form SIFIRDAN kurulur.
+ *
+ * Neden: form verisi `useState` ile yalnızca ilk render'da kurulur. Bileşen aynı kalıp
+ * başka bir öğretmen seçilirse, ilk öğretmenin BAYAT verisi kaydedilir ve seçilen
+ * öğretmenin sınıf/şube gibi alanları yanlışlıkla ezilirdi.
+ */
+const TeacherDetailModalInner: React.FC<TeacherDetailModalInnerProps> = ({
   isOpen,
   onClose,
   teacher,
   areas,
   onSaveTeacher,
 }) => {
-  if (!teacher) return null;
-
   const [activeSubTab, setActiveSubTab] = useState<'profile' | 'availability' | 'leaves' | 'exemptions'>(
     'profile'
   );
@@ -617,5 +629,29 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
         </Button>
       </div>
     </Modal>
+  );
+};
+
+/**
+ * Hook'suz sarmalayıcı: erken `return` hook sırasını bozmaz ve iç bileşen
+ * her öğretmen için yeniden kurulur (bayat form verisi imkânsız).
+ */
+export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
+  isOpen,
+  onClose,
+  teacher,
+  areas,
+  onSaveTeacher,
+}) => {
+  if (!teacher) return null;
+  return (
+    <TeacherDetailModalInner
+      key={teacher.id}
+      isOpen={isOpen}
+      onClose={onClose}
+      teacher={teacher}
+      areas={areas}
+      onSaveTeacher={onSaveTeacher}
+    />
   );
 };

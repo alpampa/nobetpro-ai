@@ -27,6 +27,13 @@ const MISMATCH_DISMISSED_KEY = 'nobetpro_ai_mismatch_dismissed_v1';
  * Öğretmen, alan ve okul verisi hiçbir koşulda geri dönüşsüz silinmez.
  */
 const AUTO_SNAPSHOT_KEY = 'nobetpro_ai_auto_snapshot_v1';
+/**
+ * KADRO GEÇMİŞİ: öğretmen / alan / okul verisinin son sürümleri.
+ * Her değişiklikten ÖNCEKİ liste saklanır; kullanıcı tek tuşla geri dönebilir.
+ * İmza görselleri hariç tutulur (küçük kalsın ve depoyu doldurmasın).
+ */
+const ROSTER_HISTORY_KEY = 'nobetpro_ai_roster_history_v1';
+const ROSTER_HISTORY_LIMIT = 12;
 
 export interface UserFactoryBaseline {
   school: SchoolProfile;
@@ -269,6 +276,16 @@ export function hasRosterMismatch(state: AppState): boolean {
   return looksLikeSyntheticRoster(state.teachers);
 }
 
+/**
+ * Elde tam `AppState` yokken kullanılabilen hafif sürüm.
+ * Kadro eski/yapay demo verisi gibi görünüyorsa true döner.
+ */
+export function looksLikeLegacyRoster(
+  list: { id: string; name?: string }[] | undefined | null
+): boolean {
+  return looksLikeSyntheticRoster(list);
+}
+
 /** Uyuşmazlık uyarısı kullanıcı tarafından kapatılmış mı? */
 export function isMismatchNoticeDismissed(): boolean {
   try {
@@ -363,6 +380,17 @@ function pruneHeavyImages(state: AppState): AppState {
 
 export function saveState(state: AppState): void {
   lastSaveError = null;
+
+  // KADRO GEÇMİŞİ: yazmadan ÖNCE mevcut (önceki) kaydı geçmişe al.
+  const previousRaw = (() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  recordRosterHistory(previousRaw, state);
+
   const write = (s: AppState) => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 
   try {
@@ -535,6 +563,129 @@ export function resetToEmbeddedDefaults(): AppState {
   const fresh = getInitialState();
   saveState(fresh);
   return fresh;
+}
+
+/** İmza görsellerini çıkarır — kadro geçmişi küçük ve kota dostu kalsın. */
+function stripSignatureImages(school: SchoolProfile): SchoolProfile {
+  return { ...school, mudurImza: undefined, mudurYrdImza: undefined };
+}
+
+/** Kadro/alan/okul içeriğinin parmak izi (değişiklik tespiti için). */
+function rosterSignature(state: AppState): string {
+  const t = (state.teachers || [])
+    .map((x) => `${x.id}|${x.name}|${x.branch}|${x.sinifSube || ''}|${x.active ? 1 : 0}|${x.role}`)
+    .join(';');
+  const a = (state.areas || []).map((x) => `${x.id}|${x.name}|${x.block}|${x.activeDays?.join(',')}`).join(';');
+  const s = state.school
+    ? `${state.school.okulAdi}|${state.school.mudurAdi}|${state.school.mudurYrdAdi}`
+    : '';
+  return `${t}::${a}::${s}`;
+}
+
+/**
+ * Yazmadan önce çağrılır: kadro/alan/okul içeriği değiştiyse ÖNCEKİ hali geçmişe ekler.
+ * Böylece kullanıcının girdiği sınıf/şube, kadro ve okul bilgileri her zaman geri alınabilir.
+ */
+function recordRosterHistory(previousRaw: string | null, incoming: AppState): void {
+  try {
+    const incomingSig = rosterSignature(incoming);
+    const raw = localStorage.getItem(ROSTER_HISTORY_KEY);
+    const list: RosterHistoryEntry[] = raw ? JSON.parse(raw) : [];
+    if (list.length > 0 && list[0].sig === incomingSig) return; // değişiklik yok
+
+    let source: AppState | null = null;
+    if (previousRaw) {
+      try {
+        const parsed = JSON.parse(previousRaw);
+        if (parsed && Array.isArray(parsed.teachers)) source = parsed as AppState;
+      } catch {
+        source = null;
+      }
+    }
+    // Önceki kayıt yoksa gelen durumu "v0" olarak sakla (en az bir kopya bulunsun).
+    if (!source) source = incoming;
+
+    const sig = rosterSignature(source);
+    if (list.length > 0 && list[0].sig === sig) return; // aynı içerik zaten kayıtlı
+
+    const entry: RosterHistoryEntry = {
+      id: generateId(),
+      sig,
+      savedAt: new Date().toISOString(),
+      teachers: source.teachers || [],
+      areas: source.areas || [],
+      schoolLite: stripSignatureImages(source.school),
+    };
+    const next = [entry, ...list].slice(0, ROSTER_HISTORY_LIMIT);
+    localStorage.setItem(ROSTER_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    // Geçmiş tutmak "en iyi çaba"dır; başarısız olsa da kayıt sürer.
+  }
+}
+
+/** Kadro geçmişi kaydı (imza görselleri hariç). */
+interface RosterHistoryEntry {
+  id: string;
+  sig: string;
+  savedAt: string;
+  teachers: Teacher[];
+  areas: DutyArea[];
+  schoolLite: SchoolProfile;
+}
+
+/** Kullanıcıya gösterilecek kadro geçmişi özeti. */
+export function getRosterHistory(): {
+  id: string;
+  savedAt: string;
+  teacherCount: number;
+  areaCount: number;
+  sample: string[];
+}[] {
+  try {
+    const raw = localStorage.getItem(ROSTER_HISTORY_KEY);
+    if (!raw) return [];
+    const list: RosterHistoryEntry[] = JSON.parse(raw);
+    return list.map((e) => ({
+      id: e.id,
+      savedAt: e.savedAt,
+      teacherCount: e.teachers?.length || 0,
+      areaCount: e.areas?.length || 0,
+      sample: (e.teachers || []).slice(0, 3).map((t) => t.name),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Kadro geçmişinden bir sürümü geri yükler.
+ * Yalnızca öğretmen / alan / okul metin bilgileri geri alınır; mevcut imza korunur.
+ */
+export function restoreRosterHistory(id: string, current: AppState): AppState | null {
+  try {
+    const raw = localStorage.getItem(ROSTER_HISTORY_KEY);
+    if (!raw) return null;
+    const list: RosterHistoryEntry[] = JSON.parse(raw);
+    const entry = list.find((e) => e.id === id);
+    if (!entry || !Array.isArray(entry.teachers) || entry.teachers.length === 0) return null;
+
+    writeSnapshotOf(current);
+    const restored: AppState = {
+      ...current,
+      teachers: entry.teachers,
+      areas: entry.areas?.length ? entry.areas : current.areas,
+      school: {
+        ...entry.schoolLite,
+        mudurImza: current.school.mudurImza,
+        mudurYrdImza: current.school.mudurYrdImza,
+      },
+    };
+    saveState(restored);
+    return restored;
+  } catch (e) {
+    console.error('Kadro geçmişi geri yüklenemedi:', e);
+    return null;
+  }
 }
 
 /** Yıkıcı işlem öncesi mevcut durumu sessizce yedekler (kurtarma güvencesi). */

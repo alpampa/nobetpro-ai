@@ -5,7 +5,7 @@
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
-import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, saveState, getLastSaveError, AppState } from '../src/services/storageService';
+import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, saveState, getLastSaveError, getRosterHistory, restoreRosterHistory, AppState } from '../src/services/storageService';
 import {
   performYearRollover,
   isDateInAcademicYear,
@@ -811,6 +811,67 @@ console.log('================================================================');
       `İlkokul kadro: ${remaining.length} | yuva: 4 gün × 2 alan = 8`,
       `Kişi başı nöbet: ${counts.join(', ')}`,
       `Boş yuva: ${plan.assignments.filter((a) => !a.teacherId).length}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- F23
+{
+  // KADRO GEÇMİŞİ: kullanıcının yazdığı sınıf/şube bilgisi ve sildiği öğretmen,
+  // yanlışlıkla değişirse geri yüklenebilmeli.
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  const base = DEMO_TEACHERS[0];
+  const rosterA: Teacher[] = [
+    { ...base, id: 'a1', name: 'Ali VELİ', sinifSube: '1/A' },
+    { ...base, id: 'a2', name: 'Ayşe KAYA', sinifSube: '2/B' },
+  ];
+  // Şube bilgisi kaybolmuş ve bir öğretmen silinmiş hali
+  const rosterB: Teacher[] = [{ ...base, id: 'a1', name: 'Ali VELİ', sinifSube: '' }];
+
+  const mkState = (teachers: Teacher[]): AppState => ({
+    school: DEMO_SCHOOL,
+    teachers,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  });
+
+  saveState(mkState(rosterA));
+  saveState(mkState(rosterB));
+
+  const history = getRosterHistory();
+  const aEntry = history.find((h) => h.teacherCount === 2);
+  const restored = aEntry ? restoreRosterHistory(aEntry.id, mkState(rosterB)) : null;
+  const teachersBack = !!restored && restored.teachers.length === 2;
+  const subeBack =
+    !!restored && restored.teachers.every((t) => !!t.sinifSube && t.sinifSube.length > 0);
+  const namesBack =
+    !!restored && restored.teachers.map((t) => t.name).sort().join(',') === 'Ali VELİ,Ayşe KAYA';
+
+  record(
+    'F23',
+    'Kadro geçmişi: yazılan şube bilgisi ve silinen öğretmen geri yüklenebiliyor',
+    !!aEntry && teachersBack && subeBack && namesBack,
+    [
+      `Geçmiş sürüm sayısı: ${history.length}`,
+      `2 kişilik sürüm bulundu: ${!!aEntry}`,
+      `Geri yüklenen kadro: ${restored ? restored.teachers.map((t) => `${t.name}[${t.sinifSube}]`).join(', ') : '-'}`,
     ]
   );
 }

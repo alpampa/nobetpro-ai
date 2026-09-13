@@ -48,6 +48,18 @@ Depo dolduğunda **sessizce başarısız olmak yasaktır**. Sıralama:
 Yeni eklenen görseller (imza vb.) **kaydedilmeden önce küçültülür**; tam çözünürlüklü
 base64 depoyu doldurup tüm kayıtları bozar.
 
+### Kadro geçmişi (kalıcı güvence)
+`saveState` her yazmadan **önce** mevcut kaydı `nobetpro_ai_roster_history_v1` geçmişine alır
+(son 12 sürüm, imza görselleri hariç). Kullanıcı Ayarlar → **Kadro Geçmişi** üzerinden tek
+tuşla geri dönebilir (`getRosterHistory` / `restoreRosterHistory`). Öğretmen, alan veya okul
+bilgisi yanlışlıkla değişirse veri **asla** geri dönüşsüz olmaz.
+
+### Form/modallarda bayat veri tuzağı
+Bir modal formu, seçilen kaydı `useState(initial)` ile **yalnızca ilk render'da** kurarsa,
+sonraki seçimlerde **bayat veri** kaydedilir ve seçilen kaydın alanları (ör. sınıf/şube) ezilir.
+Çözüm: formu, kaydın `id`'si ile `key` verilen **ayrı bir iç bileşene** taşı (bkz.
+`TeacherDetailModal`). Ayrıca hook'ları koşullu `return`'den **önce** çağır.
+
 ## 3. Adres (URL) kuralı
 
 Kullanıcıya **her zaman** `https://nobetpro-ai.vercel.app` (www'suz) adresi söylenir.
