@@ -285,8 +285,16 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   olarak görebilir (varsayılan: telefonda Haftalık, bilgisayarda Aylık).
   - Görünümler **yalnızca düzeni değiştirir**; atama kümesi aynıdır (eksik/fazla nöbet olamaz).
     Bekçi testi: **G13**, `npm run test:views` (W1–W5).
-  - "Ben kimim?" seçicisi genel bağlantıda da kişisel nöbetleri vurgular (`sessionStorage`,
-    kalıcı veri yazmaz). Kişisel bağlantıdaki `t=` parametresi esastır.
+  - "Ben kimim?" seçicisi genel bağlantıda da kişisel nöbetleri vurgular; seçim cihazda
+    **kalıcıdır** (`localStorage`) ve öğretmen istediği an değiştirir/temizler. Kişisel
+    bağlantıdaki `t=` parametresi esastır.
+  - **KİŞİSEL ÖZET YALNIZCA "👤 BENİM" SEKMESİNDEDİR:** Haftalık/Aylık/Günlük sekmelerinde
+    araya büyük kişisel kart GİRMEZ (girerse sekme değişimi fark edilmiyordu); bu
+    sekmeler **normal listeyi** gösterir ve seçili öğretmenin satırları "SİZ" olarak işaretlenir.
+  - **"BUGÜN NÖBETÇİSİNİZ" UYARISI:** öğretmen kendini seçtiğinde (veya kişisel linkte)
+    bugün o öğretmenin nöbeti varsa sayfanın üstünde belirgin uyarı çıkar (nöbet yeri + gün).
+    **Nöbeti yoksa sessiz kalır**; `no-print` olduğu için yazdırma/PDF'e yansımaz.
+    Üretim: `dutiesOnDateFor()`. Test: **W8**.
   - **TELEFON YERLEŞİMİ (sığma kuralı):** telefonda (≤640px) görünüm düğmeleri **5 eşit kutu,
     tek satır** (kaydırmasız), "Ben kimim?" **ayrı satırda tam genişlik**; haftalık görünüm
     **yana kaydırmasız** alt alta liste (gün başlığı + 4 nöbet yeri) verir; eylemler
@@ -326,6 +334,7 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
     görsel: `DutyOrdinalBadge` (`ExportHubView`). Bekçi testi: **G14**, W6–W7.
   - Rozet renkli baskıda kırmızı, siyah-beyaz fotokopide çerçeve olarak okunur kalır
     (emoji DEĞİL, biçim+sayı kullanılır — emoji eski yazıcılarda leke oluyordu).
+    Rozet **küçük tutulur** (ekranda 12–14 px, A4'te 3 mm) — göze batmamalı.
 - **TEK DOKUNUŞLA PDF İNDİRME — KESİN KURAL:** Öğretmen ekranındaki "📄 PDF İndir" düğmesi
   yazdırma penceresine yönlendirmez; `src/lib/pdfExport.ts` ile resmî A4 sayfalarını
   (`print-page`) doğrudan `.pdf` dosyası olarak indirir. `jspdf` + `html2canvas` **tembel

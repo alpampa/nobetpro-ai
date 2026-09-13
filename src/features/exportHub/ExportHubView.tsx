@@ -39,6 +39,7 @@ import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
 import { publishSharedPlan } from '../../services/shareService';
 import {
+  dutiesOnDateFor,
   dutyOrdinalFor,
   findAssignment,
   monthCalendarCells,
@@ -182,10 +183,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     if (typeof window === 'undefined') return 'monthly';
     return window.matchMedia?.('(max-width: 767px)').matches ? 'weekly' : 'monthly';
   });
-  /** "Ben kimim?" seçimi — genel bağlantıda da kişisel nöbetleri vurgular. */
+  /** "Ben kimim?" seçimi — genel bağlantıda da kişisel nöbetleri vurgular.
+      CİHAZDA KALICI saklanır (localStorage); öğretmen istediği an değiştirebilir. */
   const [selfTeacherId, setSelfTeacherId] = useState<string>(() => {
     try {
-      return sessionStorage.getItem(VIEWER_TEACHER_KEY) || '';
+      return localStorage.getItem(VIEWER_TEACHER_KEY) || '';
     } catch {
       return '';
     }
@@ -313,6 +315,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
   /** Paylaşılan bağlantı ile birlikte gösterilecek "son güncelleme" bilgisi. */
   const lastUpdatedLabel = formatDateTimeTR(plan.updatedAt || plan.createdAt);
+
+  /** Bugünün tarihi (TR) ve seçili öğretmenin bugünkü nöbetleri — "bugün nöbetçisiniz" uyarısı. */
+  const todayIso = toLocalDateISO(new Date());
+  const todayDuties = dutiesOnDateFor(plan.assignments, focusTeacher?.id, todayIso);
 
   // Excel Dışa Aktarımı
   const handleExportExcel = () => {
@@ -454,13 +460,16 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                   (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
                 );
                 return (
-                  <div key={`wm-${dStr}`} className={`px-4 py-2.5 ${mebHoliday ? 'bg-rose-50' : ''}`}>
-                    <p className="text-[11px] font-black text-slate-800">
-                      {getDayNameTR(dStr)}{' '}
-                      <span className="font-semibold text-slate-400">
-                        {formatDateTR(dStr).slice(0, 5)}
-                      </span>
-                    </p>
+                  <div key={`wm-${dStr}`} className={`px-3 py-2.5 ${mebHoliday ? 'bg-rose-50' : ''}`}>
+                    {/* Gün başlığı — koyu şerit */}
+                    <div className="mb-1.5 flex items-center gap-2 rounded-lg border-l-4 border-indigo-500 bg-slate-100 px-2.5 py-1">
+                      <p className="text-[11px] font-black text-slate-900">
+                        {getDayNameTR(dStr)}{' '}
+                        <span className="font-bold text-slate-500">
+                          {formatDateTR(dStr).slice(0, 5)}
+                        </span>
+                      </p>
+                    </div>
                     {mebHoliday ? (
                       <p className="mt-1 text-[11px] font-bold text-rose-700">
                         🏛️ MEB RESMİ TATİL — {mebHoliday.title}
@@ -474,8 +483,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                           return (
                             <div
                               key={`wmc-${dStr}-${area.id}`}
-                              className={`flex items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 ${
-                                mine ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'bg-slate-50'
+                              className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-2 ${
+                                mine
+                                  ? 'border-indigo-300 bg-indigo-50'
+                                  : 'border-slate-200 bg-white'
                               }`}
                             >
                               <span
@@ -486,7 +497,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               </span>
                               <span className="flex flex-1 items-center justify-end gap-1 text-right text-[11px] font-bold text-slate-800">
                                 {a?.teacherName || '-'}
-                                {ord !== null && <DutyOrdinalBadge n={ord} className="h-4 w-4 text-[10px]" />}
+                                {ord !== null && <DutyOrdinalBadge n={ord} className="h-3.5 w-3.5 text-[9px]" />}
                                 {mine && (
                                   <span className="text-[9px] font-black text-indigo-700">SİZ</span>
                                 )}
@@ -555,7 +566,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               >
                                 {a?.teacherName || '-'}
                                 {ord !== null && (
-                                  <DutyOrdinalBadge n={ord} className="ml-1 h-4 w-4 text-[9px]" />
+                                  <DutyOrdinalBadge n={ord} className="ml-1 h-3 w-3 text-[8px]" />
                                 )}
                                 {mine && (
                                   <span className="ml-1 text-[8px] font-black text-indigo-700">
@@ -675,22 +686,24 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             </p>
             <p className="text-[10px] text-slate-500">Kim hangi gün nöbetçi (tüm kadro).</p>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y-2 divide-slate-200">
             {rows.map(({ teacher, duties }) => (
               <div
                 key={`mt-${teacher.id}`}
-                className={`px-4 py-2.5 ${
-                  focusTeacher?.id === teacher.id ? 'bg-indigo-50/60' : ''
+                className={`border-l-4 px-4 py-3 ${
+                  focusTeacher?.id === teacher.id
+                    ? 'border-indigo-500 bg-indigo-50/70'
+                    : 'border-slate-200'
                 }`}
               >
-                <p className="text-[11px] font-bold text-slate-800">
+                <p className="text-[12px] font-black text-slate-900">
                   {teacher.name}
-                  <span className="ml-2 text-[10px] font-normal text-slate-400">
+                  <span className="ml-2 text-[10px] font-semibold text-slate-500">
                     {teacher.branch}
                     {teacher.sinifSube ? ` • ${teacher.sinifSube}` : ''} •{' '}
                     {teacher.fixedBlock || teacher.role}
                   </span>
-                  <span className="ml-2 text-[10px] font-black text-indigo-600">
+                  <span className="ml-2 text-[10px] font-black text-indigo-700">
                     {duties.length} nöbet
                   </span>
                 </p>
@@ -701,16 +714,16 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                     {duties.map((d, i) => (
                       <span
                         key={`md-${teacher.id}-${i}`}
-                        className={`rounded-lg border px-2 py-1 text-[10px] ${
-                          d.isDouble
-                            ? 'border-amber-300 bg-amber-50 text-amber-900'
-                            : 'border-slate-200 bg-slate-50 text-slate-700'
+                        className={`rounded-lg border px-2 py-1 text-[10px] font-semibold ${
+                          d.weekTotal > 1
+                            ? 'border-red-300 bg-red-50 text-slate-800'
+                            : 'border-slate-300 bg-white text-slate-700'
                         }`}
                       >
                         <b>{formatDateTR(d.date).slice(0, 5)}</b>{' '}
                         {getDayNameTR(d.date).slice(0, 3)} · {shortAreaLabel(d.areaName)}
                         {d.weekTotal > 1 && (
-                          <DutyOrdinalBadge n={d.ordinal} className="ml-1 h-3.5 w-3.5 text-[9px]" />
+                          <DutyOrdinalBadge n={d.ordinal} className="ml-1 h-3 w-3 text-[8px]" />
                         )}
                       </span>
                     ))}
@@ -737,16 +750,33 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
       ) : (
         <>
-          <div className="rounded-2xl bg-white border border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] font-black uppercase tracking-wider text-slate-700">
-              👤 {focusTeacher.name} — Kişisel Nöbet Listem
-            </p>
-            <p className="text-[10px] font-semibold text-slate-500">
-              Toplam <b className="text-indigo-700">{focusDuties.length}</b> nöbet • Çift nöbet{' '}
-              <b className="text-amber-700">
-                {focusDuties.filter((d) => d.isDouble).length}
-              </b>
-            </p>
+          <div className="rounded-2xl bg-white border-2 border-slate-300 px-4 py-3 font-sans">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
+                  👤 {focusTeacher.name} — Kişisel Nöbet Listem
+                </p>
+                <p className="text-[10px] font-semibold text-slate-500 truncate">
+                  {focusTeacher.branch}
+                  {focusTeacher.sinifSube ? ` • ${focusTeacher.sinifSube}` : ''} •{' '}
+                  {focusTeacher.fixedBlock || focusTeacher.role}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-center">
+                  <p className="text-lg font-black text-indigo-700 leading-none">
+                    {focusDuties.length}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-slate-500">Bu dönem nöbet</p>
+                </div>
+                <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-1.5 text-center">
+                  <p className="text-lg font-black text-red-700 leading-none">
+                    {new Set(focusDuties.filter((d) => (d.weekTotal > 1)).map((d) => d.weekIndex)).size}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-slate-500">Çift nöbetli hafta</p>
+                </div>
+              </div>
+            </div>
           </div>
           {weekGroups.map((group) => {
             const mine = focusDuties
@@ -764,23 +794,23 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                     {formatDateTR(group.endDate)})
                   </p>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y-2 divide-slate-200">
                   {mine.map((d, i) => (
                     <div
                       key={`mine-${d.date}-${i}`}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5"
+                      className="flex items-center justify-between gap-3 border-l-4 border-slate-200 px-4 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-slate-800">
+                        <p className="text-[12px] font-black text-slate-900">
                           {formatDateTR(d.date)} • {getDayNameTR(d.date)}
                         </p>
-                        <p className="truncate text-[10px] text-slate-500">
+                        <p className="truncate text-[10px] font-semibold text-slate-600">
                           {d.areaName} ({d.block})
                         </p>
                       </div>
                       {d.weekTotal > 1 && (
-                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-black text-red-700">
-                          <DutyOrdinalBadge n={d.ordinal} className="h-4 w-4 text-[10px]" />
+                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-bold text-red-700">
+                          <DutyOrdinalBadge n={d.ordinal} className="h-3.5 w-3.5 text-[9px]" />
                           {d.ordinal}. nöbet
                         </span>
                       )}
@@ -963,7 +993,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               onChange={(e) => {
                 setSelfTeacherId(e.target.value);
                 try {
-                  sessionStorage.setItem(VIEWER_TEACHER_KEY, e.target.value);
+                  localStorage.setItem(VIEWER_TEACHER_KEY, e.target.value);
                 } catch {
                   /* yoksay — yalnızca kolaylık */
                 }
@@ -994,77 +1024,26 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
       )}
 
-      {/* KİŞİSEL NÖBET ÖZETİ — öğretmen kendi adını seçtiğinde (veya kişisel linkte) görünür */}
-      {teacherView && focusTeacher && teacherViewMode !== 'mine' && (
-        <div className="no-print w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-4 font-sans">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                👤 Kişisel Nöbet Özetim
-              </p>
-              <h3 className="text-base font-extrabold text-slate-900 truncate">
-                {focusTeacher.name}
-              </h3>
-              <p className="text-[11px] text-slate-500 truncate">
-                {focusTeacher.branch}
-                {focusTeacher.sinifSube ? ` • ${focusTeacher.sinifSube}` : ''} •{' '}
-                {focusTeacher.fixedBlock || focusTeacher.role}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="rounded-xl bg-white border border-indigo-200 px-3 py-1.5 text-center">
-                <p className="text-lg font-black text-indigo-700 leading-none">
-                  {focusDuties.length}
-                </p>
-                <p className="text-[9px] font-bold uppercase text-slate-400">Bu dönem nöbet</p>
-              </div>
-              <div className="rounded-xl bg-white border border-red-200 px-3 py-1.5 text-center">
-                <p className="text-lg font-black text-red-700 leading-none">
-                  {new Set(focusDuties.filter((d) => d.weekTotal > 1).map((d) => d.weekIndex)).size}
-                </p>
-                <p className="text-[9px] font-bold uppercase text-slate-400">Çift nöbetli hafta</p>
-              </div>
-            </div>
-          </div>
-
-          {focusDuties.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-500">
-              Bu dönem için adınıza kayıtlı nöbet bulunmuyor. (Müdür yardımcıları ayrıca haftalık
-              nöbetçi olarak görevlidir.)
+      {/*
+        BUGÜN NÖBETÇİ Mİ? — öğretmen kendini seçtiğinde (veya kişisel linkte) bugün nöbeti
+        varsa belirgin uyarı çıkar. Nöbeti YOKSA hiçbir şey gösterilmez (sessiz kalır).
+        Yazdırma/PDF çıktısına ASLA yansımaz (no-print).
+      */}
+      {teacherView && focusTeacher && todayDuties.length > 0 && (
+        <div className="no-print w-full rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 font-sans flex items-start gap-3 shadow-sm">
+          <span className="text-2xl leading-none">🔔</span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-black uppercase tracking-wider text-amber-800">
+              Bugün nöbetçisiniz
             </p>
-          ) : (
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {focusDuties.map((d, i) => (
-                <div
-                  key={`focus-${d.date}-${d.areaName}-${i}`}
-                  className="flex items-center gap-2.5 rounded-xl bg-white border border-slate-200 px-3 py-2"
-                >
-                  <div className="shrink-0 rounded-lg bg-indigo-600 text-white px-2 py-1 text-center w-14">
-                    <p className="text-[10px] font-black leading-none">{formatDateTR(d.date).slice(0, 5)}</p>
-                    <p className="text-[8px] font-semibold uppercase leading-tight">
-                      {getDayNameTR(d.date).slice(0, 3)}
-                    </p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-slate-800 truncate">{d.areaName}</p>
-                    <p className="text-[9px] text-slate-400 truncate">
-                      {d.block} • {d.weekIndex}. Hafta
-                      {d.weekTotal > 1 && (
-                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-black text-red-700">
-                          <DutyOrdinalBadge n={d.ordinal} className="h-3.5 w-3.5 text-[9px]" />
-                          {d.ordinal}. nöbet
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <p className="mt-3 text-[10px] text-slate-400">
-            ℹ️ Bu kişisel özet yalnızca ekranda görünür; yazdırılan resmî çizelgede yer almaz.
-          </p>
+            <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+              {todayDuties.map((d) => d.areaName).join(' • ')}
+            </p>
+            <p className="text-[11px] font-semibold text-slate-600">
+              {getDayNameTR(todayIso)} {formatDateTR(todayIso)}
+              {todayDuties[0]?.areaBlock ? ` • ${todayDuties[0].areaBlock}` : ''}
+            </p>
+          </div>
         </div>
       )}
 
@@ -1111,19 +1090,24 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 );
 
                 return (
-                  <div key={`mobile-${dStr}`} className="px-4 py-3">
-                    <p className="text-[11px] font-bold text-slate-800">
-                      {formatDateTR(dStr)} • {dayName}
+                  <div key={`mobile-${dStr}`} className="px-3 py-3">
+                    {/* Gün başlığı — koyu şerit (satır ayrımı net olsun) */}
+                    <div className="mb-2 flex flex-wrap items-center gap-x-2 rounded-lg border-l-4 border-indigo-500 bg-slate-100 px-2.5 py-1.5">
+                      <p className="text-[11px] font-black text-slate-900">
+                        {dayName} {formatDateTR(dStr)}
+                      </p>
                       {hasMultipleVps && (
-                        <span className="ml-2 font-semibold text-slate-500">Md. Yrd: {vpName}</span>
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          Md. Yrd: {vpName}
+                        </span>
                       )}
-                    </p>
+                    </div>
                     {mebHoliday ? (
-                      <p className="mt-1 text-[11px] font-bold text-rose-700">
+                      <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700">
                         🏛️ MEB RESMİ TATİL — {mebHoliday.title} (nöbet verilmez)
                       </p>
                     ) : (
-                      <div className="mt-2 space-y-1.5">
+                      <div className="space-y-1">
                         {areas.map((area) => {
                           const a = plan.assignments.find(
                             (x) => x.date === dStr && x.areaId === area.id
@@ -1132,17 +1116,25 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                           return (
                             <div
                               key={`mobile-${dStr}-${area.id}`}
-                              className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 ${
-                                mine ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'bg-slate-50'
+                              className={`flex items-center justify-between gap-3 rounded-lg border px-2.5 py-2 ${
+                                mine
+                                  ? 'border-indigo-300 bg-indigo-50'
+                                  : 'border-slate-200 bg-white'
                               }`}
                             >
-                              <span className="text-[10px] font-semibold text-slate-500 truncate">
+                              <span className="shrink-0 text-[10px] font-bold text-slate-500">
                                 {area.name}
                               </span>
-                              <span className="text-[11px] font-bold text-slate-800 text-right truncate shrink-0">
+                              <span
+                                className={`truncate text-right text-[11px] font-bold ${
+                                  mine ? 'text-indigo-900' : 'text-slate-900'
+                                }`}
+                              >
                                 {a?.teacherName || '-'}
                                 {mine && (
-                                  <span className="ml-1 text-[9px] font-black text-indigo-700">← SİZ</span>
+                                  <span className="ml-1 text-[9px] font-black text-indigo-700">
+                                    ← SİZ
+                                  </span>
                                 )}
                               </span>
                             </div>
@@ -1334,7 +1326,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                       {ord !== null && (
                                         <DutyOrdinalBadge
                                           n={ord}
-                                          className="ml-0.5 h-[3.6mm] w-[3.6mm] text-[7pt]"
+                                          className="ml-0.5 h-[3mm] w-[3mm] text-[6.5pt]"
                                         />
                                       )}
                                     </div>
@@ -1357,7 +1349,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             <div className="mt-1 text-[7.5pt] font-serif text-slate-600 border-t border-slate-300 pt-1">
               <span>
                 📌 <b>Dipnot:</b>{' '}
-                <DutyOrdinalBadge n={2} className="mx-0.5 h-[3.2mm] w-[3.2mm] align-middle text-[6.5pt]" />{' '}
+                <DutyOrdinalBadge n={2} className="mx-0.5 h-[2.6mm] w-[2.6mm] align-middle text-[6pt]" />{' '}
                 kırmızı yuvarlak ibaresi bulunan öğretmenler o hafta <b>birden fazla nöbet</b>{' '}
                 tutmaktadır; sayı, o haftanın <b>kaçıncı nöbeti</b> olduğunu gösterir (2 = çift nöbet).
                 Tek nöbeti olanlara yazılmaz.

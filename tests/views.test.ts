@@ -11,6 +11,7 @@ import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
 import {
   assignmentIdSet,
   doubleDutyTeacherIds,
+  dutiesOnDateFor,
   dutyOrdinalFor,
   findAssignment,
   monthCalendarCells,
@@ -263,6 +264,33 @@ console.log('================================================================');
       `Anasınıfı/Özel Eğitim rozetli (öğretmen-hafta): ${specialUnitBadged}`,
     ]
   );
+}
+
+// ---------------------------------------------------------------- W8
+{
+  // "BUGÜN NÖBETÇİSİNİZ" UYARISI: yalnızca o gün nöbeti olan öğretmende çıkar;
+  // nöbeti olmayan günde SESSİZ kalır (boş liste).
+  const dutyDate = dutyDates[0];
+  const ownerId = plan.assignments.find((a) => a.date === dutyDate)?.teacherId || '';
+  const otherId = DEMO_TEACHERS.find((t) => t.id !== ownerId)?.id || '';
+
+  const onDuty = dutiesOnDateFor(plan.assignments, ownerId, dutyDate);
+  const offDuty = dutiesOnDateFor(plan.assignments, otherId, dutyDate);
+  const noDate = dutiesOnDateFor(plan.assignments, ownerId, '2026-01-01');
+  const noTeacher = dutiesOnDateFor(plan.assignments, '', dutyDate);
+
+  const ok =
+    onDuty.length === 1 &&
+    onDuty[0].teacherId === ownerId &&
+    offDuty.length === 0 &&
+    noDate.length === 0 &&
+    noTeacher.length === 0;
+
+  record('W8', '"Bugün nöbetçisiniz" uyarısı yalnızca nöbeti olan günde çıkar, yoksa sessiz kalır', ok, [
+    `${dutyDate} • nöbetçi: ${onDuty.length} kayıt`,
+    `Aynı gün başka öğretmen: ${offDuty.length} (0 olmalı)`,
+    `Nöbetsiz gün: ${noDate.length} • öğretmen seçilmemiş: ${noTeacher.length}`,
+  ]);
 }
 
 const failed = checks.filter((c) => !c.pass);

@@ -36,6 +36,20 @@ export function findAssignment(
 }
 
 /**
+ * Belirli bir öğretmenin belirli bir GÜNDEKİ nöbetleri (genelde "bugün").
+ * "Bugün nöbetçisiniz" uyarısını besler; nöbet yoksa BOŞ dizi döner ve uyarı
+ * GÖSTERİLMEZ (sessiz kalır).
+ */
+export function dutiesOnDateFor(
+  assignments: DutyAssignment[],
+  teacherId: string | null | undefined,
+  dateIso: string
+): DutyAssignment[] {
+  if (!teacherId || !dateIso) return [];
+  return assignments.filter((a) => a.date === dateIso && a.teacherId === teacherId);
+}
+
+/**
  * Bir haftada AYNI öğretmene yazılmış ikinci (çift) nöbeti olan öğretmenlerin kimlikleri.
  * Rozetler bu kümeye göre konur; hafta içi sayım (yük) esastır.
  */
