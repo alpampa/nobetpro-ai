@@ -249,6 +249,8 @@ export class ConstraintSolver {
     const borrowedSlots = new Set<string>();
     /** Aynı hafta aynı alana ikinci kez yazılan (zorunlu tekrar) yuvalar */
     const repeatAreaSlots = new Set<string>();
+    /** Dönerli rotasyonun (üst üste aynı alan) zorunlu olarak bozulduğu yuvalar */
+    const rotationBrokenSlots = new Set<string>();
     /** Sabit nöbet yeri olan yuvalar (alana kalıcı atanmış öğretmen) */
     const fixedAreaSlots = new Set<string>();
     const fixedAreaTeacher: Record<string, string> = {};
@@ -734,9 +736,11 @@ export class ConstraintSolver {
             : borrowedSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; kapasite dengelemesi (adalet) için farklı bloktan destek olarak atandı.`
             : `${slot.area.name} nöbeti; haftalık kapsama ve dönerli rotasyon dengesiyle atandı.`,
-          conflictLevel: repeatAreaSlots.has(slot.key) ? 'warning' : 'none',
+          conflictLevel: repeatAreaSlots.has(slot.key) || rotationBrokenSlots.has(slot.key) ? 'warning' : 'none',
           conflictReason: repeatAreaSlots.has(slot.key)
             ? 'Aynı hafta aynı alana ikinci nöbet: bu birimde kadro, haftalık yuva sayısını karşılamıyor.'
+            : rotationBrokenSlots.has(slot.key)
+            ? 'Dönerli rotasyon korunamadı: bu öğretmenin uygun günleri kısıtlı olduğu için aynı alana üst üste yazıldı.'
             : undefined,
         };
       }
@@ -871,6 +875,38 @@ export class ConstraintSolver {
       }
     });
 
+    // --- DÖNERLİ ROTASYON YARDIMCISI ---
+    // Bir öğretmenin verilen tarihten ÖNCEKİ en son nöbet alanı. Haftalar arası "hep dönerli"
+    // kuralının (A-B-A-B) dengeleme fazlarında ve güvenlik süpürmesinde de korunmasını sağlar.
+    const rotationPossibleFor = (t: Teacher): boolean => {
+      if (isPreTeacher(t) || isSpcTeacher(t) || t.role === 'Müdür Yardımcısı') return false;
+      const blockAreas = activeAreas.filter(
+        (x) => (x.block || 'İlkokul') === 'İlkokul' && (!x.activeDays || x.activeDays.length > 0)
+      );
+      return blockAreas.length >= 2; // dönecek ikinci bir alan yoksa rotasyon istenemez
+    };
+    const previousAreaBefore = (
+      teacherId: string,
+      date: string,
+      excludeIds: Set<string>
+    ): string | undefined => {
+      const prior = assignments
+        .filter((x) => x.teacherId === teacherId && x.date < date && !excludeIds.has(x.id))
+        .sort((x, y) => y.date.localeCompare(x.date));
+      if (prior.length > 0) return prior[0].areaId;
+      return lastAssignedAreaId[teacherId];
+    };
+    /** Öğretmen bu alana "üst üste" yazılmış olur mu? (dönerli rotasyon ihlali) */
+    const breaksRotation = (
+      t: Teacher,
+      areaId: string,
+      date: string,
+      excludeIds: Set<string>
+    ): boolean => {
+      if (!rotationPossibleFor(t)) return false; // tek alanlı birimlerde rotasyon mümkün değil
+      return previousAreaBefore(t.id, date, excludeIds) === areaId;
+    };
+
     // --- SON GÜVENLİK SÜPÜRMESİ: HİÇBİR YUVA BOŞ KALMAZ ---
     // Fazlar sonrası boş kalan yuvalar (nadiren kadro/izin kombinasyonu) en az yüklü uygun
     // öğretmene zorunlu destek görevi olarak verilir.
@@ -897,6 +933,8 @@ export class ConstraintSolver {
         if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
         if (!area?.isShared && !isMatchingBlock(t, aBlock)) return false;
         if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
+        // DÖNERLİ ROTASYON: üst üste aynı alana yazılmaz (bu geçişte elenir, son çare 2. geçişte esner)
+        if (breaksRotation(t, a.areaId, a.date, new Set([a.id]))) return false;
         // Pazartesi + Cuma birlikte verilemez (kesin yasak)
         const hasMonFriConflict = assignments.some((x) => {
           if (x.teacherId !== t.id || x.date === a.date) return false;
@@ -924,7 +962,34 @@ export class ConstraintSolver {
         ...baseCands.filter(respectsRest),
         ...baseCands.filter((t) => !respectsRest(t)),
       ];
-      const cands = ordered;
+      let cands = ordered;
+      // Hiçbir aday rotasyon sınırını aşamıyorsa (kısıtlı uygunluk), rotasyonu esnet ve işaretle.
+      if (cands.length === 0) {
+        const fallbackPool = pool.filter((t) => {
+          if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
+          if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
+          if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+          if (!area?.isShared && !isMatchingBlock(t, aBlock)) return false;
+          if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
+          const monFri = assignments.some((x) => {
+            if (x.teacherId !== t.id || x.date === a.date) return false;
+            const dt = new Date(x.date + 'T00:00:00');
+            const sameWeek =
+              `${dt.getFullYear()}-${getWeekNumber(dt)}` ===
+              `${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`;
+            if (!sameWeek) return false;
+            return Math.min(x.dayOfWeek, a.dayOfWeek) === 1 && Math.max(x.dayOfWeek, a.dayOfWeek) === 5;
+          });
+          return !monFri;
+        });
+        cands = [
+          ...fallbackPool.filter(respectsRest),
+          ...fallbackPool.filter((t) => !respectsRest(t)),
+        ];
+        fallbackPool.forEach((t) => {
+          if (breaksRotation(t, a.areaId, a.date, new Set([a.id]))) rotationBrokenSlots.add(a.id);
+        });
+      }
       if (cands.length === 0) return;
       cands.sort((x, y) => (periodCount[x.id] || 0) - (periodCount[y.id] || 0));
       const pick = cands[0];
@@ -979,6 +1044,9 @@ export class ConstraintSolver {
         if (!area.isShared && !matchingBlock(t, b)) return false;
         if (!area.isShared && (b === 'Özel Eğitim') !== isSpcTeacher(t)) return false;
         if (!area.isShared && (b === 'Okul Öncesi' || b === 'Anaokulu') !== isPreTeacher(t)) return false;
+
+        // DÖNERLİ ROTASYON (haftalar arası): üst üste aynı alana yazılmaz
+        if (breaksRotation(t, a.areaId, a.date, new Set([a.id]))) return false;
 
         const targetMs = new Date(a.date + 'T00:00:00').getTime();
         // AYNI HAFTA AYNI ALAN YASAĞI (dönerli rotasyon)
@@ -1115,7 +1183,24 @@ export class ConstraintSolver {
             if (sorted[i] - sorted[i - 1] <= 1) adjacentPairs++;
           }
         });
-        return variance(friday) * 3 + variance(difficulty) + adjacentPairs * 60;
+        // DÖNERLİ ALAN ROTASYONU İHLALİ: kronolojik olarak ardışık iki nöbet aynı alanda olmamalı.
+        // (Yalnızca rotasyonun mümkün olduğu birimlerde; tek alanlı birimler hariç.)
+        const byTeacherAll: Record<string, DutyAssignment[]> = {};
+        list.forEach((a) => {
+          if (!a.teacherId) return;
+          if (!byTeacherAll[a.teacherId]) byTeacherAll[a.teacherId] = [];
+          byTeacherAll[a.teacherId].push(a);
+        });
+        let rotationBreaks = 0;
+        Object.entries(byTeacherAll).forEach(([tid, duties]) => {
+          const t = validTeachers.find((x) => x.id === tid);
+          if (!t || !rotationPossibleFor(t)) return;
+          const ordered = [...duties].sort((x, y) => x.date.localeCompare(y.date));
+          for (let i = 1; i < ordered.length; i++) {
+            if (ordered[i].areaId === ordered[i - 1].areaId) rotationBreaks++;
+          }
+        });
+        return variance(friday) * 3 + variance(difficulty) + adjacentPairs * 60 + rotationBreaks * 120;
       };
 
       /** Alıcı öğretmen, hedef görevi sert kısıtları ihlal etmeden devralabilir mi? */
@@ -1136,6 +1221,10 @@ export class ConstraintSolver {
         const b = blockOf(area);
         if (b === 'İdare') return false;
         if (!area.isShared && !matchingBlock(t, b)) return false;
+        // DÖNERLİ ROTASYON: üst üste aynı alana yazılmaz (yalnızca rotasyon mümkünse)
+        if (breaksRotation(t, incoming.areaId, incoming.date, new Set([incoming.id, outgoing.id]))) {
+          return false;
+        }
 
         // Çift nöbetten muaf öğretmene aynı hafta ikinci görev verilmez
         if (t.doubleDutyExempt) {
@@ -1275,7 +1364,7 @@ export class ConstraintSolver {
               .filter((t) => t.id !== donorId && blockKeyOfTeacher(t) === block)
               .filter((t) => (counts[t.id] || 0) < donorCount - 1)
               .sort((a, b) => (counts[a.id] || 0) - (counts[b.id] || 0) || a.name.localeCompare(b.name, 'tr'))
-              .find((t) => canReceive(t, donor, donor, assignments));
+              .find((t) => !breaksRotation(t, donor.areaId, donor.date, new Set([donor.id])) && canReceive(t, donor, donor, assignments));
             if (!recipient) continue;
             donor.teacherId = recipient.id;
             donor.teacherName = recipient.name;

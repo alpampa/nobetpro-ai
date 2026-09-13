@@ -157,6 +157,24 @@ Object.entries(byTW).forEach(([k, byArea]) => {
 });
 console.log(`  Zorunlu tekrar sayısı: ${repeatCount}`);
 
+console.log('\nDÖNERLİ ALAN ROTASYONU (kronolojik — ardışık nöbetler farklı alanda olmalı)');
+let rotationBreaks = 0;
+rows.forEach((r) => {
+  if (r.block !== 'İlkokul') return;
+  const seq = plan.assignments
+    .filter((a) => a.teacherId === r.t.id)
+    .sort((x, y) => x.date.localeCompare(y.date))
+    .map((a) => DEMO_AREAS.find((x) => x.id === a.areaId)?.name || '?');
+  let broken = false;
+  for (let i = 1; i < seq.length; i++) {
+    if (seq[i] === seq[i - 1]) broken = true;
+  }
+  if (broken) rotationBreaks++;
+  const short = seq.map((s) => (s.includes('Bahçe') ? 'B' : s.includes('Kat') ? 'K' : '?')).join(' ');
+  console.log(`  ${broken ? '❌' : '✅'} ${r.t.name.padEnd(24)} ${short}`);
+});
+console.log(`  Rotasyonu bozulan öğretmen: ${rotationBreaks} (0 olmalı)`);
+
 // ---------------------------------------------------------------------------
 // "AYNI HAFTA AYNI ALANA İKİNCİ NÖBET YASAK" KURALI MUTLAK OLSAYDI NE OLURDU?
 // ---------------------------------------------------------------------------
