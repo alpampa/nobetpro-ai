@@ -134,6 +134,12 @@
   .teacher-mobile-hide-a4 {
     display: none !important;
   }
+
+  /* PDF indirme sırasında A4 blokları html2canvas ile görüntülenebilsin diye
+     geçici olarak görünür yapılır (indirme bitince sınıf kaldırılır). */
+  .teacher-mobile-hide-a4.pdf-capturing {
+    display: block !important;
+  }
 }
 
 /* ------------------------------------------------------------------ */

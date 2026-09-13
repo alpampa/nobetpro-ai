@@ -224,6 +224,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G10 | Rapor sıralaması (şubeli İlkokul → branş → diğerleri → İdare) | `test:guard` (G10) |
 | G11 | Paylaşım başlığı `"{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"` | `test:guard` (G11) |
 | G12 | Paylaşılan çizelge kısa link + kişisel verisiz (her cihazda açılır) | `test:guard` (G12), `test:share` |
+| G13 | Görünüm seçici (Günlük/Haftalık/Aylık/Benim) veriyi değiştirmez | `test:guard` (G13), `test:views` |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)
@@ -251,8 +252,8 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
 - `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 19, units 7, violations 8,
-  features 32, backup 6, share 5; ayrıca `test:donerli`, `test:rotasyon` ve `test:guard`
-  (G1–G12) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
+  features 32, backup 6, share 5, views 5; ayrıca `test:donerli`, `test:rotasyon` ve
+  `test:guard` (G1–G13) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
 - **PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL:** Paylaşılan öğretmen linkinde (WhatsApp,
@@ -278,3 +279,17 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   - `GH_TOKEN` yalnızca **sunucu ortam değişkeninde** durur; koda/depoya/URL'ye **asla**
     yazılmaz. Yükleme başarısız olursa uygulama eski (cihaza bağlı) bağlantıya düşer ve
     kullanıcıya durumu **açıkça** bildirir. Bekçi testi: **G12**, `npm run test:share`.
+- **ÖĞRETMEN GÖRÜNÜM MODLARI — KESİN KURAL (G13):** Paylaşılan bağlantıyı açan öğretmen
+  çizelgeyi **🗓️ Haftalık**, **📅 Aylık**, **📋 Günlük**, **👤 Benim** ve **📄 Resmî A4**
+  olarak görebilir (varsayılan: telefonda Haftalık, bilgisayarda Aylık).
+  - Görünümler **yalnızca düzeni değiştirir**; atama kümesi aynıdır (eksik/fazla nöbet olamaz).
+    Bekçi testi: **G13**, `npm run test:views` (W1–W5).
+  - "Ben kimim?" seçicisi genel bağlantıda da kişisel nöbetleri vurgular (`sessionStorage`,
+    kalıcı veri yazmaz). Kişisel bağlantıdaki `t=` parametresi esastır.
+  - **Yazdırma yalnızca resmî A4'ü basar**: tüm görünümler `no-print`'tir; A4 bloğu
+    (`print-page`) yazdırma medyasında daima görünür.
+- **TEK DOKUNUŞLA PDF İNDİRME — KESİN KURAL:** Öğretmen ekranındaki "📄 PDF İndir" düğmesi
+  yazdırma penceresine yönlendirmez; `src/lib/pdfExport.ts` ile resmî A4 sayfalarını
+  (`print-page`) doğrudan `.pdf` dosyası olarak indirir. `jspdf` + `html2canvas` **tembel
+  (dynamic import)** yüklenir → ana paket büyümez. Başarısız olursa kullanıcıya hata
+  gösterilir ve yazdırma penceresine düşülür. "🖨️ Yazdır" ıslak imzalı çıktı içindir.

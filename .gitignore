@@ -94,3 +94,6 @@ tests/rules-guard.test.cjs
 
 # paylaşım testi çıktısı
 tests/share.test.cjs
+
+# görünüm testi çıktısı
+tests/views.test.cjs

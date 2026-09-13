@@ -36,7 +36,8 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview } from './lib/utils';
+import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl } from './lib/utils';
+import { downloadPrintablePagesAsPdf, safePdfFileName } from './lib/pdfExport';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
@@ -112,6 +113,8 @@ export const App: React.FC = () => {
    */
   const [sharedPayload, setSharedPayload] = useState<SharedPlanPayload | null>(null);
   const [sharedLoading, setSharedLoading] = useState(false);
+  /** Öğretmen görünümünde tek dokunuşla PDF indirme sürerken gösterilir. */
+  const [isPdfBusy, setIsPdfBusy] = useState(false);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -467,8 +470,63 @@ export const App: React.FC = () => {
       ? view.teachers.find((t) => t.id === standaloneTeacherId)
       : undefined;
 
+    const shareText = shareTitleForPlan(view.school.okulAdi, view.plan.startDate);
+    const shareUrl = getShareUrl(view.plan.id, focusTeacher?.id);
+
+    /** Tek dokunuşla PDF indir (yazdırma penceresine yönlendirmez). */
+    const handleTeacherPdf = async () => {
+      if (isPdfBusy) return;
+      setIsPdfBusy(true);
+      const result = await downloadPrintablePagesAsPdf(
+        safePdfFileName(`${view.school.okulAdi}_Nobet_Cizelgesi_${view.plan.startDate}`)
+      );
+      setIsPdfBusy(false);
+      if (!result.ok) {
+        alert(
+          `PDF dosyası oluşturulamadı: ${result.error || 'bilinmeyen hata'}\n\n` +
+            'Yazdırma penceresinden "PDF olarak kaydet" seçeneğini kullanabilirsiniz.'
+        );
+        window.print();
+      }
+    };
+
+    /** Çizelgeyi telefonda paylaş (WhatsApp vb.) veya bağlantıyı kopyala. */
+    const handleTeacherShare = async () => {
+      const nativeShare = (
+        navigator as unknown as {
+          share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;
+        }
+      ).share;
+      if (nativeShare) {
+        try {
+          await nativeShare.call(navigator, { title: shareText, text: shareText, url: shareUrl });
+        } catch {
+          /* kullanıcı paylaşımı iptal etti */
+        }
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+        alert('Bağlantı panoya kopyalandı.');
+      } catch {
+        alert(shareUrl);
+      }
+    };
+
     return (
       <div className="min-h-screen bg-slate-100 flex flex-col items-center py-4 sm:py-6 px-3 sm:px-4 font-serif">
+        {/* PDF hazırlanırken gösterilen örtü (yazdırmada çıkmaz) */}
+        {isPdfBusy && (
+          <div className="no-print fixed inset-0 z-50 bg-white/95 flex items-center justify-center font-sans">
+            <div className="text-center px-6">
+              <div className="text-4xl mb-3 animate-bounce">📄</div>
+              <p className="text-sm font-extrabold text-slate-800">PDF hazırlanıyor…</p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Resmî A4 çizelge ve özet rapor tek dosyaya dönüştürülüyor.
+              </p>
+            </div>
+          </div>
+        )}
         {/* Öğretmen üst şeridi — mobil öncelikli: tek eylem PDF indir */}
         <div className="w-full sm:w-[210mm] max-w-full bg-white px-4 sm:px-5 py-4 rounded-2xl shadow-md border border-slate-200 mb-4 sm:mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print font-sans">
           <div className="min-w-0">
@@ -482,13 +540,30 @@ export const App: React.FC = () => {
                 : 'Öğretmen Görünümü • Yalnızca çizelge ve özet rapor'}
             </span>
           </div>
-          <button
-            onClick={() => window.print()}
-            title="Tarayıcı penceresinde hedef olarak 'PDF olarak kaydet'i seçin"
-            className="w-full sm:w-auto shrink-0 px-5 py-3 sm:py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm sm:text-xs font-bold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2"
-          >
-            <span>📄 PDF İndir</span>
-          </button>
+          <div className="w-full sm:w-auto shrink-0 grid grid-cols-3 sm:flex sm:flex-row gap-2">
+            <button
+              onClick={handleTeacherPdf}
+              disabled={isPdfBusy}
+              title="Resmî A4 çizelge ve özet raporu tek PDF dosyası olarak indirin"
+              className="min-w-0 truncate px-3 py-3 sm:py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-60 text-white text-[11px] sm:text-xs font-bold rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5"
+            >
+              {isPdfBusy ? '⏳ Hazırlanıyor…' : '📄 PDF İndir'}
+            </button>
+            <button
+              onClick={() => window.print()}
+              title="Islak imzalı resmî çıktı için yazdırma penceresini açar"
+              className="min-w-0 truncate px-3 py-3 sm:py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5"
+            >
+              🖨️ Yazdır
+            </button>
+            <button
+              onClick={handleTeacherShare}
+              title="Çizelgeyi WhatsApp vb. ile paylaş"
+              className="min-w-0 truncate px-3 py-3 sm:py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5"
+            >
+              📤 Paylaş
+            </button>
+          </div>
         </div>
 
         {/* Sadece Resmi MEB Çizelgesi Raporunu Göster */}

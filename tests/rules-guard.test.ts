@@ -29,8 +29,14 @@ import {
   shareTitleForPlan,
   shareHeadingForPlan,
   buildSharePath,
+  groupDatesByWeek,
 } from '../src/lib/utils';
 import { buildSharedPayload, encodeSharedPayload, decodeSharedPayload } from '../src/services/shareService';
+import {
+  assignmentIdSet,
+  findAssignment,
+  teacherDutySummary,
+} from '../src/lib/dutyViews';
 import type { DutyArea, DutyPlan, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -422,6 +428,56 @@ const canTakeDouble = (t: Teacher): boolean => {
       `Kayıpsız tur: ${roundTrip ? 'evet' : 'HAYIR'} (${decoded?.plan.assignments.length ?? 0} görev)`,
       `Kişisel veri içermiyor: ${privateDataFree ? 'evet' : 'HAYIR'}`,
       `Başlık: ${payload.baslik}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- G13
+{
+  // KESİN KURAL: Öğretmen görünüm seçici (Günlük / Haftalık / Aylık / Benim) VERİYİ
+  // DEĞİŞTİRMEZ; tüm görünümler aynı atama kümesini gösterir (eksik/fazla nöbet olmaz).
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'g13', startDate: '2026-09-14', endDate: '2026-10-02', includeWeekends: false },
+    DEMO_TEACHERS,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+
+  const baseIds = assignmentIdSet(plan.assignments);
+  const baseTriples = new Set(
+    plan.assignments.map((a) => `${a.teacherId}|${a.date}|${a.areaId}`)
+  );
+
+  // Haftalık görünüm: gün × alan matrisi
+  const weekGroups = groupDatesByWeek(Array.from(new Set(plan.assignments.map((a) => a.date))).sort());
+  const weeklyIds = new Set<string>();
+  weekGroups.forEach((g) => {
+    g.dates.forEach((d) => {
+      DEMO_AREAS.forEach((area) => {
+        const hit = findAssignment(plan.assignments, d, area.id);
+        if (hit) weeklyIds.add(hit.id);
+      });
+    });
+  });
+
+  // Aylık görünüm: öğretmen bazlı liste
+  const monthlyTriples = new Set<string>();
+  teacherDutySummary(DEMO_TEACHERS, plan.assignments).forEach((row) => {
+    row.duties.forEach((d) => monthlyTriples.add(`${row.teacher.id}|${d.date}|${d.areaId}`));
+  });
+
+  const weeklyComplete = weeklyIds.size === baseIds.size && Array.from(baseIds).every((id) => weeklyIds.has(id));
+  const monthlyComplete = monthlyTriples.size === baseTriples.size;
+
+  record(
+    'G13',
+    'Görünüm seçici veriyi değiştirmez (Günlük/Haftalık/Aylık/Benim aynı atamaları gösterir)',
+    weeklyComplete && monthlyComplete,
+    [
+      `Atama: ${baseIds.size}`,
+      `Haftalık matris: ${weeklyIds.size} (${weeklyComplete ? 'eksiksiz' : 'EKSİK/FAZLA'})`,
+      `Aylık öğretmen listesi: ${monthlyTriples.size} (${monthlyComplete ? 'eksiksiz' : 'EKSİK/FAZLA'})`,
     ]
   );
 }
