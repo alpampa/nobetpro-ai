@@ -358,14 +358,14 @@ export const App: React.FC = () => {
       : undefined;
 
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col items-center py-6 px-4 font-serif">
-        {/* Öğretmen üst şeridi — sade, tek eylem: yazdır */}
-        <div className="w-[210mm] max-w-full bg-white px-5 py-4 rounded-2xl shadow-md border border-slate-200 mb-5 flex flex-wrap items-center justify-between gap-3 no-print font-sans">
+      <div className="min-h-screen bg-slate-100 flex flex-col items-center py-4 sm:py-6 px-3 sm:px-4 font-serif">
+        {/* Öğretmen üst şeridi — mobil öncelikli: tek eylem PDF indir */}
+        <div className="w-full sm:w-[210mm] max-w-full bg-white px-4 sm:px-5 py-4 rounded-2xl shadow-md border border-slate-200 mb-4 sm:mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print font-sans">
           <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block truncate">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 block">
               🏫 {state.school.okulAdi}
             </span>
-            <h2 className="text-sm font-extrabold text-slate-900 truncate">{shareTitle}</h2>
+            <h2 className="text-sm font-extrabold text-slate-900">{shareTitle}</h2>
             <span className="text-[10px] font-semibold text-slate-400">
               {focusTeacher
                 ? `👤 Kişisel görünüm: ${focusTeacher.name}`
@@ -374,9 +374,10 @@ export const App: React.FC = () => {
           </div>
           <button
             onClick={() => window.print()}
-            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center gap-2"
+            title="Tarayıcı penceresinde hedef olarak 'PDF olarak kaydet'i seçin"
+            className="w-full sm:w-auto shrink-0 px-5 py-3 sm:py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm sm:text-xs font-bold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2"
           >
-            <span>🖨️ Yazdır / PDF İndir</span>
+            <span>📄 PDF İndir</span>
           </button>
         </div>
 

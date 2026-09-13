@@ -568,8 +568,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         ))}
       </div>
 
-      {/* A4 PRINT PREVIEW CONTAINER */}
-      <div className="bg-slate-200/70 p-4 md:p-8 rounded-3xl overflow-x-auto flex flex-col items-center gap-8">
+      {/* A4 PRINT PREVIEW CONTAINER
+          Öğretmen görünümünde küçük ekranda gizlenir (yerine mobil kart listesi gelir);
+          yazdırmada A4 olarak aynen basılır. */}
+      <div
+        className={`bg-slate-200/70 p-4 md:p-8 rounded-3xl overflow-x-auto flex flex-col items-center gap-8 ${
+          teacherView ? 'teacher-mobile-hide-a4' : ''
+        }`}
+      >
         {/* SAYFA 1: RESMİ MEB NÖBET ÇİZELGESİ */}
         <div
           className={`w-[210mm] ${

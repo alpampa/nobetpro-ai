@@ -123,6 +123,20 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* ÖĞRETMEN GÖRÜNÜMÜ — MOBİL UYUM                                       */
+/* ------------------------------------------------------------------ */
+/* Paylaşılan öğretmen linki telefonda açıldığında A4 tablo (210mm sabit  */
+/* genişlik) yatay kaydırma gerektirir ve okunmaz. Bu yüzden öğretmen       */
+/* görünümünde A4 önizleme küçük ekranda gizlenir; yerine gün gün mobil    */
+/* kart listesi gösterilir. Yalnızca `screen` medyasında geçerlidir →      */
+/* yazdırma/PDF çıktısı AYNEN A4 kalır.                                    */
+@media screen and (max-width: 767px) {
+  .teacher-mobile-hide-a4 {
+    display: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* YAZDIRMA — A4 resmi evrak                                           */
 /* ------------------------------------------------------------------ */
 @media print {
