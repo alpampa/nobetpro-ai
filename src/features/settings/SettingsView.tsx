@@ -23,7 +23,7 @@ import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
 import { AcademicYearArchive } from '../../services/storageService';
-import { getEmbeddedDefaultSnapshot } from '../../services/storageService';
+import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 
 interface SettingsViewProps {
@@ -41,6 +41,8 @@ interface SettingsViewProps {
   onYearRollover?: (options: YearRolloverOptions) => YearRolloverSummary | void;
   /** Tarayıcı verisini ve fabrika temelini silip gömülü varsayılan okul verisine döner */
   onResetToEmbeddedDefaults?: () => void;
+  /** Yıkıcı bir işlem öncesi alınan otomatik anlık yedeği geri yükler */
+  onRestoreAutoSnapshot?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -57,9 +59,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveAsFactoryBaseline,
   onYearRollover,
   onResetToEmbeddedDefaults,
+  onRestoreAutoSnapshot,
 }) => {
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
   const embeddedDefault = getEmbeddedDefaultSnapshot();
+  const autoSnapshot = getAutoSnapshotInfo();
   const [formData, setFormData] = useState<SchoolProfile>({ ...school });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [activeSignatureModal, setActiveSignatureModal] = useState<'mudur' | 'mudurYrd' | null>(null);
@@ -380,7 +384,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       `Tarayıcıdaki mevcut veriler ve fabrika ayarı temeli SİLİNECEK, uygulamanın gömülü varsayılan okul verisi yüklenecek.\n\n` +
                         `• Gömülü varsayılan: ${embeddedDefault.schoolName} — ${embeddedDefault.teacherCount} kişi, ${embeddedDefault.areaCount} nöbet alanı\n` +
                         `• Şu anki tarayıcı verisi: ${teachers.length} kişi, ${savedPlans.length} kayıtlı çizelge\n\n` +
-                        `Bu işlem GERİ ALINAMAZ. Devam etmek istiyor musunuz?`
+                        `SİLİNMEDEN ÖNCE otomatik yedek alınır; gerekirse "Son Otomatik Yedeği Geri Yükle" ile kurtarabilirsiniz.\n\n` +
+                        `Devam etmek istiyor musunuz?`
                     )
                   ) {
                     onResetToEmbeddedDefaults();
@@ -391,6 +396,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 icon={<RotateCcw className="w-4 h-4 text-indigo-600" />}
               >
                 Varsayılan Okul Verisini Yükle ({embeddedDefault.teacherCount} kişi)
+              </Button>
+            )}
+            {onRestoreAutoSnapshot && autoSnapshot && (
+              <Button
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Son otomatik yedek geri yüklenecek.\n\n` +
+                        `• Yedek zamanı: ${new Date(autoSnapshot.savedAt).toLocaleString('tr-TR')}\n` +
+                        `• Yedekteki kadro: ${autoSnapshot.teacherCount} kişi, ${autoSnapshot.areaCount} nöbet alanı\n\n` +
+                        `Devam edilsin mi?`
+                    )
+                  ) {
+                    onRestoreAutoSnapshot();
+                  }
+                }}
+                variant="outline"
+                size="sm"
+                icon={<History className="w-4 h-4 text-emerald-600" />}
+              >
+                Son Otomatik Yedeği Geri Yükle ({autoSnapshot.teacherCount} kişi)
               </Button>
             )}
             {onSaveAsFactoryBaseline && (

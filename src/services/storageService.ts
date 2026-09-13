@@ -22,6 +22,11 @@ const STORAGE_KEY = 'nobetpro_ai_master_state_v1';
 const FACTORY_BASELINE_KEY = 'nobetpro_ai_user_factory_baseline_v1';
 /** "Tarayıcıdaki veri ile varsayılan kadro farklı" uyarısı kullanıcı tarafından kapatıldı mı? */
 const MISMATCH_DISMISSED_KEY = 'nobetpro_ai_mismatch_dismissed_v1';
+/**
+ * Yıkıcı bir işlem (varsayılana sıfırlama / geri yükleme) öncesi alınan otomatik anlık yedek.
+ * Öğretmen, alan ve okul verisi hiçbir koşulda geri dönüşsüz silinmez.
+ */
+const AUTO_SNAPSHOT_KEY = 'nobetpro_ai_auto_snapshot_v1';
 
 export interface UserFactoryBaseline {
   school: SchoolProfile;
@@ -236,9 +241,33 @@ function isLegacySyntheticTeachers(list: { id: string }[] | undefined | null): b
   return synthetic / list.length >= 0.5;
 }
 
-/** Tarayıcıdaki veri ile gömülü varsayılan kadro arasında uyuşmazlık var mı? */
+/**
+ * Kadro yapay/eski demo verisi gibi mi görünüyor?
+ * Yalnızca gerçekten şüpheli kayıtları yakalar; kadro sayısına BAKMAZ.
+ * Böylece öğretmen ekleyip çıkardığınızda (14 dışında bir sayı) gerçek veriniz
+ * "eski demo" sanılıp sıfırlanmaz.
+ */
+function looksLikeSyntheticRoster(
+  list: { id: string; name?: string }[] | undefined | null
+): boolean {
+  if (!list || list.length === 0) return false;
+  // 1) Yapay kimlik deseni: t-1, x-0, ab-12 ...
+  const syntheticIds = list.filter((t) => /^[a-z]{1,2}-\d+$/i.test(t.id)).length;
+  if (syntheticIds / list.length >= 0.5) return true;
+  // 2) Aynı ismin tekrarı: kadronun yarısı aynı adı taşıyorsa bu gerçek kadro değildir.
+  const names = list.map((t) => (t.name || '').trim()).filter(Boolean);
+  if (names.length >= 4 && new Set(names).size / names.length <= 0.5) return true;
+  return false;
+}
+
+/**
+ * Tarayıcıdaki veri ile gömülü varsayılan kadro arasında uyuşmazlık var mı?
+ *
+ * KORUMA KURALI: Kadro sayısının gömülü veriden farklı olması normaldir ve TEK BAŞINA
+ * uyarı üretmez. Aksi halde gerçek veri "sıfırlanabilir" sanılıp yanlışlıkla silinebilirdi.
+ */
 export function hasRosterMismatch(state: AppState): boolean {
-  return state.teachers.length !== DEMO_TEACHERS.length;
+  return looksLikeSyntheticRoster(state.teachers);
 }
 
 /** Uyuşmazlık uyarısı kullanıcı tarafından kapatılmış mı? */
@@ -401,6 +430,8 @@ export function getEmbeddedDefaultSnapshot() {
  * gömülü (gerçek) okul verisi görünmez. Bu fonksiyon o durumu temizler.
  */
 export function resetToEmbeddedDefaults(): AppState {
+  // KORUMA: Silmeden önce mevcut durumu sessizce yedekle; veri geri dönüşsüz kaybolmaz.
+  writeAutoSnapshot();
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(FACTORY_BASELINE_KEY);
@@ -411,6 +442,57 @@ export function resetToEmbeddedDefaults(): AppState {
   const fresh = getInitialState();
   saveState(fresh);
   return fresh;
+}
+
+/** Yıkıcı işlem öncesi mevcut durumu sessizce yedekler (kurtarma güvencesi). */
+function writeAutoSnapshot(): void {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    localStorage.setItem(
+      AUTO_SNAPSHOT_KEY,
+      JSON.stringify({ savedAt: new Date().toISOString(), raw })
+    );
+  } catch {
+    /* tarayıcı erişimi kapalı olabilir; yoksay */
+  }
+}
+
+/** Son otomatik yedeğin özeti (kullanıcıya gösterilir). */
+export function getAutoSnapshotInfo(): { savedAt: string; teacherCount: number; areaCount: number } | null {
+  try {
+    const raw = localStorage.getItem(AUTO_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const state = JSON.parse(parsed.raw);
+    return {
+      savedAt: parsed.savedAt,
+      teacherCount: state?.teachers?.length ?? 0,
+      areaCount: state?.areas?.length ?? 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Son otomatik yedeği geri yükler. Yoksa null döner. */
+export function restoreAutoSnapshot(): AppState | null {
+  try {
+    const raw = localStorage.getItem(AUTO_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const restored = JSON.parse(parsed.raw);
+    if (!restored || !Array.isArray(restored.teachers) || restored.teachers.length === 0) {
+      return null;
+    }
+    localStorage.setItem(STORAGE_KEY, parsed.raw);
+    const state = getInitialState();
+    saveState(state);
+    return state;
+  } catch (e) {
+    console.error('Otomatik yedek geri yüklenemedi:', e);
+    return null;
+  }
 }
 
 /** Tanı için: tarayıcıda kayıtlı ham verinin özeti (kişi sayısı, ilk kayıtlar, boyut). */

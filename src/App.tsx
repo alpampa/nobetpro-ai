@@ -29,6 +29,7 @@ import {
   importBackupData,
   hasRosterMismatch,
   isMismatchNoticeDismissed,
+  restoreAutoSnapshot,
   AppState,
 } from './services/storageService';
 import { generateId } from './lib/utils';
@@ -537,6 +538,15 @@ export const App: React.FC = () => {
                 onResetToDemo={() => setState((prev) => resetToFactoryDefaults(prev))}
                 onSaveAsFactoryBaseline={() => setState((prev) => saveAsFactoryDefaults(prev))}
                 onResetToEmbeddedDefaults={() => setState(() => resetToEmbeddedDefaults())}
+                onRestoreAutoSnapshot={() => {
+                  const restored = restoreAutoSnapshot();
+                  if (restored) {
+                    setState(restored);
+                    setActiveTab('dashboard');
+                  } else {
+                    alert('Geri yüklenecek otomatik yedek bulunamadı.');
+                  }
+                }}
                 onYearRollover={(options) => {
                   let summary: YearRolloverSummary | undefined;
                   setState((prev) => {
