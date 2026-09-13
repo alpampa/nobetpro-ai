@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, User, CheckCircle2, Sparkles, ChevronDown, X } from 'lucide-react';
+import { Bell, User, CheckCircle2, Sparkles, ChevronDown, X, LogOut } from 'lucide-react';
 import { SchoolProfile, UserRole, Teacher, AppNotification } from '../../types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -21,6 +21,11 @@ interface HeaderProps {
   onClearAllNotifications?: () => void;
   onNotificationClick?: (n: AppNotification) => void;
   onOpenNotificationCenter?: () => void;
+  /** Google ile giriş yapan yöneticinin adı (varsa üst çubukta gösterilir). */
+  adminName?: string;
+  adminTitle?: string;
+  adminEmail?: string;
+  onSignOut?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -38,6 +43,10 @@ export const Header: React.FC<HeaderProps> = ({
   onClearAllNotifications,
   onNotificationClick,
   onOpenNotificationCenter,
+  adminName,
+  adminTitle,
+  adminEmail,
+  onSignOut,
 }) => {
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
@@ -207,10 +216,14 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
             <div className="hidden lg:block max-w-[150px]">
               <p className="text-xs font-bold text-slate-900 leading-tight truncate">
-                {currentUserRole === 'teacher' ? currentTeacher?.name || 'Öğretmen' : school.mudurAdi}
+                {currentUserRole === 'teacher'
+                  ? currentTeacher?.name || 'Öğretmen'
+                  : adminName || school.mudurAdi}
               </p>
               <p className="text-[10px] text-slate-400 font-medium leading-tight truncate">
-                {currentUserRole === 'teacher' ? 'Öğretmen Portalı' : 'Okul Müdürü'}
+                {currentUserRole === 'teacher'
+                  ? 'Öğretmen Portalı'
+                  : adminTitle || 'Okul Müdürü'}
               </p>
             </div>
             <ChevronDown className="w-4 h-4 text-slate-400" />
@@ -220,6 +233,36 @@ export const Header: React.FC<HeaderProps> = ({
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowRoleDropdown(false)} />
               <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-elevated border border-slate-200/80 p-3 z-50 animate-in slide-in-from-top-2">
+                {adminName && (
+                  <>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
+                      Oturum
+                    </p>
+                    <div className="rounded-xl bg-slate-50 p-2.5">
+                      <p className="text-xs font-bold text-slate-900 truncate">{adminName}</p>
+                      <p className="text-[10px] font-semibold text-slate-500 truncate">
+                        {adminTitle}
+                      </p>
+                      {adminEmail && (
+                        <p className="text-[10px] text-slate-400 truncate">{adminEmail}</p>
+                      )}
+                    </div>
+                    {onSignOut && (
+                      <button
+                        onClick={() => {
+                          setShowRoleDropdown(false);
+                          onSignOut();
+                        }}
+                        className="mt-2 w-full flex items-center gap-2 p-2.5 rounded-xl text-left text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Oturumu kapat
+                      </button>
+                    )}
+                    <div className="my-2 border-t border-slate-100" />
+                  </>
+                )}
+
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
                   Görünüm Modu
                 </p>

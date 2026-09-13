@@ -46,6 +46,8 @@ import {
 } from './services/yearRolloverService';
 import { fetchSharedPlan, SharedPlanPayload, publishSharedPlan } from './services/shareService';
 import type { SwapRequest } from './lib/swapRequests';
+import { AdminGate } from './components/auth/AdminGate';
+import { AdminSession, clearAdminSession, readAdminSession } from './lib/adminAuth';
 
 /** Bildirim merkezinde tutulacak en fazla kayıt (eskiler otomatik düşer). */
 const MAX_NOTIFICATIONS = 50;
@@ -61,6 +63,14 @@ export const App: React.FC = () => {
   /** Depo dolarsa kayıt başarısız olur; kullanıcı bu durumdan haberdar edilir. */
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string>('');
+
+  /**
+   * YÖNETİCİ OTURUMU (Google hesabı + seçilen idareci)
+   * -------------------------------------------------
+   * Kullanıcı verisinden AYRI bir tarayıcı anahtarında tutulur; çizelge/kadro verisiyle
+   * hiçbir ilişkisi yoktur ve sıfırlama/yedek işlemlerinden etkilenmez.
+   */
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(() => readAdminSession());
 
   // Kullanıcı verisinin gerçekten kaydedildiğini göstermek için açık durum bilgisi.
   const saveStatus: 'saved' | 'error' = saveError ? 'error' : 'saved';
@@ -727,6 +737,46 @@ export const App: React.FC = () => {
     );
   }
 
+  /** Yönetici oturumunu kapatır (giriş ekranına döner). */
+  const handleAdminSignOut = () => {
+    clearAdminSession();
+    setAdminSession(null);
+  };
+
+  // YÖNETİCİ GİRİŞ KAPISI (Google hesabı + idareci seçimi)
+  // -------------------------------------------------------------------------
+  // KESİN KURAL: Yönetim paneli Google hesabı ile açılır ve girişten sonra hangi idareci
+  // olduğu sorulur. Öğretmen/paylaşılan çizelge bağlantıları (`#cizelge=...`, `/p/...`) ve
+  // takas onay linki yukarıda AYRI dönüş yaptığı için bu kapıdan GEÇMEZ (G12).
+  if (!adminSession) {
+    return (
+      <AdminGate
+        school={state.school}
+        teachers={state.teachers}
+        onSignedIn={(session) => {
+          setAdminSession(session);
+          setState((prev) => ({
+            ...prev,
+            auditLogs: [
+              {
+                id: generateId(),
+                timestamp: new Date().toISOString(),
+                user: session.adminName,
+                action: 'Yönetici panele giriş yaptı',
+                category: 'system' as const,
+                details:
+                  session.via === 'google'
+                    ? `Google hesabı: ${session.google?.email || '-'} • ${session.adminTitle}`
+                    : `İdare onay kodu ile giriş • ${session.adminTitle}`,
+              },
+              ...prev.auditLogs,
+            ],
+          }));
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
       {/* Sol Collapsible Sidebar (Baskıda gizlenir) */}
@@ -764,6 +814,10 @@ export const App: React.FC = () => {
               setState((prev) => ({ ...prev, currentTeacherId: id }))
             }
             teachers={state.teachers}
+            adminName={adminSession.adminName}
+            adminTitle={adminSession.adminTitle}
+            adminEmail={adminSession.google?.email}
+            onSignOut={handleAdminSignOut}
             notifications={state.notifications}
             onOpenScheduler={openSchedulerWithPublishCheck}
             onMarkNotificationRead={handleMarkNotificationRead}
@@ -834,6 +888,7 @@ export const App: React.FC = () => {
             {activeTab === 'dashboard' && (
               <DashboardView
                 school={state.school}
+                welcomeName={adminSession.adminName}
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}

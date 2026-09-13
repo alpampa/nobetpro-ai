@@ -36,6 +36,8 @@ import { ViolationEngine, ViolationSeverity } from '../../engine/scheduling/Viol
 
 interface DashboardViewProps {
   school: SchoolProfile;
+  /** Google ile giriş yapan / seçilen idarecinin adı (karşılama başlığı için). */
+  welcomeName?: string;
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
@@ -70,6 +72,7 @@ const SEVERITY_META: Record<
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   school,
+  welcomeName,
   plan,
   teachers,
   areas,
@@ -195,7 +198,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span>NÖBETPRO AI Akıllı Planlama v1.0</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-            Hoş Geldiniz, {school.mudurAdi}
+            Hoş Geldiniz, {welcomeName || school.mudurAdi}
           </h1>
           <p className="text-sm text-indigo-100/80 mt-1 leading-relaxed">
             {school.okulAdi} için nöbet planlama, adalet puanlaması ve öğretmen uygunluk süreçleri tek

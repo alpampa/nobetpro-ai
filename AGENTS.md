@@ -222,6 +222,41 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 4. Özel Eğitim
 5. İdare / Müdür Yardımcıları — en sonda
 
+## 4b. YÖNETİCİ GİRİŞİ (GOOGLE) — KESİN KURAL (G16)
+
+> **Yönetici paneli doğrudan açılmaz.** `https://nobetpro-ai.vercel.app` adresine gelen
+> yönetici önce **Google hesabı ile giriş** yapar; girişten sonra **karşılama ekranında hangi
+> idareci olduğu sorulur** ve seçim "Tamam" ile onaylanır. Seçilen kimlik üst çubukta görünür
+> ve oturum kapatılana kadar saklanır.
+
+**Akış:**
+1. **Google ile giriş** — Google Identity Services düğmesi. Dönen ID belirteci (JWT)
+   `POST /api/auth?action=verify` ile **sunucuda imza düzeyinde** doğrulanır (Google JWKS).
+   Kontroller: imza (RS256), `aud` = istemci kimliği, `iss` ∈ Google, `exp`, `email_verified`.
+   Yetki listesi (`allowedEmails`) doluysa yalnızca yazılı hesaplar geçer.
+2. **İdareci seçimi (karşılama)** — okul müdürü + **Müdür Yardımcısı rolündeki** öğretmenler
+   listelenir; kişi kendini seçer, "Tamam" der. Pasif işaretli müdür yardımcıları da listede
+   kalır (kişi kendini seçemezse panele giremezdi).
+3. **Acil yol — İdare Onay Kodu:** Google'a ulaşılamazsa (ağ/reklam engelleyici) veya giriş
+   henüz kurulmadıysa yönetici kendi İdare Onay Kodu ile girer ve yine idareci seçimi sorulur.
+   **Amaç: yönetici kendi panelinden ASLA kilitli kalmaz.**
+
+**Yapılandırma:** Ayarlar → **🔐 Google ile Yönetici Girişi** (veya giriş ekranındaki
+*⚙️ Google girişini kur*). Google Cloud Console → API'ler ve Servisler → Kimlik Bilgileri →
+**OAuth istemci kimliği** (Web uygulaması); yetkili kaynak `https://nobetpro-ai.vercel.app`.
+Yalnızca `…apps.googleusercontent.com` ile biten kimlik kabul edilir. Kayıt, İdare Onay Kodu
+ile korunur ve PRIVATE depoda `config/auth.json` olarak saklanır (kişisel veri yoktur).
+
+**İSTİSNA — ÖĞRETMEN LİNKİ GİRİŞ İSTEMEZ (G12):** Paylaşılan çizelge bağlantıları
+(`/p/{planId}`, `#cizelge=…`) ve takas onay bağlantısı (`#talep=…`) bu kapıdan **geçmez**;
+öğretmen her cihazdan çizelgeyi açabilir. Kapı yalnızca **yönetim paneli** içindir.
+
+**VERİ DOKUNULMAZLIĞI:** Oturum bilgisi `nobetpro_ai_admin_session_v1` anahtarında, uygulama
+verisinden (AppState) **ayrı** tutulur; sıfırlama/yedek geri yükleme bu bilgiyi etkilemez.
+Giriş modülü `teachers` / `areas` / `school` verisini okur ama **değiştirmez** (bekçi: A8).
+
+---
+
 ## 5. KESİN KURAL → OTOMATİK DOĞRULAMA (ZORUNLU)
 
 > **Kural yazıyla kalmaz, TESTLE kilitlenir.** Yeni bir "kesin kural" yazıldığında o kuralı
@@ -254,6 +289,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G13 | Görünüm seçici (Günlük/Haftalık/Aylık/Benim) veriyi değiştirmez | `test:guard` (G13), `test:views` |
 | G14 | Çift nöbet rozeti: haftanın kaçıncı nöbeti (tek nöbette rozet yok) | `test:guard` (G14), `test:views` (W6–W7) |
 | G15 | İdare onaylı takas: motor çalışmaz, sayılar değişmez, hücreler kilitlenir | `test:guard` (G15), `test:views` (W10) |
+| G16 | Yönetici paneli Google hesabı ile açılır, girişten sonra idareci seçilir; öğretmen linki giriş istemez | `test:auth` (A1–A8) |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)
@@ -272,6 +308,11 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
 ---
 
 ## 5b. Tuzaklar
+
+- **E-POSTA YEREL AYARI TUZAĞI:** E-posta adresleri **asla** `toLocaleLowerCase('tr-TR')` ile
+  küçük harfe çevrilmez — Türkçe yerel ayarında `I` harfi `ı` olur ve adres bozulur
+  (`KIZILIRMAK@…` → `kızılırmak@…`). E-posta için **düz `toLowerCase()`** kullanılır. Ad/unvan
+  gibi görünen metinlerde ise Türkçe yerel ayarı doğrudur. Bekçi testi: **A2**.
 
 - `toISOString()` **kullanma** → TR (UTC+3) tarihini 1 gün kaydırır; `toLocalDateISO()` kullan.
 - React'te hook'ları **koşullu `return`'den önce** çağır (`DutyPlansView`, `ExportHubView`,
