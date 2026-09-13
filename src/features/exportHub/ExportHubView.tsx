@@ -49,8 +49,8 @@ import {
 } from '../../lib/dutyViews';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from '../../lib/pdfExport';
 
-/** Öğretmen görünüm modları (Günlük / Haftalık / Aylık / Benim / Resmî A4). */
-type TeacherViewMode = 'weekly' | 'monthly' | 'daily' | 'mine' | 'a4';
+/** Öğretmen görünüm modları — SIRA: Benim → Gün → Hafta → Ay → A4 (kullanıcı isteği). */
+type TeacherViewMode = 'mine' | 'daily' | 'weekly' | 'monthly' | 'a4';
 
 /** "Ben kimim?" seçiminin oturum anahtarı (cihazda kalıcı veri tutmaz). */
 const VIEWER_TEACHER_KEY = 'nobetpro_ai_viewer_teacher_v1';
@@ -66,10 +66,10 @@ const TEACHER_VIEW_TABS: {
   /** Masaüstü düğme etiketi */
   label: string;
 }[] = [
+  { id: 'mine', icon: '👤', short: 'Benim', label: '👤 Benim' },
+  { id: 'daily', icon: '📋', short: 'Gün', label: '📋 Günlük' },
   { id: 'weekly', icon: '🗓️', short: 'Hafta', label: '🗓️ Haftalık' },
   { id: 'monthly', icon: '📅', short: 'Ay', label: '📅 Aylık' },
-  { id: 'daily', icon: '📋', short: 'Gün', label: '📋 Günlük' },
-  { id: 'mine', icon: '👤', short: 'Benim', label: '👤 Benim' },
   { id: 'a4', icon: '📄', short: 'A4', label: '📄 Resmî A4' },
 ];
 
@@ -390,10 +390,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
 
     // 2. İstatistik Sayfası — sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
-    const statHeaders = ['No', 'Ad Soyad', 'Branş', 'Rol', 'Nöbet Sayısı'];
+    const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Nöbet Sayısı'];
     const statRows = sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
       const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-      return [idx + 1, t.name, t.branch, t.role, duties.length];
+      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length];
     });
 
     const ws2 = XLSX.utils.aoa_to_sheet([
@@ -1396,6 +1396,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 <tr className="bg-slate-100 font-bold">
                   <th className="border border-black py-1.5 px-1 w-8">No</th>
                   <th className="border border-black py-1.5 px-2 text-left">Ad Soyad</th>
+                  <th className="border border-black py-1.5 px-1 text-left">Sınıf / Şube</th>
                   <th className="border border-black py-1.5 px-1 text-left">Branş / Rol</th>
                   <th className="border border-black py-1.5 px-1">Sabit Konum</th>
                   {areas.map((area) => (
@@ -1414,6 +1415,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         <td className="border border-black py-1 px-1">{idx + 1}</td>
                         <td className="border border-black py-1 px-2 text-left font-bold">
                           {t.name}
+                        </td>
+                        <td className="border border-black py-1 px-1 text-left whitespace-nowrap">
+                          {t.sinifSube || '-'}
                         </td>
                         <td className="border border-black py-1 px-1 text-left">
                           {t.branch}
