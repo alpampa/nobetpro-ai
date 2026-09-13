@@ -381,15 +381,8 @@ function pruneHeavyImages(state: AppState): AppState {
 export function saveState(state: AppState): void {
   lastSaveError = null;
 
-  // KADRO GEÇMİŞİ: yazmadan ÖNCE mevcut (önceki) kaydı geçmişe al.
-  const previousRaw = (() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  })();
-  recordRosterHistory(previousRaw, state);
+  // KADRO GEÇMİŞİ: her farklı kadro/alan/okul sürümünü sakla (geri alınabilir olsun).
+  recordRosterHistory(state);
 
   const write = (s: AppState) => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 
@@ -583,43 +576,40 @@ function rosterSignature(state: AppState): string {
 }
 
 /**
- * Yazmadan önce çağrılır: kadro/alan/okul içeriği değiştiyse ÖNCEKİ hali geçmişe ekler.
- * Böylece kullanıcının girdiği sınıf/şube, kadro ve okul bilgileri her zaman geri alınabilir.
+ * Her kayıtta çağrılır: kadro/alan/okul içeriği değiştiyse yeni bir sürüm saklar.
+ *
+ * Amaç: kullanıcının girdiği sınıf/şube, kadro ve okul bilgileri HER ZAMAN geri
+alınabilir olsun. Liste asla boş kalmaz (en yeni kayıt da geçmişte bulunur), böylece
+ * "Geri Yükle" düğmesi her durumda çalışır. İmza görselleri saklanmaz (küçük kalsın).
  */
-function recordRosterHistory(previousRaw: string | null, incoming: AppState): void {
+function recordRosterHistory(state: AppState): void {
   try {
-    const incomingSig = rosterSignature(incoming);
+    const sig = rosterSignature(state);
     const raw = localStorage.getItem(ROSTER_HISTORY_KEY);
-    const list: RosterHistoryEntry[] = raw ? JSON.parse(raw) : [];
-    if (list.length > 0 && list[0].sig === incomingSig) return; // değişiklik yok
-
-    let source: AppState | null = null;
-    if (previousRaw) {
+    let list: RosterHistoryEntry[] = [];
+    if (raw) {
       try {
-        const parsed = JSON.parse(previousRaw);
-        if (parsed && Array.isArray(parsed.teachers)) source = parsed as AppState;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed;
       } catch {
-        source = null;
+        list = [];
       }
     }
-    // Önceki kayıt yoksa gelen durumu "v0" olarak sakla (en az bir kopya bulunsun).
-    if (!source) source = incoming;
-
-    const sig = rosterSignature(source);
-    if (list.length > 0 && list[0].sig === sig) return; // aynı içerik zaten kayıtlı
+    // Aynı içerik zaten en başta duruyorsa tekrar ekleme.
+    if (list.length > 0 && list[0]?.sig === sig) return;
 
     const entry: RosterHistoryEntry = {
       id: generateId(),
       sig,
       savedAt: new Date().toISOString(),
-      teachers: source.teachers || [],
-      areas: source.areas || [],
-      schoolLite: stripSignatureImages(source.school),
+      teachers: state.teachers || [],
+      areas: state.areas || [],
+      schoolLite: stripSignatureImages(state.school),
     };
     const next = [entry, ...list].slice(0, ROSTER_HISTORY_LIMIT);
     localStorage.setItem(ROSTER_HISTORY_KEY, JSON.stringify(next));
   } catch {
-    // Geçmiş tutmak "en iyi çaba"dır; başarısız olsa da kayıt sürer.
+    // Geçmiş tutmak "en iyi çaba"dır; başarısız olsa da normal kayıt sürer.
   }
 }
 
@@ -660,14 +650,42 @@ export function getRosterHistory(): {
 /**
  * Kadro geçmişinden bir sürümü geri yükler.
  * Yalnızca öğretmen / alan / okul metin bilgileri geri alınır; mevcut imza korunur.
+ *
+ * DİKKAT: Bu fonksiyon **senkron** çalışır ve sonucu döner. Çağıran taraf, React
+ * `setState` updater'ı içinde DEĞİL, doğrudan çağırmalıdır (aksi halde updater
+ * gecikmeli çalıştığı için sonuç `null` görünür — geçmişte bu hata yanlış
+ * "kayıt bulunamadı" uyarısı üretti).
  */
-export function restoreRosterHistory(id: string, current: AppState): AppState | null {
+export type RosterRestoreResult =
+  | { ok: true; state: AppState; teacherCount: number }
+  | { ok: false; reason: 'no-history' | 'not-found' | 'empty-entry' };
+
+export function restoreRosterHistory(id: string, current: AppState): RosterRestoreResult {
   try {
     const raw = localStorage.getItem(ROSTER_HISTORY_KEY);
-    if (!raw) return null;
-    const list: RosterHistoryEntry[] = JSON.parse(raw);
-    const entry = list.find((e) => e.id === id);
-    if (!entry || !Array.isArray(entry.teachers) || entry.teachers.length === 0) return null;
+    if (!raw) return { ok: false, reason: 'no-history' };
+
+    let list: RosterHistoryEntry[] = [];
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return { ok: false, reason: 'no-history' };
+    }
+    if (!Array.isArray(list) || list.length === 0) return { ok: false, reason: 'no-history' };
+
+    const entry = list.find((e) => e?.id === id);
+    if (!entry) {
+      console.warn(
+        'Kadro geçmişi: id bulunamadı.',
+        id,
+        'mevcut idler:',
+        list.map((e) => e?.id)
+      );
+      return { ok: false, reason: 'not-found' };
+    }
+    if (!Array.isArray(entry.teachers) || entry.teachers.length === 0) {
+      return { ok: false, reason: 'empty-entry' };
+    }
 
     writeSnapshotOf(current);
     const restored: AppState = {
@@ -681,10 +699,10 @@ export function restoreRosterHistory(id: string, current: AppState): AppState | 
       },
     };
     saveState(restored);
-    return restored;
+    return { ok: true, state: restored, teacherCount: restored.teachers.length };
   } catch (e) {
     console.error('Kadro geçmişi geri yüklenemedi:', e);
-    return null;
+    return { ok: false, reason: 'not-found' };
   }
 }
 

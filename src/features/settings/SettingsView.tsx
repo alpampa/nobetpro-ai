@@ -504,7 +504,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] font-bold text-slate-800">
-                        {i === 0 ? 'En yeni sürüm' : `${i + 1}. sürüm`} •{' '}
+                        {i === 0 ? 'Şu anki kayıt' : `${i} sürüm önce`} •{' '}
                         {new Date(h.savedAt).toLocaleString('tr-TR')}
                       </p>
                       <p className="text-[10px] text-slate-500 truncate">

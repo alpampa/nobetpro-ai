@@ -857,21 +857,27 @@ console.log('================================================================');
 
   const history = getRosterHistory();
   const aEntry = history.find((h) => h.teacherCount === 2);
-  const restored = aEntry ? restoreRosterHistory(aEntry.id, mkState(rosterB)) : null;
+  const restoreRes = aEntry ? restoreRosterHistory(aEntry.id, mkState(rosterB)) : null;
+  const restored = restoreRes && restoreRes.ok ? restoreRes.state : null;
   const teachersBack = !!restored && restored.teachers.length === 2;
   const subeBack =
     !!restored && restored.teachers.every((t) => !!t.sinifSube && t.sinifSube.length > 0);
   const namesBack =
     !!restored && restored.teachers.map((t) => t.name).sort().join(',') === 'Ali VELİ,Ayşe KAYA';
+  // Bilinmeyen id → net hata sebebi dönmeli (sessiz null değil)
+  const badRes = restoreRosterHistory('yok-boyle-id', mkState(rosterB));
+  const badReasonOk = !badRes.ok && badRes.reason === 'not-found';
 
   record(
     'F23',
     'Kadro geçmişi: yazılan şube bilgisi ve silinen öğretmen geri yüklenebiliyor',
-    !!aEntry && teachersBack && subeBack && namesBack,
+    history.length > 0 && !!aEntry && teachersBack && subeBack && namesBack && badReasonOk,
     [
-      `Geçmiş sürüm sayısı: ${history.length}`,
+      `Geçmiş sürüm sayısı: ${history.length} (asla 0 olmamalı)`,
       `2 kişilik sürüm bulundu: ${!!aEntry}`,
+      `Geri yükleme sonucu: ${restoreRes ? (restoreRes.ok ? 'ok' : restoreRes.reason) : '-'}`,
       `Geri yüklenen kadro: ${restored ? restored.teachers.map((t) => `${t.name}[${t.sinifSube}]`).join(', ') : '-'}`,
+      `Bilinmeyen id için doğru hata sebebi: ${badReasonOk}`,
     ]
   );
 }

@@ -659,13 +659,23 @@ export const App: React.FC = () => {
                   setActiveTab('dashboard');
                 }}
                 onRestoreRoster={(id) => {
-                  let restored: AppState | null = null;
-                  setState((prev) => {
-                    restored = restoreRosterHistory(id, prev);
-                    return restored ?? prev;
-                  });
-                  if (!restored) {
-                    alert('Seçilen kadro sürümü geri yüklenemedi (kayıt bulunamadı).');
+                  // ÖNEMLİ: setState updater'ı React tarafından GECİKMELİ çalıştırılır.
+                  // Bu yüzden geri yükleme, mevcut `state` ile SENKRON yapılır.
+                  const res = restoreRosterHistory(id, state);
+                  if (res.ok) {
+                    setState(res.state);
+                    setActiveTab('teachers');
+                    alert(
+                      `Kadro geçmişi geri yüklendi ✅\n\nGeri yüklenen kadro: ${res.teacherCount} öğretmen.\nÖğretmenler sayfasından kontrol edebilirsiniz.`
+                    );
+                  } else if (res.reason === 'no-history') {
+                    alert(
+                      'Henüz kaydedilmiş bir kadro sürümü yok.\n\nSürümler, kadroda/alanlarda değişiklik yaptıkça otomatik oluşur. Bir değişiklik yapıp tekrar deneyin.'
+                    );
+                  } else if (res.reason === 'empty-entry') {
+                    alert('Bu sürümde kayıtlı öğretmen bulunmuyor; geri yüklenemedi. Başka bir sürümü deneyin.');
+                  } else {
+                    alert('Seçilen sürüm bulunamadı. Sayfayı yenileyip listeyi tekrar açın.');
                   }
                 }}
                 onYearRollover={(options) => {
