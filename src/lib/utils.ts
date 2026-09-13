@@ -556,7 +556,9 @@ export function getShareablePlanUrl(planId?: string, teacherId?: string): string
   if (!planId) return origin;
   const params = new URLSearchParams({ cizelge: planId });
   if (teacherId) params.set('t', teacherId);
-  return `${origin}?${params.toString()}`;
+  // `/paylas` yolu sunucu tarafı önizleme fonksiyonuna gider (WhatsApp kartı okul + başlık
+  // gösterir); fonksiyon tarayıcıyı uygulamaya yönlendirir.
+  return `${origin}paylas?${params.toString()}`;
 }
 
 /** Okul adı ve çizelge başlığını da ekleyerek paylaşım linkini üretir. */
