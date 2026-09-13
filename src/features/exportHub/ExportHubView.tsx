@@ -19,6 +19,7 @@ import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import {
   formatDateTR,
+  formatDateTimeTR,
   getDayNameTR,
   getDutyVicePrincipalName,
   groupDatesByWeek,
@@ -47,6 +48,13 @@ interface ExportHubViewProps {
    * A4 çizelgesini ve özet raporu görür. Yazdırma düğmesi üst çubukta yer alır.
    */
   teacherView?: boolean;
+  /**
+   * KİŞİSEL GÖRÜNÜM
+   * ---------------
+   * Paylaşılan bağlantıda `#cizelge=<planId>&t=<teacherId>` varsa dolar.
+   * Öğretmen ekranın en üstünde KENDİ nöbet günlerini özet kartında görür.
+   */
+  focusTeacherId?: string;
 }
 
 /**
@@ -96,10 +104,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   areas,
   calendar = [],
   teacherView = false,
+  focusTeacherId,
 }) => {
   // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);
+  /** Paylaşılacak kişisel izleme bağlantısı için seçilen öğretmen ("" = genel link). */
+  const [linkTeacherId, setLinkTeacherId] = useState('');
 
   if (!plan) {
     return (
@@ -155,6 +166,45 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
 
   // Evrak / Onay Tarihi (Ad Soyad Üst Ortasına Eklenecek)
   const documentDate = formatDateTR(plan.startDate || new Date().toISOString().split('T')[0]);
+
+  // ── ÖĞRETMEN KİŞİSEL GÖRÜNÜMÜ ──────────────────────────────────────────────
+  // Paylaşılan bağlantıda `t=<teacherId>` varsa o öğretmenin nöbetleri özetlenir.
+  const focusTeacher = focusTeacherId
+    ? teachers.find((t) => t.id === focusTeacherId)
+    : undefined;
+
+  /** Tarih → hafta numarası eşlemesi (çift nöbet rozetini hafta bazında belirlemek için). */
+  const weekIndexByDate = new Map<string, number>();
+  weekGroups.forEach((g) => g.dates.forEach((d) => weekIndexByDate.set(d, g.weekIndex)));
+
+  const focusDuties: {
+    date: string;
+    areaName: string;
+    block: string;
+    weekIndex: number;
+    isDouble: boolean;
+  }[] = [];
+  if (focusTeacher) {
+    const seenPerWeek = new Map<number, number>();
+    plan.assignments
+      .filter((a) => a.teacherId === focusTeacher.id)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .forEach((a) => {
+        const wi = weekIndexByDate.get(a.date) ?? 0;
+        const n = (seenPerWeek.get(wi) ?? 0) + 1;
+        seenPerWeek.set(wi, n);
+        focusDuties.push({
+          date: a.date,
+          areaName: a.areaName,
+          block: a.areaBlock,
+          weekIndex: wi,
+          isDouble: n > 1,
+        });
+      });
+  }
+
+  /** Paylaşılan bağlantı ile birlikte gösterilecek "son güncelleme" bilgisi. */
+  const lastUpdatedLabel = formatDateTimeTR(plan.updatedAt || plan.createdAt);
 
   // Excel Dışa Aktarımı
   const handleExportExcel = () => {
@@ -277,16 +327,38 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Kişisel izleme bağlantısı: öğretmen seçilirse link `&t=<id>` ile üretilir,
+              öğretmen açtığında kendi nöbet günlerini en üstte görür. */}
+          <select
+            value={linkTeacherId}
+            onChange={(e) => setLinkTeacherId(e.target.value)}
+            title="Kişisel izleme bağlantısı için öğretmen seçin"
+            className="h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 max-w-[190px]"
+          >
+            <option value="">Genel çizelge linki</option>
+            {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} — Kişisel link
+              </option>
+            ))}
+          </select>
           <Button
             onClick={() => {
-              const url = copyShareableLink(plan.id);
-              alert(`Öğretmen özel izleme linki panoya kopyalandı!\n\nLink: ${url}\n\nBu linke tıklayan öğretmenler yalnızca çizelgeyi ve raporu görür, yönetim panelini göremez.`);
+              const url = copyShareableLink(plan.id, linkTeacherId || undefined);
+              const who = linkTeacherId
+                ? teachers.find((t) => t.id === linkTeacherId)?.name
+                : null;
+              alert(
+                who
+                  ? `🔗 ${who} için KİŞİSEL izleme linki panoya kopyalandı!\n\nLink: ${url}\n\nBu bağlantıyı açan öğretmen, çizelgenin en üstünde yalnızca KENDİ nöbet günlerini görür; yönetim panelini göremez.`
+                  : `Öğretmen özel izleme linki panoya kopyalandı!\n\nLink: ${url}\n\nBu linke tıklayan öğretmenler yalnızca çizelgeyi ve raporu görür, yönetim panelini göremez.`
+              );
             }}
             variant="outline"
             size="sm"
             icon={<Link className="w-4 h-4 text-indigo-600" />}
           >
-            Öğretmen İzleme Linki
+            {linkTeacherId ? 'Kişisel Linki Kopyala' : 'Öğretmen İzleme Linki'}
           </Button>
           <Button
             onClick={() => setIsDirectiveOpen(true)}
@@ -321,6 +393,174 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             Yazdır / PDF
           </Button>
         </div>
+      </div>
+
+      {/* GÜNCELLİK ŞERİDİ — paylaşılan bağlantının hangi sürümü gösterdiğini bildirir */}
+      {teacherView && (
+        <div className="no-print w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-sans">
+          <span className="font-bold text-slate-600 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            Bu çizelge {lastUpdatedLabel} tarihinde yayımlandı
+          </span>
+          <span className="text-slate-400">
+            Resmî evrak: <b className="text-slate-600">{documentTitle}</b>
+          </span>
+        </div>
+      )}
+
+      {/* KİŞİSEL NÖBET ÖZETİ — yalnızca `t=<teacherId>` ile açılan bağlantıda görünür */}
+      {teacherView && focusTeacher && (
+        <div className="no-print w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-4 font-sans">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                👤 Kişisel Nöbet Özetim
+              </p>
+              <h3 className="text-base font-extrabold text-slate-900 truncate">
+                {focusTeacher.name}
+              </h3>
+              <p className="text-[11px] text-slate-500 truncate">
+                {focusTeacher.branch}
+                {focusTeacher.sinifSube ? ` • ${focusTeacher.sinifSube}` : ''} •{' '}
+                {focusTeacher.fixedBlock || focusTeacher.role}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="rounded-xl bg-white border border-indigo-200 px-3 py-1.5 text-center">
+                <p className="text-lg font-black text-indigo-700 leading-none">
+                  {focusDuties.length}
+                </p>
+                <p className="text-[9px] font-bold uppercase text-slate-400">Bu dönem nöbet</p>
+              </div>
+              <div className="rounded-xl bg-white border border-amber-200 px-3 py-1.5 text-center">
+                <p className="text-lg font-black text-amber-700 leading-none">
+                  {focusDuties.filter((d) => d.isDouble).length}
+                </p>
+                <p className="text-[9px] font-bold uppercase text-slate-400">Çift nöbet</p>
+              </div>
+            </div>
+          </div>
+
+          {focusDuties.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-500">
+              Bu dönem için adınıza kayıtlı nöbet bulunmuyor. (Müdür yardımcıları ayrıca haftalık
+              nöbetçi olarak görevlidir.)
+            </p>
+          ) : (
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {focusDuties.map((d, i) => (
+                <div
+                  key={`focus-${d.date}-${d.areaName}-${i}`}
+                  className="flex items-center gap-2.5 rounded-xl bg-white border border-slate-200 px-3 py-2"
+                >
+                  <div className="shrink-0 rounded-lg bg-indigo-600 text-white px-2 py-1 text-center w-14">
+                    <p className="text-[10px] font-black leading-none">{formatDateTR(d.date).slice(0, 5)}</p>
+                    <p className="text-[8px] font-semibold uppercase leading-tight">
+                      {getDayNameTR(d.date).slice(0, 3)}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-800 truncate">{d.areaName}</p>
+                    <p className="text-[9px] text-slate-400 truncate">
+                      {d.block} • {d.weekIndex}. Hafta
+                      {d.isDouble && (
+                        <span className="ml-1 font-black text-amber-700">⚡ Çift nöbet</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <p className="mt-3 text-[10px] text-slate-400">
+            ℹ️ Bu kişisel özet yalnızca ekranda görünür; yazdırılan resmî çizelgede yer almaz.
+          </p>
+        </div>
+      )}
+
+      {/* MOBİL KART GÖRÜNÜMÜ — küçük ekranda A4 tablo okunmadığı için gün gün liste */}
+      <div className="no-print md:hidden w-full space-y-3 font-sans">
+        <div className="rounded-2xl bg-white border border-slate-200 px-4 py-2.5">
+          <p className="text-xs font-bold text-slate-700">📱 Gün Gün Nöbet Listesi</p>
+          <p className="text-[11px] text-slate-400">
+            Küçük ekran görünümü. Resmî A4 çizelge aşağıda yer alır.
+          </p>
+        </div>
+        {weekGroups.map((group) => (
+          <div
+            key={`mobile-week-${group.weekIndex}`}
+            className="rounded-2xl bg-white border border-slate-200 overflow-hidden"
+          >
+            <div className="bg-slate-100 px-4 py-2 border-b border-slate-200">
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                📌 {group.weekIndex}. Hafta ({formatDateTR(group.startDate)} —{' '}
+                {formatDateTR(group.endDate)})
+              </p>
+              <p className="text-[10px] text-slate-500">
+                Nöbetçi Md. Yrd:{' '}
+                {hasMultipleVps ? 'haftalık dönerli (aşağıda günlük)' : singleVpName}
+              </p>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {group.dates.map((dStr) => {
+                const dayName = getDayNameTR(dStr);
+                const mebHoliday = calendar.find(
+                  (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+                );
+                const vpName = getDutyVicePrincipalName(
+                  dStr,
+                  teachers,
+                  plan.assignments,
+                  school.mudurYrdAdi
+                );
+
+                return (
+                  <div key={`mobile-${dStr}`} className="px-4 py-3">
+                    <p className="text-[11px] font-bold text-slate-800">
+                      {formatDateTR(dStr)} • {dayName}
+                      {hasMultipleVps && (
+                        <span className="ml-2 font-semibold text-slate-500">Md. Yrd: {vpName}</span>
+                      )}
+                    </p>
+                    {mebHoliday ? (
+                      <p className="mt-1 text-[11px] font-bold text-rose-700">
+                        🏛️ MEB RESMİ TATİL — {mebHoliday.title} (nöbet verilmez)
+                      </p>
+                    ) : (
+                      <div className="mt-2 space-y-1.5">
+                        {areas.map((area) => {
+                          const a = plan.assignments.find(
+                            (x) => x.date === dStr && x.areaId === area.id
+                          );
+                          const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
+                          return (
+                            <div
+                              key={`mobile-${dStr}-${area.id}`}
+                              className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 ${
+                                mine ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'bg-slate-50'
+                              }`}
+                            >
+                              <span className="text-[10px] font-semibold text-slate-500 truncate">
+                                {area.name}
+                              </span>
+                              <span className="text-[11px] font-bold text-slate-800 text-right truncate shrink-0">
+                                {a?.teacherName || '-'}
+                                {mine && (
+                                  <span className="ml-1 text-[9px] font-black text-indigo-700">← SİZ</span>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* A4 PRINT PREVIEW CONTAINER */}

@@ -498,13 +498,16 @@ export function sortTeachersForReport<
  * Öğretmenlerin doğrudan nöbet çizelgesini (resmi raporu) sade görünümde
  * izleyebilecekleri kısa paylaşım linkini üretir ve kopyalar.
  */
-export function getShareablePlanUrl(planId?: string): string {
+export function getShareablePlanUrl(planId?: string, teacherId?: string): string {
   const origin = window.location.origin + window.location.pathname;
-  return planId ? `${origin}#cizelge=${planId}` : origin;
+  if (!planId) return origin;
+  return teacherId
+    ? `${origin}#cizelge=${planId}&t=${teacherId}`
+    : `${origin}#cizelge=${planId}`;
 }
 
-export function copyShareableLink(planId?: string): string {
-  const url = getShareablePlanUrl(planId);
+export function copyShareableLink(planId?: string, teacherId?: string): string {
+  const url = getShareablePlanUrl(planId, teacherId);
   if (typeof navigator !== 'undefined' && navigator.clipboard) {
     navigator.clipboard.writeText(url);
   }

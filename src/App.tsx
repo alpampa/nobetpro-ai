@@ -72,11 +72,24 @@ export const App: React.FC = () => {
   })();
 
   // URL parametresi veya hash kontrolü: Öğretmen Direkt İzleme Modu (Tek sayfa linki)
+  //
+  // Kişisel bağlantı biçimi: `#cizelge=<planId>&t=<teacherId>`
+  // Bu bağlantıyı açan öğretmen kendi nöbet günlerini en üstte görür.
+  const readHashParam = (key: string): string | null => {
+    if (typeof window === 'undefined') return null;
+    const raw = (window.location.hash || '').replace(/^#/, '');
+    const val = new URLSearchParams(raw).get(key);
+    return val && val.trim() ? val.trim() : null;
+  };
+
   const [standalonePlanId, setStandalonePlanId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const searchParams = new URLSearchParams(window.location.search);
     const fromSearch = searchParams.get('cizelge') || searchParams.get('plan') || searchParams.get('share');
     if (fromSearch) return fromSearch;
+
+    const fromHash = readHashParam('cizelge') || readHashParam('plan');
+    if (fromHash) return fromHash;
 
     const hash = window.location.hash || '';
     if (hash.includes('cizelge=')) return hash.split('cizelge=')[1]?.split('&')[0] || null;
@@ -84,13 +97,21 @@ export const App: React.FC = () => {
     return null;
   });
 
+  /** Paylaşılan kişisel bağlantıdaki öğretmen (opsiyonel). */
+  const [standaloneTeacherId, setStandaloneTeacherId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return readHashParam('t') || readHashParam('ogretmen') || readHashParam('teacher');
+  });
+
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash || '';
       if (hash.includes('cizelge=')) {
         setStandalonePlanId(hash.split('cizelge=')[1]?.split('&')[0] || null);
+        setStandaloneTeacherId(readHashParam('t'));
       } else if (!hash) {
         setStandalonePlanId(null);
+        setStandaloneTeacherId(null);
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -320,6 +341,10 @@ export const App: React.FC = () => {
     const shareTitle = targetPlan
       ? planTitleForMonth(targetPlan.startDate)
       : 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+    /** Kişisel bağlantıyla gelen öğretmen (varsa). */
+    const focusTeacher = standaloneTeacherId
+      ? state.teachers.find((t) => t.id === standaloneTeacherId)
+      : undefined;
 
     return (
       <div className="min-h-screen bg-slate-100 flex flex-col items-center py-6 px-4 font-serif">
@@ -331,7 +356,9 @@ export const App: React.FC = () => {
             </span>
             <h2 className="text-sm font-extrabold text-slate-900 truncate">{shareTitle}</h2>
             <span className="text-[10px] font-semibold text-slate-400">
-              Öğretmen Görünümü • Yalnızca çizelge ve özet rapor
+              {focusTeacher
+                ? `👤 Kişisel görünüm: ${focusTeacher.name}`
+                : 'Öğretmen Görünümü • Yalnızca çizelge ve özet rapor'}
             </span>
           </div>
           <button
@@ -351,6 +378,7 @@ export const App: React.FC = () => {
             areas={state.areas}
             calendar={state.calendar}
             teacherView
+            focusTeacherId={focusTeacher?.id}
           />
         </div>
 
@@ -359,6 +387,7 @@ export const App: React.FC = () => {
           onClick={() => {
             window.location.hash = '';
             setStandalonePlanId(null);
+            setStandaloneTeacherId(null);
           }}
           className="no-print mt-6 text-[11px] text-slate-400 hover:text-slate-600 underline decoration-dotted transition-colors font-sans"
         >
