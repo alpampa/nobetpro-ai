@@ -253,7 +253,7 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
 - `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 19, units 7, violations 8,
-  features 32, backup 6, share 5, views 7; ayrıca `test:donerli`, `test:rotasyon` ve
+  features 32, backup 6, share 5, views 9; ayrıca `test:donerli`, `test:rotasyon` ve
   `test:guard` (G1–G14) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
@@ -291,10 +291,20 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   - **KİŞİSEL ÖZET YALNIZCA "👤 BENİM" SEKMESİNDEDİR:** Haftalık/Aylık/Günlük sekmelerinde
     araya büyük kişisel kart GİRMEZ (girerse sekme değişimi fark edilmiyordu); bu
     sekmeler **normal listeyi** gösterir ve seçili öğretmenin satırları "SİZ" olarak işaretlenir.
-  - **"BUGÜN NÖBETÇİSİNİZ" UYARISI:** öğretmen kendini seçtiğinde (veya kişisel linkte)
-    bugün o öğretmenin nöbeti varsa sayfanın üstünde belirgin uyarı çıkar (nöbet yeri + gün).
-    **Nöbeti yoksa sessiz kalır**; `no-print` olduğu için yazdırma/PDF'e yansımaz.
-    Üretim: `dutiesOnDateFor()`. Test: **W8**.
+  - **"BUGÜN NÖBET GÖREVİNİZ VAR" UYARISI + SES:** öğretmen kendini seçtiğinde (veya kişisel
+    linkte) bugün nöbeti varsa sayfanın üstünde belirgin uyarı çıkar (nöbet yeri + gün +
+    "İyi nöbetler") ve **günde BİR KEZ** kısa, tatlı bir çan sesi çalar (`src/lib/chime.ts`,
+    dosyasız Web Audio). Ses `🔕` ile kapatılır (cihazda saklanır); tarayıcı sesi engellerse
+    ilk dokunuşta bir kez denenir. **Nöbeti yoksa sessiz kalır**; `no-print` olduğu için
+    yazdırma/PDF'e yansımaz. Üretim: `dutiesOnDateFor()` + `playChimeOncePerDay()`. Test: W8–W9.
+- **YAYINLAMA = LİNK HAZIR — KESİN KURAL:** Bir çizelge "Yayınla" ile onaylandığında
+  (1) o ayın nöbetleri kadroya işlenir (adalet devri) ve (2) paylaşım bağlantısı **otomatik**
+  olarak sunucuya yüklenir (`publishSharedPlan`). Böylece öğretmen linki her cihazda açılır;
+  ayrıca link düğmesine basmak gerekmez. Yeni çizelge hesaplanmadan önce **yayınlanmamış
+  taslak varsa uyarı** çıkar (`openSchedulerWithPublishCheck`) — adalet devri için yayın şarttır.
+- **AY ARŞİVİ:** Nöbet Çizelgesi → "Plan Arşivi & Geçmiş" ekranı ayları (en yeni üstte)
+  listeler; her ay için **📄 Yazdır/PDF** ve **🔗 Linki Kopyala** düğmeleri vardır. Her ayın
+  A4 başlığı ve paylaşım linki AYRI kalır (`planTitleForMonth`, `/p/{planId}`).
   - **TELEFON YERLEŞİMİ (sığma kuralı):** telefonda (≤640px) görünüm düğmeleri **5 eşit kutu,
     tek satır** (kaydırmasız), "Ben kimim?" **ayrı satırda tam genişlik**; haftalık görünüm
     **yana kaydırmasız** alt alta liste (gün başlığı + 4 nöbet yeri) verir; eylemler

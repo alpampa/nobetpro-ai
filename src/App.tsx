@@ -44,7 +44,7 @@ import {
   performYearRollover,
   YearRolloverSummary,
 } from './services/yearRolloverService';
-import { fetchSharedPlan, SharedPlanPayload } from './services/shareService';
+import { fetchSharedPlan, SharedPlanPayload, publishSharedPlan } from './services/shareService';
 
 /** Bildirim merkezinde tutulacak en fazla kayıt (eskiler otomatik düşer). */
 const MAX_NOTIFICATIONS = 50;
@@ -342,6 +342,64 @@ export const App: React.FC = () => {
 
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
+
+  /**
+   * YENİ ÇİZELGE HESAPLAMA — YAYINLANMAMIŞ AY UYARISI
+   * -------------------------------------------------
+   * Adalet devri yalnızca YAYINLANMIŞ çizelgelerle işler. Bekleyen taslak varsa
+   * kullanıcı uyarılır (isteirse yine devam eder).
+   */
+  const openSchedulerWithPublishCheck = () => {
+    const drafts = state.savedPlans.filter((p) => p.status === 'draft' && !p.isArchived);
+    if (drafts.length > 0) {
+      const list = drafts
+        .map((p) => `• ${shareHeadingForPlan(p.startDate)} (${p.startDate})`)
+        .join('\n');
+      const proceed = confirm(
+        `Yayınlanmamış çizelge var:\n\n${list}\n\n` +
+          'Adalet devri ve geçmiş nöbet sayıları için önce bunları "Yayınla" ile onaylamanız önerilir.\n\n' +
+          'Yine de yeni çizelge hesaplanmasını istiyor musunuz?'
+      );
+      if (!proceed) return;
+    }
+    setIsSchedulerOpen(true);
+  };
+
+  /**
+   * ÇİZELGE GÜNCELLEME / YAYINLAMA
+   * ------------------------------
+   * "Yayınla" dendiğinde:
+   *  1) o ayın nöbetleri kadroya işlenir (adalet devri), ve
+   *  2) paylaşım bağlantısı OTOMATİK olarak sunucuya yüklenir → öğretmen linki
+   *     her cihazda açılır (ayrıca link düğmesine basmak gerekmez).
+   */
+  const handleUpdatePlan = (updated: DutyPlan) => {
+    setState((prev) => {
+      if (updated.status === 'published') {
+        return applyPlanToState(updated, prev);
+      }
+      const savedIdx = prev.savedPlans.findIndex((p) => p.id === updated.id);
+      const newSaved = [...prev.savedPlans];
+      if (savedIdx >= 0) {
+        newSaved[savedIdx] = updated;
+      } else {
+        newSaved.unshift(updated);
+      }
+      return { ...prev, currentPlan: updated, savedPlans: newSaved };
+    });
+
+    if (updated.status === 'published') {
+      void publishSharedPlan(
+        {
+          school: state.school,
+          teachers: state.teachers,
+          areas: state.areas,
+          calendar: state.calendar,
+        },
+        updated
+      );
+    }
+  };
 
   // Paylaşılan öğretmen linki açıldığında önizleme başlığını KESİN KURAL ile ayarla:
   //   "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
@@ -653,7 +711,7 @@ export const App: React.FC = () => {
             }
             teachers={state.teachers}
             notifications={state.notifications}
-            onOpenScheduler={() => setIsSchedulerOpen(true)}
+            onOpenScheduler={openSchedulerWithPublishCheck}
             onMarkNotificationRead={handleMarkNotificationRead}
             onDeleteNotification={handleDeleteNotification}
             onClearAllNotifications={handleClearAllNotifications}
@@ -727,7 +785,7 @@ export const App: React.FC = () => {
                 areas={state.areas}
                 hardRules={state.rules.hard}
                 calendar={state.calendar}
-                onOpenScheduler={() => setIsSchedulerOpen(true)}
+                onOpenScheduler={openSchedulerWithPublishCheck}
                 onNavigateToPlan={() => setActiveTab('dutyPlans')}
                 onNavigateToTeachers={() => setActiveTab('teachers')}
                 onNavigateToSubstitutions={() => setActiveTab('substitutions')}
@@ -743,27 +801,20 @@ export const App: React.FC = () => {
                 calendar={state.calendar}
                 savedPlans={state.savedPlans}
                 hardRules={state.rules.hard}
-                onOpenScheduler={() => setIsSchedulerOpen(true)}
-                onUpdatePlan={(updated) =>
-                  setState((prev) => {
-                    if (updated.status === 'published') {
-                      return applyPlanToState(updated, prev);
-                    }
-                    const savedIdx = prev.savedPlans.findIndex((p) => p.id === updated.id);
-                    const newSaved = [...prev.savedPlans];
-                    if (savedIdx >= 0) {
-                      newSaved[savedIdx] = updated;
-                    } else {
-                      newSaved.unshift(updated);
-                    }
-                    return { ...prev, currentPlan: updated, savedPlans: newSaved };
-                  })
-                }
+                onOpenScheduler={openSchedulerWithPublishCheck}
+                onUpdatePlan={handleUpdatePlan}
                 onSelectPlanFromArchive={(planId) => {
                   const target = state.savedPlans.find((p) => p.id === planId);
                   if (target) {
                     setState((prev) => ({ ...prev, currentPlan: target }));
                   }
+                }}
+                onOpenExportForPlan={(planId) => {
+                  const target = state.savedPlans.find((p) => p.id === planId);
+                  if (target) {
+                    setState((prev) => ({ ...prev, currentPlan: target }));
+                  }
+                  setActiveTab('exportHub');
                 }}
                 onArchivePlan={(planId) => {
                   setState((prev) => {

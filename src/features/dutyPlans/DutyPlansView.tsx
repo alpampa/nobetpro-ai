@@ -77,6 +77,8 @@ interface DutyPlansViewProps {
   onOpenScheduler: () => void;
   onUpdatePlan: (plan: DutyPlan) => void;
   onSelectPlanFromArchive?: (planId: string) => void;
+  /** Arşivden bir ayı açıp çıktı merkezine (yazdır / PDF) yönlendirir */
+  onOpenExportForPlan?: (planId: string) => void;
   onArchivePlan?: (planId: string) => void;
   onDeletePlan?: (planId: string) => void;
   onClearAllPlans?: () => void;
@@ -99,6 +101,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   onOpenScheduler,
   onUpdatePlan,
   onSelectPlanFromArchive,
+  onOpenExportForPlan,
   onArchivePlan,
   onDeletePlan,
   onClearAllPlans,
@@ -254,6 +257,22 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       isTableLocked: next,
       tableLockedAt: next ? new Date().toISOString() : undefined,
     });
+  };
+
+  /** Arşivden bir planın paylaşım bağlantısını hazırlar ve kopyalar. */
+  const copyShareLinkForPlan = async (target: DutyPlan) => {
+    const fullTitle = shareTitleForPlan(school.okulAdi, target.startDate);
+    setIsSharePublishing(true);
+    const result = await publishSharedPlan({ school, teachers, areas, calendar }, target);
+    setIsSharePublishing(false);
+    const url = getShareUrl(target.id);
+    const message = buildShareMessage(fullTitle, url);
+    copyShareMessage(fullTitle, url);
+    alert(
+      result.ok
+        ? `✅ Paylaşım bağlantısı kopyalandı ve çizelge sunucuya yüklendi.\n\n${message}\n\nBu bağlantı HER CİHAZDA açılır.`
+        : `⚠️ Çizelge sunucuya yüklenemedi: ${result.error || 'bilinmeyen hata'}\n\nBağlantı yine de kopyalandı (yalnızca bu cihazda açılır).`
+    );
   };
 
   /**
@@ -1995,7 +2014,9 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                 Arşivlenmiş veya kaydedilmiş geçmiş plan bulunmuyor.
               </p>
             ) : (
-              savedPlans.map((p) => {
+              [...savedPlans]
+                .sort((a, b) => b.startDate.localeCompare(a.startDate))
+                .map((p) => {
                 const isActive = plan?.id === p.id;
                 return (
                   <div
@@ -2008,7 +2029,9 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-slate-900">{p.title}</span>
+                        <span className="font-bold text-sm text-slate-900">
+                          📅 {planTitleForMonth(p.startDate)}
+                        </span>
                         <Badge
                           variant={
                             p.status === 'published'
@@ -2034,10 +2057,13 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
                       <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="font-semibold text-slate-700">
-                          🕒 Hesaplama Zamanı: {formatDateTimeTR(p.createdAt)}
+                          🕒 Hesaplama: {formatDateTimeTR(p.createdAt)}
                         </span>
                         <span>
-                          📅 {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
+                          🗓️ {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
+                        </span>
+                        <span className="font-bold text-indigo-600">
+                          • {p.assignments.length} nöbet
                         </span>
                         <span className="font-bold text-indigo-600">
                           • Adalet Skoru: %{p.fairnessScore?.overallScore ?? '—'}
@@ -2045,7 +2071,27 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      {onOpenExportForPlan && (
+                        <Button
+                          onClick={() => {
+                            onOpenExportForPlan(p.id);
+                            setIsArchiveModalOpen(false);
+                          }}
+                          variant="outline"
+                          size="sm"
+                        >
+                          📄 Yazdır / PDF
+                        </Button>
+                      )}
+                      <Button
+                        onClick={() => void copyShareLinkForPlan(p)}
+                        disabled={isSharePublishing}
+                        variant="outline"
+                        size="sm"
+                      >
+                        🔗 Linki Kopyala
+                      </Button>
                       {!isActive && onSelectPlanFromArchive && (
                         <Button
                           onClick={() => {

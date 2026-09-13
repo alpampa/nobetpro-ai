@@ -39,6 +39,11 @@ import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
 import { publishSharedPlan } from '../../services/shareService';
 import {
+  isChimeMuted,
+  playChimeOncePerDay,
+  setChimeMuted,
+} from '../../lib/chime';
+import {
   dutiesOnDateFor,
   dutyOrdinalFor,
   findAssignment,
@@ -199,6 +204,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window === 'undefined' ? 1024 : window.innerWidth
   );
+  /** Bildirim sesi kapalı mı? (cihazda saklanır) */
+  const [chimeMuted, setChimeMutedState] = useState<boolean>(() => isChimeMuted());
+
+  /** Bugünün tarihi (TR) — nöbet uyarısı ve bildirim sesi için (guard'dan ÖNCE gerekir). */
+  const todayIso = toLocalDateISO(new Date());
+
+  /**
+   * NÖBET SABAHI SESLİ BİLDİRİM
+   * --------------------------
+   * Seçili öğretmenin BUGÜN nöbeti varsa kısa ve tatlı bir çan sesi çalar.
+   * Günde bir kez çalar ve ses kapalıysa susar (bkz. src/lib/chime.ts).
+   */
+  useEffect(() => {
+    if (!teacherView || !plan) return;
+    const teacherId = selfTeacherId || focusTeacherId || '';
+    if (!teacherId) return;
+    const hasDutyToday = plan.assignments.some(
+      (a) => a.date === todayIso && a.teacherId === teacherId
+    );
+    if (!hasDutyToday) return;
+    playChimeOncePerDay(teacherId, todayIso);
+  }, [teacherView, plan, selfTeacherId, focusTeacherId, todayIso]);
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -317,8 +344,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   /** Paylaşılan bağlantı ile birlikte gösterilecek "son güncelleme" bilgisi. */
   const lastUpdatedLabel = formatDateTimeTR(plan.updatedAt || plan.createdAt);
 
-  /** Bugünün tarihi (TR) ve seçili öğretmenin bugünkü nöbetleri — "bugün nöbetçisiniz" uyarısı. */
-  const todayIso = toLocalDateISO(new Date());
+  /** Seçili öğretmenin BUGÜNKÜ nöbetleri — "bugün nöbet göreviniz var" uyarısı. */
   const todayDuties = dutiesOnDateFor(plan.assignments, focusTeacher?.id, todayIso);
 
   // Excel Dışa Aktarımı
@@ -1033,9 +1059,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       {teacherView && focusTeacher && todayDuties.length > 0 && (
         <div className="no-print w-full rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 font-sans flex items-start gap-3 shadow-sm">
           <span className="text-2xl leading-none">🔔</span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] font-black uppercase tracking-wider text-amber-800">
-              Bugün nöbetçisiniz
+              Bugün nöbet göreviniz var
             </p>
             <p className="mt-0.5 text-sm font-extrabold text-slate-900">
               {todayDuties.map((d) => d.areaName).join(' • ')}
@@ -1044,7 +1070,19 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               {getDayNameTR(todayIso)} {formatDateTR(todayIso)}
               {todayDuties[0]?.areaBlock ? ` • ${todayDuties[0].areaBlock}` : ''}
             </p>
+            <p className="mt-1 text-[11px] font-black text-emerald-700">İyi nöbetler! 🤝</p>
           </div>
+          <button
+            onClick={() => {
+              const next = !chimeMuted;
+              setChimeMuted(next);
+              setChimeMutedState(next);
+            }}
+            title={chimeMuted ? 'Bildirim sesini aç' : 'Bildirim sesini kapat'}
+            className="shrink-0 rounded-lg border border-amber-300 bg-white px-2 py-1 text-[13px] leading-none text-slate-600 hover:bg-amber-100"
+          >
+            {chimeMuted ? '🔔' : '🔕'}
+          </button>
         </div>
       )}
 

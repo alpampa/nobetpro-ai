@@ -19,7 +19,8 @@ import {
   teacherDutySummary,
   weeklyDutyOrdinals,
 } from '../src/lib/dutyViews';
-import { groupDatesByWeek, getWeekNumber, sortTeachersForReport } from '../src/lib/utils';
+import { sortTeachersForReport, groupDatesByWeek, getWeekNumber } from '../src/lib/utils';
+import { shouldPlayChime } from '../src/lib/chime';
 import type { DutyPlan } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
@@ -291,6 +292,31 @@ console.log('================================================================');
     `Aynı gün başka öğretmen: ${offDuty.length} (0 olmalı)`,
     `Nöbetsiz gün: ${noDate.length} • öğretmen seçilmemiş: ${noTeacher.length}`,
   ]);
+}
+
+// ---------------------------------------------------------------- W9
+{
+  // BİLDİRİM SESİ: günde YALNIZCA BİR KEZ çalar; ses kapatıldıysa hiç çalmaz;
+  // tarih yoksa çalmaz (sabah nöbeti olmayan gün sessiz kalır).
+  const today = '2026-09-14';
+  const never = shouldPlayChime(null, today, false); // true
+  const sameDay = shouldPlayChime(today, today, false); // false
+  const yesterday = shouldPlayChime('2026-09-13', today, false); // true
+  const muted = shouldPlayChime(null, today, true); // false
+  const noDate = shouldPlayChime(null, '', false); // false
+
+  record(
+    'W9',
+    'Bildirim sesi günde bir kez çalar, ses kapalıysa sessiz kalır',
+    never && !sameDay && yesterday && !muted && !noDate,
+    [
+      `Hiç çalmamış → ${never} (çalmalı)`,
+      `Bugün çalmış → ${sameDay} (çalmamalı)`,
+      `Dün çalmış → ${yesterday} (çalmalı)`,
+      `Ses kapalı → ${muted} (çalmamalı)`,
+      `Tarih yok → ${noDate} (çalmamalı)`,
+    ]
+  );
 }
 
 const failed = checks.filter((c) => !c.pass);
