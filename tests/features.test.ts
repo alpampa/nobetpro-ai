@@ -5,7 +5,7 @@
  */
 import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from '../src/engine/scheduling/ViolationEngine';
-import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, AppState } from '../src/services/storageService';
+import { buildZipBackup, extractBackupJson, getInitialState, getStoredDataDiagnostics, hasRosterMismatch, resetWorkingData, AppState } from '../src/services/storageService';
 import {
   performYearRollover,
   isDateInAcademicYear,
@@ -339,17 +339,18 @@ console.log('================================================================');
   const realLoaded = state.teachers.length === DEMO_TEACHERS.length;
   const schoolRestored = state.school.okulAdi === DEMO_SCHOOL.okulAdi;
   const baselineCleared = !('nobetpro_ai_user_factory_baseline_v1' in store);
-  const hasPlan = !!state.currentPlan && state.currentPlan.assignments.length > 0;
+  // Otomatik plan ÜRETİLMEMELİ: kullanıcı hesaplama yapmadan çizelge/uyarı görünmez.
+  const noAutoPlan = state.currentPlan === null && state.savedPlans.length === 0;
   record(
     'F10',
     'Tarayıcıda kalan eski demo kadrosu (t-N) otomatik gerçek veriyle değiştirilir',
-    !stillSynthetic && realLoaded && schoolRestored && baselineCleared && hasPlan,
+    !stillSynthetic && realLoaded && schoolRestored && baselineCleared && noAutoPlan,
     [
       `Eski demo kadrosu: 33 yapay kişi (t-1 … t-33)`,
       `Yüklenen kadro: ${state.teachers.length} kişi (beklenen ${DEMO_TEACHERS.length})`,
       `Yapay kimlik kaldı mı: ${stillSynthetic} | Okul adı: ${state.school.okulAdi}`,
       `Eski fabrika ayarı temeli silindi: ${baselineCleared}`,
-      `Temiz çizelge üretildi: ${hasPlan} (${state.currentPlan?.assignments.length || 0} kart)`,
+      `Otomatik plan üretilmedi: ${noAutoPlan} (plan=${state.currentPlan ? 'var' : 'yok'}, kayıtlı=${state.savedPlans.length})`,
     ]
   );
 }
@@ -521,6 +522,57 @@ console.log('================================================================');
       `Boş yuva: ${emptySlots} (0 olmalı) | kart: ${full}`,
     ]
   );
+}
+
+// ---------------------------------------------------------------- F16
+{
+  // Çalışma verisi temizliği: çizelge/bildirim/kayıt silinir; okul+öğretmen+alan KORUNUR.
+  const store: Record<string, string> = {};
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in store ? store[k] : null),
+    setItem: (k: string, v: string) => {
+      store[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete store[k];
+    },
+  };
+
+  const plan = generate('2026-10-05', '2026-10-09');
+  const withPlan: AppState = {
+    school: DEMO_SCHOOL,
+    teachers: DEMO_TEACHERS,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: plan,
+    savedPlans: [plan],
+    auditLogs: [],
+    notifications: [
+      { id: 'n1', title: 'Eski uyarı', message: 'günlerdir aynı', timestamp: '', type: 'warning', read: false },
+    ],
+    acknowledgments: [
+      { planId: plan.id, teacherId: DEMO_TEACHERS[0].id, teacherName: DEMO_TEACHERS[0].name, viewedAt: '', acknowledged: true },
+    ],
+    currentUserRole: 'principal',
+  };
+
+  const clean = resetWorkingData(withPlan);
+  const preserved =
+    clean.school.okulAdi === DEMO_SCHOOL.okulAdi &&
+    clean.teachers.length === DEMO_TEACHERS.length &&
+    clean.areas.length === DEMO_AREAS.length &&
+    clean.rules === DEFAULT_RULES;
+  const cleared =
+    clean.currentPlan === null &&
+    clean.savedPlans.length === 0 &&
+    clean.notifications.length === 0 &&
+    clean.acknowledgments.length === 0;
+  record('F16', 'Çalışma verisi temizliği okul/öğretmen/alan verisini korur, uyarıları siler', preserved && cleared, [
+    `Korunan: okul=${clean.school.okulAdi}, öğretmen=${clean.teachers.length}, alan=${clean.areas.length}`,
+    `Temizlenen: çizelge=${clean.savedPlans.length}, bildirim=${clean.notifications.length}, onay=${clean.acknowledgments.length}`,
+    `currentPlan: ${clean.currentPlan ? 'var' : 'yok'}`,
+  ]);
 }
 
 const failed = checks.filter((c) => !c.pass);

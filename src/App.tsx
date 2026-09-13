@@ -30,6 +30,7 @@ import {
   hasRosterMismatch,
   isMismatchNoticeDismissed,
   restoreAutoSnapshot,
+  resetWorkingData,
   AppState,
 } from './services/storageService';
 import { generateId } from './lib/utils';
@@ -39,6 +40,9 @@ import {
   performYearRollover,
   YearRolloverSummary,
 } from './services/yearRolloverService';
+
+/** Bildirim merkezinde tutulacak en fazla kayıt (eskiler otomatik düşer). */
+const MAX_NOTIFICATIONS = 50;
 
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState>(() => getInitialState());
@@ -239,6 +243,17 @@ export const App: React.FC = () => {
       setActiveTab('dutyPlans');
     }
   };
+
+  // Bildirim birikmesini engelle: en yeni MAX_NOTIFICATIONS tutulur.
+  // Aksi halde zamanla yüzlerce eski uyarı birikir ve arayüz "hep aynı" görünür.
+  useEffect(() => {
+    if (state.notifications.length > MAX_NOTIFICATIONS) {
+      setState((prev) => ({
+        ...prev,
+        notifications: prev.notifications.slice(0, MAX_NOTIFICATIONS),
+      }));
+    }
+  }, [state.notifications.length]);
 
   const currentTeacher =
     state.teachers.find((t) => t.id === state.currentTeacherId) || state.teachers[0];
@@ -546,6 +561,10 @@ export const App: React.FC = () => {
                   } else {
                     alert('Geri yüklenecek otomatik yedek bulunamadı.');
                   }
+                }}
+                onResetWorkingData={() => {
+                  setState((prev) => resetWorkingData(prev));
+                  setActiveTab('dashboard');
                 }}
                 onYearRollover={(options) => {
                   let summary: YearRolloverSummary | undefined;

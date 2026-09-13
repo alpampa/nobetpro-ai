@@ -43,6 +43,8 @@ interface SettingsViewProps {
   onResetToEmbeddedDefaults?: () => void;
   /** Yıkıcı bir işlem öncesi alınan otomatik anlık yedeği geri yükler */
   onRestoreAutoSnapshot?: () => void;
+  /** Çizelge, bildirim ve kayıtları temizler; okul/öğretmen/alan verisini KORUR */
+  onResetWorkingData?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -60,6 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onYearRollover,
   onResetToEmbeddedDefaults,
   onRestoreAutoSnapshot,
+  onResetWorkingData,
 }) => {
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
   const embeddedDefault = getEmbeddedDefaultSnapshot();
@@ -376,6 +379,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               Yedekten Geri Yükle (Zip / Eski veya Yeni JSON)
             </Button>
+            {onResetWorkingData && (
+              <Button
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Çalışma verisi temizlenecek:\n\n` +
+                        `• Silinecek: çizelgeler (${savedPlans.length}), bildirimler, denetim kayıtları, arşivler\n` +
+                        `• KORUNACAK: okul bilgisi, ${teachers.length} öğretmen, nöbet alanları, takvim ve kurallar\n\n` +
+                        `Silinmeden önce otomatik yedek alınır. Devam edilsin mi?`
+                    )
+                  ) {
+                    onResetWorkingData();
+                  }
+                }}
+                variant="outline"
+                size="sm"
+                icon={<Trash2 className="w-4 h-4 text-rose-600" />}
+              >
+                Çalışma Verisini Temizle (Öğretmen/Alan Korumalı)
+              </Button>
+            )}
             {onResetToEmbeddedDefaults && (
               <Button
                 onClick={() => {

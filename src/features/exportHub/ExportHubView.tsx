@@ -44,6 +44,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   areas,
   calendar = [],
 }) => {
+  // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);
+
   if (!plan) {
     return (
       <EmptyState
@@ -57,8 +61,6 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   // Benzersiz tarihler ve Hafta Grupları
   const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
   const weekGroups = groupDatesByWeek(uniqueDates);
-  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
-  const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);
 
   // Aktif Müdür Yardımcıları ve Tek/Çoklu Md Yrd Tespiti
   const activeVps = teachers.filter(

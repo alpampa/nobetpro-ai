@@ -158,12 +158,21 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [dragFromId, setDragFromId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
-  if (!plan) {
+  // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
+
+  // Plan yoksa veya çizelge boşsa kural/ihlal paneli GÖSTERİLMEZ:
+  // kullanıcı hesaplama yapmadan hiçbir uyarı üretilmez.
+  if (!plan || plan.assignments.length === 0) {
     return (
       <EmptyState
         icon={<CalendarDays className="w-8 h-8" />}
-        title="Henüz Bir Nöbet Planı Bulunmuyor"
-        description="Okulunuz için otomatik kısıt tabanlı adalet motorunu çalıştırarak dakikalar içinde dengeli bir nöbet çizelgesi oluşturun."
+        title={plan ? 'Çizelge Boş' : 'Henüz Bir Nöbet Planı Bulunmuyor'}
+        description={
+          plan
+            ? 'Bu dönem için hiç nöbet yuvası oluşmadı (günler tatil olabilir). Yeni bir dönem planlayabilirsiniz.'
+            : 'Okulunuz için otomatik kısıt tabanlı adalet motorunu çalıştırarak dakikalar içinde dengeli bir nöbet çizelgesi oluşturun.'
+        }
         actionText="Akıllı Nöbet Planı Oluştur"
         onAction={onOpenScheduler}
       />
@@ -175,7 +184,6 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const currentDate = selectedDate || uniqueDates[0] || '';
 
   const weekGroups = groupDatesByWeek(uniqueDates);
-  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
 
   const activeWeekGroup = weekGroups[selectedWeekIdx] || weekGroups[0] || {
     weekIndex: 1,

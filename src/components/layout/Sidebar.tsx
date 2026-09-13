@@ -42,6 +42,11 @@ interface NavItem {
   countBadge?: number;
 }
 
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
 interface SidebarProps {
   activeTab: NavTabId;
   setActiveTab: (tab: NavTabId) => void;
@@ -64,43 +69,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const notificationBadge =
     unreadNotificationCount > 0 ? unreadNotificationCount : undefined;
 
-  const adminNavItems: NavItem[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  // Sadeleştirilmiş menü: 4 başlık altında toplanmıştır.
+  // "Bildirim Merkezi" ayrı sekme olarak YOK; üst çubuktaki zil düğmesinden açılır.
+  const adminNavGroups: NavGroup[] = [
     {
-      id: 'notifications',
-      label: 'Bildirim Merkezi',
-      icon: Bell,
-      countBadge: notificationBadge,
+      title: 'Planlama',
+      items: [
+        { id: 'dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard },
+        { id: 'dutyPlans', label: 'Nöbet Çizelgesi', icon: CalendarDays },
+        {
+          id: 'substitutions',
+          label: 'Yedek & Değişim',
+          icon: UserCheck,
+          countBadge: pendingSubstitutionCount > 0 ? pendingSubstitutionCount : undefined,
+        },
+      ],
     },
-    { id: 'dutyPlans', label: 'Nöbet Çizelgesi', icon: CalendarDays, badge: 'AI Motoru' },
-    { id: 'teachers', label: 'Öğretmenler', icon: Users },
-    { id: 'dutyAreas', label: 'Nöbet Alanları', icon: MapPin },
-    { id: 'calendar', label: 'Takvim & Tatil', icon: CalendarCheck },
-    { id: 'rules', label: 'Kural & Kısıtlar', icon: Scale },
     {
-      id: 'substitutions',
-      label: 'Yedek & Değişim',
-      icon: UserCheck,
-      countBadge: pendingSubstitutionCount > 0 ? pendingSubstitutionCount : undefined,
+      title: 'Tanımlar',
+      items: [
+        { id: 'teachers', label: 'Öğretmenler', icon: Users },
+        { id: 'dutyAreas', label: 'Nöbet Alanları', icon: MapPin },
+        { id: 'calendar', label: 'Takvim & Tatil', icon: CalendarCheck },
+      ],
     },
-    { id: 'reports', label: 'Adalet & Raporlar', icon: BarChart3 },
-    { id: 'exportHub', label: 'Baskı & Çıktı', icon: Printer },
-    { id: 'settings', label: 'Okul Ayarları', icon: Settings },
+    {
+      title: 'Çıktı',
+      items: [
+        { id: 'reports', label: 'Adalet & Puantaj', icon: BarChart3 },
+        { id: 'exportHub', label: 'Baskı & Çıktı', icon: Printer },
+      ],
+    },
+    {
+      title: 'Sistem',
+      items: [
+        { id: 'rules', label: 'Kural & Kısıtlar', icon: Scale },
+        { id: 'settings', label: 'Okul Ayarları', icon: Settings },
+      ],
+    },
   ];
 
-  const teacherNavItems: NavItem[] = [
-    { id: 'teacherPortal', label: 'Nöbetlerim & Durum', icon: GraduationCap },
-    { id: 'dutyPlans', label: 'Genel Çizelge', icon: CalendarDays },
+  const teacherNavGroups: NavGroup[] = [
     {
-      id: 'notifications',
-      label: 'Bildirim Merkezi',
-      icon: Bell,
-      countBadge: notificationBadge,
+      title: 'Menü',
+      items: [
+        { id: 'teacherPortal', label: 'Nöbetlerim & Durum', icon: GraduationCap },
+        { id: 'dutyPlans', label: 'Genel Çizelge', icon: CalendarDays },
+        { id: 'exportHub', label: 'Yazdır / İndir', icon: Printer },
+      ],
     },
-    { id: 'exportHub', label: 'Yazdır / İndir', icon: Printer },
   ];
 
-  const navItems = isTeacherMode ? teacherNavItems : adminNavItems;
+  const navGroups = isTeacherMode ? teacherNavGroups : adminNavGroups;
 
   return (
     <aside
@@ -128,52 +148,59 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Navigation List */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        <div className="px-3 pb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-          {!isCollapsed ? (isTeacherMode ? 'ÖĞRETMEN MENÜSÜ' : 'ANA YÖNETİM') : '•••'}
-        </div>
-
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => setActiveTab(item.id as NavTabId)}
-              className={cn(
-                'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 group relative',
-                isActive
-                  ? 'bg-indigo-50 text-indigo-700 shadow-sm shadow-indigo-100/50'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              )}
-              title={isCollapsed ? item.label : undefined}
-            >
-              {/* Active Indicator Bar */}
-              {isActive && (
-                <span className="absolute left-0 top-2 bottom-2 w-1 bg-indigo-600 rounded-r-full" />
-              )}
-              <Icon
-                className={cn(
-                  'w-5 h-5 shrink-0 transition-colors',
-                  isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'
-                )}
-              />
-              {!isCollapsed && (
-                <span className="truncate flex-1 text-left">{item.label}</span>
-              )}
-              {!isCollapsed && item.badge && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
-                  {item.badge}
-                </span>
-              )}
-              {!isCollapsed && item.countBadge && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white">
-                  {item.countBadge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="flex-1 overflow-y-auto px-3 py-3">
+        {navGroups.map((group) => (
+          <div key={group.title} className="pb-1">
+            {!isCollapsed ? (
+              <div className="px-3 pt-3 pb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                {group.title}
+              </div>
+            ) : (
+              <div className="my-2 mx-2 border-t border-slate-100" />
+            )}
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveTab(item.id as NavTabId)}
+                    className={cn(
+                      'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 group relative',
+                      isActive
+                        ? 'bg-indigo-50 text-indigo-700 shadow-sm shadow-indigo-100/50'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    )}
+                    title={isCollapsed ? item.label : undefined}
+                  >
+                    {/* Active Indicator Bar */}
+                    {isActive && (
+                      <span className="absolute left-0 top-2 bottom-2 w-1 bg-indigo-600 rounded-r-full" />
+                    )}
+                    <Icon
+                      className={cn(
+                        'w-5 h-5 shrink-0 transition-colors',
+                        isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'
+                      )}
+                    />
+                    {!isCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
+                    {!isCollapsed && item.badge && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                        {item.badge}
+                      </span>
+                    )}
+                    {!isCollapsed && item.countBadge && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white">
+                        {item.countBadge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Collapse Toggle Button */}

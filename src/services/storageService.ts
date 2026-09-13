@@ -187,10 +187,9 @@ export function getInitialState(): AppState {
       const finalAreas = (parsed.areas && parsed.areas.length > 0) ? parsed.areas : defaultAreas;
       const finalSchool = parsed.school || defaultSchool;
 
-      let initialPlan = parsed.currentPlan;
-      if (!initialPlan && finalTeachers.length > 0 && finalAreas.length > 0) {
-        initialPlan = buildDefaultPlan(finalTeachers, finalAreas);
-      }
+      // KORUMA: Uygulama kendiliğinden plan ÜRETMEZ. Kullanıcı "Plan Oluştur" demeden
+      // çizelge ve ona bağlı uyarılar görünmesin diye kayıtlı plan yoksa boş başlanır.
+      const initialPlan = parsed.currentPlan || null;
 
       const savedPlans = (parsed.savedPlans && parsed.savedPlans.length > 0)
         ? parsed.savedPlans
@@ -300,16 +299,15 @@ function buildEmbeddedDefaultState(auditNote?: string): AppState {
   const baseCalendar = baseline ? baseline.calendar : MEB_2026_HOLIDAYS;
   const baseRules = baseline ? baseline.rules : DEFAULT_RULES;
 
-  const defaultPlan = buildDefaultPlan(baseTeachers, baseAreas);
-
   return {
     school: baseSchool,
     teachers: baseTeachers,
     areas: baseAreas,
     calendar: baseCalendar,
     rules: baseRules,
-    currentPlan: defaultPlan,
-    savedPlans: defaultPlan ? [defaultPlan] : [],
+    // KORUMA: Varsayılan veri yüklenirken de plan üretilmez; çizelge kullanıcı isteğiyle oluşturulur.
+    currentPlan: null,
+    savedPlans: [],
     auditLogs: [
       {
         id: generateId(),
@@ -319,7 +317,7 @@ function buildEmbeddedDefaultState(auditNote?: string): AppState {
         category: 'system',
         details:
           auditNote ||
-          `${baseTeachers.length} kişilik kadro ve nöbet çizelgesi arayüze otomatik olarak yüklendi.`,
+          `${baseTeachers.length} kişilik kadro ve ${baseAreas.length} nöbet alanı yüklendi. Çizelge henüz oluşturulmadı.`,
       },
     ],
     notifications: [],
@@ -419,6 +417,36 @@ export function getEmbeddedDefaultSnapshot() {
     areaCount: DEMO_AREAS.length,
     principal: DEMO_SCHOOL.mudurAdi,
   };
+}
+
+/**
+ * Çalışma verisini temizler: çizelgeler, bildirimler, kayıtlar ve arşivler silinir.
+ *
+ * KORUNANLAR: okul bilgisi, öğretmen kadrosu, nöbet alanları, takvim ve kurallar.
+ * Amaç: kullanıcının emek vererek girdiği tanımlar dururken, biriken uyarı/gürültü temizlenir.
+ */
+export function resetWorkingData(state: AppState): AppState {
+  writeAutoSnapshot();
+  const clean: AppState = {
+    ...state,
+    currentPlan: null,
+    savedPlans: [],
+    notifications: [],
+    acknowledgments: [],
+    academicYearArchives: [],
+    auditLogs: [
+      {
+        id: generateId(),
+        timestamp: new Date().toISOString(),
+        user: state.school.mudurAdi || 'Sistem',
+        action: 'Çalışma Verisi Temizlendi',
+        category: 'system',
+        details: `Çizelgeler, bildirimler ve kayıtlar temizlendi. Okul bilgisi, ${state.teachers.length} öğretmen ve ${state.areas.length} nöbet alanı korundu.`,
+      },
+    ],
+  };
+  saveState(clean);
+  return clean;
 }
 
 /**
