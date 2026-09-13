@@ -514,7 +514,7 @@ export const App: React.FC = () => {
     };
 
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col items-center py-4 sm:py-6 px-3 sm:px-4 font-serif">
+      <div className="min-h-screen bg-slate-100 flex flex-col items-center pt-4 pb-24 sm:py-6 px-3 sm:px-4 font-serif print:pb-0 print:pt-0">
         {/* PDF hazırlanırken gösterilen örtü (yazdırmada çıkmaz) */}
         {isPdfBusy && (
           <div className="no-print fixed inset-0 z-50 bg-white/95 flex items-center justify-center font-sans">
@@ -540,7 +540,8 @@ export const App: React.FC = () => {
                 : 'Öğretmen Görünümü • Yalnızca çizelge ve özet rapor'}
             </span>
           </div>
-          <div className="w-full sm:w-auto shrink-0 grid grid-cols-3 sm:flex sm:flex-row gap-2">
+          {/* Masaüstü: üst şeritte eylemler (telefonda alt sabit çubuk kullanılır) */}
+          <div className="hidden sm:flex sm:flex-row gap-2 shrink-0">
             <button
               onClick={handleTeacherPdf}
               disabled={isPdfBusy}
@@ -590,6 +591,36 @@ export const App: React.FC = () => {
         >
           Yönetici girişi
         </button>
+
+        {/*
+          TELEFON: ALT SABİT EYLEM ÇUBUĞU
+          Baş parmakla kolay erişim için PDF / Yazdır / Paylaş ekranın altında sabit durur.
+          Yazdırmada çıkmaz (no-print) ve içerik `pb-24` ile çubuğun altında kalmaz.
+        */}
+        <div className="no-print sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-3 py-2 grid grid-cols-3 gap-2 font-sans">
+          <button
+            onClick={handleTeacherPdf}
+            disabled={isPdfBusy}
+            title="Resmî A4 çizelge ve özet raporu tek PDF dosyası olarak indirin"
+            className="min-w-0 truncate px-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1"
+          >
+            {isPdfBusy ? '⏳ Hazırlanıyor' : '📄 PDF İndir'}
+          </button>
+          <button
+            onClick={() => window.print()}
+            title="Islak imzalı resmî çıktı için yazdırma penceresini açar"
+            className="min-w-0 truncate px-2 py-2.5 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1"
+          >
+            🖨️ Yazdır
+          </button>
+          <button
+            onClick={handleTeacherShare}
+            title="Çizelgeyi WhatsApp vb. ile paylaş"
+            className="min-w-0 truncate px-2 py-2.5 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1"
+          >
+            📤 Paylaş
+          </button>
+        </div>
       </div>
     );
   }

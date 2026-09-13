@@ -53,12 +53,19 @@ type TeacherViewMode = 'weekly' | 'monthly' | 'daily' | 'mine' | 'a4';
 /** "Ben kimim?" seçiminin oturum anahtarı (cihazda kalıcı veri tutmaz). */
 const VIEWER_TEACHER_KEY = 'nobetpro_ai_viewer_teacher_v1';
 
-const TEACHER_VIEW_TABS: { id: TeacherViewMode; label: string }[] = [
-  { id: 'weekly', label: '🗓️ Haftalık' },
-  { id: 'monthly', label: '📅 Aylık' },
-  { id: 'daily', label: '📋 Günlük' },
-  { id: 'mine', label: '👤 Benim' },
-  { id: 'a4', label: '📄 Resmî A4' },
+const TEACHER_VIEW_TABS: {
+  id: TeacherViewMode;
+  icon: string;
+  /** Telefon düğmesindeki kısa etiket (ekrana sığması için) */
+  short: string;
+  /** Masaüstü düğme etiketi */
+  label: string;
+}[] = [
+  { id: 'weekly', icon: '🗓️', short: 'Hafta', label: '🗓️ Haftalık' },
+  { id: 'monthly', icon: '📅', short: 'Ay', label: '📅 Aylık' },
+  { id: 'daily', icon: '📋', short: 'Gün', label: '📋 Günlük' },
+  { id: 'mine', icon: '👤', short: 'Benim', label: '👤 Benim' },
+  { id: 'a4', icon: '📄', short: 'A4', label: '📄 Resmî A4' },
 ];
 
 interface ExportHubViewProps {
@@ -394,7 +401,71 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 {hasMultipleVps ? 'haftalık dönerli (aşağıda günlük)' : singleVpName}
               </p>
             </div>
-            <div className="overflow-x-auto">
+            {/* TELEFON: alt alta gün listesi — yana kaydırma GEREKMEZ, adlar tam yazılır */}
+            <div className="divide-y divide-slate-100 sm:hidden">
+              {group.dates.map((dStr) => {
+                const mebHoliday = calendar.find(
+                  (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
+                );
+                return (
+                  <div key={`wm-${dStr}`} className={`px-4 py-2.5 ${mebHoliday ? 'bg-rose-50' : ''}`}>
+                    <p className="text-[11px] font-black text-slate-800">
+                      {getDayNameTR(dStr)}{' '}
+                      <span className="font-semibold text-slate-400">
+                        {formatDateTR(dStr).slice(0, 5)}
+                      </span>
+                    </p>
+                    {mebHoliday ? (
+                      <p className="mt-1 text-[11px] font-bold text-rose-700">
+                        🏛️ MEB RESMİ TATİL — {mebHoliday.title}
+                      </p>
+                    ) : (
+                      <div className="mt-1.5 space-y-1">
+                        {areas.map((area) => {
+                          const a = findAssignment(plan.assignments, dStr, area.id);
+                          const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
+                          const isDouble = !!a?.teacherId && doubleIds.has(a.teacherId);
+                          return (
+                            <div
+                              key={`wmc-${dStr}-${area.id}`}
+                              className={`flex items-start justify-between gap-2 rounded-lg px-2.5 py-1.5 ${
+                                mine ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'bg-slate-50'
+                              }`}
+                            >
+                              <span
+                                title={area.name}
+                                className="w-[74px] shrink-0 text-[10px] font-semibold text-slate-500"
+                              >
+                                {shortAreaLabel(area.name)}
+                              </span>
+                              <span className="flex-1 text-right text-[11px] font-bold text-slate-800">
+                                {a?.teacherName || '-'}
+                                {isDouble && (
+                                  <span
+                                    title="Bu hafta ikinci (çift) nöbet"
+                                    className="ml-1 font-black text-amber-600"
+                                  >
+                                    ⚡²
+                                  </span>
+                                )}
+                                {mine && (
+                                  <span className="ml-1 text-[9px] font-black text-indigo-700">
+                                    SİZ
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* MASAÜSTÜ: gün × nöbet yeri tablosu */}
+            <div className="hidden sm:block overflow-x-auto">
               <table className="w-full min-w-[620px] text-[10px] border-collapse">
                 <thead>
                   <tr className="bg-slate-50 text-slate-600">
@@ -819,27 +890,36 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
       </div>
 
-      {/* ÖĞRETMEN GÖRÜNÜM SEÇİCİ — Günlük / Haftalık / Aylık / Benim / Resmî A4 */}
+      {/* ÖĞRETMEN GÖRÜNÜM SEÇİCİ — Günlük / Haftalık / Aylık / Benim / Resmî A4
+          TELEFON: 5 eşit kutu tek satır (kaydırmasız) + alt satırda tam genişlik "Ben kimim?".
+          MASAÜSTÜ: tek satırda etiketli düğmeler + sağda seçici. */}
       {teacherView && (
-        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 px-3 py-2.5 font-sans flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {TEACHER_VIEW_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setTeacherViewMode(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
-                  teacherViewMode === tab.id
-                    ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 px-3 py-2.5 font-sans space-y-2">
+          <div className="grid grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
+            {TEACHER_VIEW_TABS.map((tab) => {
+              const active = teacherViewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setTeacherViewMode(tab.id)}
+                  aria-pressed={active}
+                  title={tab.label}
+                  className={`rounded-lg border px-1 py-1.5 font-bold transition-colors sm:px-3 sm:py-1.5 sm:text-[11px] ${
+                    active
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="block text-sm leading-none sm:hidden">{tab.icon}</span>
+                  <span className="block text-[9px] leading-tight sm:hidden">{tab.short}</span>
+                  <span className="hidden sm:block">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Ben kimim?
+          <div className="flex items-center gap-2">
+            <label className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              👤 Ben kimim?
             </label>
             <select
               value={myTeacherId}
@@ -851,9 +931,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                   /* yoksay — yalnızca kolaylık */
                 }
               }}
-              className="h-8 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 max-w-[190px]"
+              className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 sm:max-w-[220px]"
             >
-              <option value="">Seçiniz (opsiyonel)</option>
+              <option value="">Adınızı seçin (opsiyonel)</option>
               {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
                 <option key={`self-${t.id}`} value={t.id}>
                   {t.name}

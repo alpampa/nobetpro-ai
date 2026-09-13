@@ -286,6 +286,11 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
     Bekçi testi: **G13**, `npm run test:views` (W1–W5).
   - "Ben kimim?" seçicisi genel bağlantıda da kişisel nöbetleri vurgular (`sessionStorage`,
     kalıcı veri yazmaz). Kişisel bağlantıdaki `t=` parametresi esastır.
+  - **TELEFON YERLEŞİMİ (sığma kuralı):** telefonda (≤640px) görünüm düğmeleri **5 eşit kutu,
+    tek satır** (kaydırmasız), "Ben kimim?" **ayrı satırda tam genişlik**; haftalık görünüm
+    **yana kaydırmasız** alt alta liste (gün başlığı + 4 nöbet yeri) verir; eylemler
+    (PDF / Yazdır / Paylaş) **alt sabit çubukta** durur (`pb-24` ile içerik gizlenmez,
+    `print:pb-0` ile baskıya boş sayfa eklenmez). Masaüstü görünümü değişmez.
   - **Yazdırma yalnızca resmî A4'ü basar**: tüm görünümler `no-print`'tir; A4 bloğu
     (`print-page`) yazdırma medyasında daima görünür.
 - **TEK DOKUNUŞLA PDF İNDİRME — KESİN KURAL:** Öğretmen ekranındaki "📄 PDF İndir" düğmesi
