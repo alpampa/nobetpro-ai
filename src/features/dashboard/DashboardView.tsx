@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Users,
   MapPin,
@@ -9,77 +9,166 @@ import {
   ArrowUpRight,
   Clock,
   ShieldCheck,
+  ShieldAlert,
   CheckCircle2,
   AlertCircle,
-  HelpCircle,
+  Info,
+  Lightbulb,
+  Plus,
+  Repeat,
+  Mail,
 } from 'lucide-react';
-import { DutyPlan, Teacher, DutyArea, SchoolProfile } from '../../types';
+import {
+  DutyPlan,
+  Teacher,
+  DutyArea,
+  SchoolProfile,
+  HardConstraints,
+  CalendarEvent,
+} from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatDateTR, getDayNameTR, toLocalDateISO } from '../../lib/utils';
+import { ViolationEngine, ViolationSeverity } from '../../engine/scheduling/ViolationEngine';
 
 interface DashboardViewProps {
   school: SchoolProfile;
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
+  hardRules: HardConstraints;
+  calendar: CalendarEvent[];
   onOpenScheduler: () => void;
   onNavigateToPlan: () => void;
   onNavigateToTeachers: () => void;
   onNavigateToSubstitutions: () => void;
 }
 
+const SEVERITY_META: Record<
+  ViolationSeverity,
+  { variant: 'danger' | 'warning' | 'info'; label: string; icon: React.ReactNode }
+> = {
+  critical: {
+    variant: 'danger',
+    label: 'Kritik',
+    icon: <ShieldAlert className="w-3.5 h-3.5" />,
+  },
+  warning: {
+    variant: 'warning',
+    label: 'Uyarı',
+    icon: <AlertTriangle className="w-3.5 h-3.5" />,
+  },
+  info: {
+    variant: 'info',
+    label: 'Bilgi',
+    icon: <Info className="w-3.5 h-3.5" />,
+  },
+};
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   school,
   plan,
   teachers,
   areas,
+  hardRules,
+  calendar,
   onOpenScheduler,
   onNavigateToPlan,
   onNavigateToTeachers,
   onNavigateToSubstitutions,
 }) => {
   const activeTeachers = teachers.filter((t) => t.active);
+  const assignableTeachers = activeTeachers.filter((t) => t.role !== 'Müdür Yardımcısı');
   const activeAreas = areas;
 
   // Bugünün tarihi (Yerel saat dilimine göre - UTC kayması önlendi)
   const todayStr = toLocalDateISO(new Date());
   const todayAssignments = plan?.assignments.filter((a) => a.date === todayStr) || [];
 
-  // Haftalık görevler
-  const totalWeeklyDuties = plan?.assignments.length || 0;
-  const conflictCount = plan?.assignments.filter((a) => a.conflictLevel === 'critical').length || 0;
+  const totalDuties = plan?.assignments.length || 0;
   const emptyDuties = plan?.assignments.filter((a) => !a.teacherId).length || 0;
-  const fairnessScore = plan?.fairnessScore?.overallScore ?? 94;
 
-  // Sistem Uyarıları ve Akıllı Öneriler
-  const smartAlerts = [
-    {
-      id: 'alert-1',
-      type: 'warning',
-      title: 'Cuma Nöbet Rotasyonu',
-      message: 'Sultan BİÇER ve Ebru ÖZKAN son dönemde cuma günleri daha yoğun görev aldı.',
-      actionText: 'İncele',
-      action: onNavigateToPlan,
-    },
-    {
-      id: 'alert-2',
-      type: 'info',
-      title: 'İzin & Rapor Bildirimi',
-      message: 'Gülhanım AĞBAŞ için 09.03 - 13.03 tarihleri arasında sağlık raporu tanımlı.',
-      actionText: 'Öğretmenler',
-      action: onNavigateToTeachers,
-    },
-    {
-      id: 'alert-3',
-      type: 'success',
-      title: 'Bahçe Alanı Yük Dengesi',
-      message: 'Zorluk puanı en yüksek olan Bahçe ve Ana Giriş alanı öğretmenler arasında adilce dağıtıldı.',
-      actionText: 'Rapor',
-      action: onNavigateToPlan,
-    },
-  ];
+  // ---- CANLI İHLAL & UYARI MOTORU ----
+  // Panel, çizelge ve rapor aynı tek doğruluk kaynağından beslenir; sabit metin yoktur.
+  const violationReport = useMemo(
+    () => (plan ? ViolationEngine.analyze(plan, teachers, areas, hardRules, calendar) : null),
+    [plan, teachers, areas, hardRules, calendar]
+  );
+
+  const criticalCount = violationReport?.criticalCount ?? 0;
+  const complianceScore = violationReport?.complianceScore;
+  const fairnessScore = plan?.fairnessScore?.overallScore;
+
+  const fairnessLabel = (score?: number): string => {
+    if (score === undefined || score === null) return 'Plan bekleniyor';
+    if (score >= 92) return 'Mükemmel Denge';
+    if (score >= 80) return 'Yüksek Denge';
+    if (score >= 65) return 'İyileştirilebilir';
+    return 'Müdahale Gerekli';
+  };
+
+  const scoreTone = (score?: number): string => {
+    if (score === undefined || score === null) return 'text-slate-400';
+    if (score >= 90) return 'text-emerald-600';
+    if (score >= 75) return 'text-indigo-600';
+    if (score >= 60) return 'text-amber-600';
+    return 'text-rose-600';
+  };
+
+  // Alan açıklaması veriden türetilir ("Bahçe, Giriş, Katlar" gibi sabit metin yok)
+  const areaBlockSummary = useMemo(() => {
+    const blocks = Array.from(new Set(activeAreas.map((a) => a.block))).filter(Boolean);
+    return blocks.length > 0 ? blocks.join(' • ') : 'Tanımlı alan yok';
+  }, [activeAreas]);
+
+  // ---- Öğretmen yük dağılımı (mevcut plan) ----
+  const teacherLoads = useMemo(() => {
+    const counts: Record<string, number> = {};
+    (plan?.assignments || []).forEach((a) => {
+      if (a.teacherId) counts[a.teacherId] = (counts[a.teacherId] || 0) + 1;
+    });
+    return assignableTeachers
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        branch: t.branch,
+        count: counts[t.id] || 0,
+        past: t.totalPastDuties || 0,
+        block: t.fixedBlock || t.branch,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'tr'));
+  }, [plan, assignableTeachers]);
+
+  const maxLoad = Math.max(1, ...teacherLoads.map((t) => t.count));
+
+  // ---- ADALET DEVRİ (Kaldığı yer) ----
+  // Yayınlanan her çizelge kadroya işlenir; bu değerler sonraki dönemlere devreder.
+  const fairnessCarryOver = useMemo(() => {
+    const totalPast = assignableTeachers.reduce((s, t) => s + (t.totalPastDuties || 0), 0);
+    const totalPastDouble = assignableTeachers.reduce(
+      (s, t) => s + (t.totalPastDoubleDuties || 0),
+      0
+    );
+    const dates = assignableTeachers
+      .map((t) => t.lastDutyDate)
+      .filter((d): d is string => !!d)
+      .sort();
+    return {
+      totalPast,
+      totalPastDouble,
+      lastProcessedDate: dates.length > 0 ? dates[dates.length - 1] : null,
+    };
+  }, [assignableTeachers]);
+
+  // ---- Canlı bulgular (önem sırasına göre) ----
+  const liveFindings = useMemo(() => {
+    if (!violationReport) return [];
+    const rank: Record<ViolationSeverity, number> = { critical: 0, warning: 1, info: 2 };
+    return [...violationReport.violations]
+      .sort((a, b) => rank[a.severity] - rank[b.severity] || a.id.localeCompare(b.id))
+      .slice(0, 6);
+  }, [violationReport]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
@@ -94,11 +183,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Hoş Geldiniz, {school.mudurAdi}
           </h1>
           <p className="text-sm text-indigo-100/80 mt-1 leading-relaxed">
-            {school.okulAdi} için nöbet planlama, adalet puanlaması ve öğretmen uygunluk süreçleri tek merkezden yönetiliyor.
+            {school.okulAdi} için nöbet planlama, adalet puanlaması ve öğretmen uygunluk süreçleri tek
+            merkezden yönetiliyor.
           </p>
         </div>
 
-        <div className="relative z-10 flex items-center gap-3">
+        <div className="relative z-10 flex flex-wrap items-center gap-3">
           <Button
             onClick={onOpenScheduler}
             variant="primary"
@@ -106,7 +196,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="bg-white text-indigo-900 hover:bg-slate-100 shadow-md font-bold"
             icon={<Sparkles className="w-5 h-5 text-indigo-600" />}
           >
-            {plan ? 'Yeni Plan Oluştur' : 'İlk Nöbet Planını Oluştur'}
+            {plan ? 'Yeni Dönem Planla' : 'İlk Nöbet Planını Oluştur'}
           </Button>
         </div>
 
@@ -115,9 +205,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="absolute right-40 -bottom-20 w-60 h-60 rounded-full bg-indigo-400/10 blur-2xl pointer-events-none" />
       </div>
 
+      {/* Hızlı İşlemler */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <button
+          onClick={onOpenScheduler}
+          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-indigo-300 hover:shadow-subtle transition-all text-left"
+        >
+          <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <Plus className="w-4 h-4" />
+          </span>
+          <span className="text-xs font-bold text-slate-800">Yeni Dönem Planı</span>
+        </button>
+        <button
+          onClick={onNavigateToPlan}
+          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-sky-300 hover:shadow-subtle transition-all text-left"
+        >
+          <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <CalendarCheck className="w-4 h-4" />
+          </span>
+          <span className="text-xs font-bold text-slate-800">Nöbet Çizelgesi</span>
+        </button>
+        <button
+          onClick={onNavigateToTeachers}
+          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-emerald-300 hover:shadow-subtle transition-all text-left"
+        >
+          <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Mail className="w-4 h-4" />
+          </span>
+          <span className="text-xs font-bold text-slate-800">Kadro & E-posta</span>
+        </button>
+        <button
+          onClick={onNavigateToSubstitutions}
+          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-amber-300 hover:shadow-subtle transition-all text-left"
+        >
+          <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <Repeat className="w-4 h-4" />
+          </span>
+          <span className="text-xs font-bold text-slate-800">Değişiklik / İkame</span>
+        </button>
+      </div>
+
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        {/* Aktif Öğretmen */}
+        {/* Aktif Kadro */}
         <Card hoverable className="p-5">
           <div className="flex items-center justify-between text-slate-400 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Aktif Kadro</span>
@@ -126,7 +256,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="text-2xl font-black text-slate-900">{activeTeachers.length}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">
             {activeTeachers.filter((t) => t.role === 'Müdür Yardımcısı').length} İdareci /{' '}
-            {activeTeachers.filter((t) => t.role !== 'Müdür Yardımcısı').length} Öğretmen
+            {assignableTeachers.length} Öğretmen
           </p>
         </Card>
 
@@ -137,17 +267,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <MapPin className="w-4 h-4 text-emerald-600" />
           </div>
           <p className="text-2xl font-black text-slate-900">{activeAreas.length}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Bahçe, Giriş, Katlar</p>
+          <p className="text-[11px] text-slate-500 mt-0.5 truncate" title={areaBlockSummary}>
+            {areaBlockSummary}
+          </p>
         </Card>
 
-        {/* Bu Haftaki Görev */}
+        {/* Planlanan Görev */}
         <Card hoverable className="p-5">
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Toplam Görev</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Planlanan Görev</span>
             <CalendarCheck className="w-4 h-4 text-sky-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{totalWeeklyDuties}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Dönemlik Planlanan</p>
+          <p className="text-2xl font-black text-slate-900">{totalDuties}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {plan ? `${formatDateTR(plan.startDate)} – ${formatDateTR(plan.endDate)}` : 'Plan yok'}
+          </p>
         </Card>
 
         {/* Boş Görev */}
@@ -159,20 +293,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className={`text-2xl font-black ${emptyDuties > 0 ? 'text-amber-600' : 'text-slate-900'}`}>
             {emptyDuties}
           </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Atama Bekleyen</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {emptyDuties === 0 ? 'Atanmayan yok' : 'Atama bekleyen'}
+          </p>
         </Card>
 
-        {/* Çakışma Sayısı */}
+        {/* Kritik İhlal */}
         <Card hoverable className="p-5">
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Çakışma</span>
-            <AlertTriangle className={`w-4 h-4 ${conflictCount > 0 ? 'text-rose-500' : 'text-emerald-500'}`} />
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Kritik İhlal</span>
+            <AlertTriangle className={`w-4 h-4 ${criticalCount > 0 ? 'text-rose-500' : 'text-emerald-500'}`} />
           </div>
-          <p className={`text-2xl font-black ${conflictCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {conflictCount}
+          <p className={`text-2xl font-black ${criticalCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+            {criticalCount}
           </p>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            {conflictCount === 0 ? 'Kusursuz Plan' : 'Müdahale Gerekli'}
+            {plan ? (criticalCount === 0 ? 'Kurallara uygun' : 'Müdahale gerekli') : 'Plan yok'}
           </p>
         </Card>
 
@@ -183,16 +319,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <Scale className="w-4 h-4 text-indigo-600" />
           </div>
           <div className="flex items-baseline gap-1">
-            <p className="text-2xl font-black text-indigo-700">{fairnessScore}</p>
-            <span className="text-xs font-bold text-indigo-400">/ 100</span>
+            <p className={`text-2xl font-black ${scoreTone(fairnessScore)}`}>
+              {fairnessScore ?? '—'}
+            </p>
+            {fairnessScore !== undefined && <span className="text-xs font-bold text-indigo-400">/ 100</span>}
           </div>
-          <p className="text-[11px] text-indigo-600 font-semibold mt-0.5">Yüksek Denge</p>
+          <p className={`text-[11px] font-semibold mt-0.5 ${scoreTone(fairnessScore)}`}>
+            {fairnessLabel(fairnessScore)}
+          </p>
         </Card>
       </div>
 
       {/* Main Content Grid: Live Today & Smart Recommendations */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left: Bugünün Nöbetçileri (Canlı Görevler) */}
+        {/* Left: Bugün + Yük Dağılımı + Adalet */}
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader className="flex items-center justify-between">
@@ -215,7 +355,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <CheckCircle2 className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                   <p className="text-sm font-bold text-slate-700">Bugün için atanmış nöbet bulunmuyor.</p>
                   <p className="text-xs text-slate-400 mt-1">
-                    {plan ? 'Hafta sonu veya tatil gününe denk gelmiş olabilir.' : 'Henüz bir nöbet planı oluşturulmadı.'}
+                    {plan
+                      ? 'Hafta sonu veya tatil gününe denk gelmiş olabilir.'
+                      : 'Henüz bir nöbet planı oluşturulmadı.'}
                   </p>
                 </div>
               ) : (
@@ -226,17 +368,63 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:shadow-subtle transition-all flex items-center justify-between"
                     >
                       <div className="overflow-hidden">
-                        <p className="text-xs font-bold text-slate-900 truncate">
-                          {a.teacherName}
-                        </p>
+                        <p className="text-xs font-bold text-slate-900 truncate">{a.teacherName}</p>
                         <p className="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
                           <MapPin className="w-3 h-3 text-slate-400" />
                           <span>{a.areaName}</span>
                         </p>
                       </div>
+                      <Badge variant="neutral" size="sm">
+                        {a.areaBlock}
+                      </Badge>
                     </div>
                   ))}
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Öğretmen Yük Dağılımı — veriden türetilir */}
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-indigo-600" />
+                  <span>Öğretmen Yük Dağılımı</span>
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Mevcut plan içindeki nöbet sayıları (toplam geçmiş yük ile birlikte)
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {teacherLoads.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-6">Atanabilir öğretmen bulunmuyor.</p>
+              ) : (
+                teacherLoads.map((t) => (
+                  <div key={t.id} className="flex items-center gap-3">
+                    <div className="w-40 shrink-0">
+                      <p className="text-xs font-bold text-slate-800 truncate" title={t.name}>
+                        {t.name}
+                      </p>
+                      <p className="text-[10px] text-slate-400 truncate">{t.branch}</p>
+                    </div>
+                    <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          t.count >= maxLoad && maxLoad > 1
+                            ? 'bg-amber-400'
+                            : 'bg-indigo-500'
+                        }`}
+                        style={{ width: `${maxLoad > 0 ? (t.count / maxLoad) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <div className="w-24 shrink-0 text-right">
+                      <span className="text-xs font-black text-slate-800">{t.count}</span>
+                      <span className="text-[10px] text-slate-400"> / geçmiş {t.past}</span>
+                    </div>
+                  </div>
+                ))
               )}
             </CardContent>
           </Card>
@@ -255,7 +443,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       Kısıt tabanlı optimizasyon motorunun adalet ölçüm raporu
                     </p>
                   </div>
-                  <Badge variant="success" size="md">
+                  <Badge variant={plan.fairnessScore.overallScore >= 80 ? 'success' : 'warning'} size="md">
                     Adalet Skoru: {plan.fairnessScore.overallScore}/100
                   </Badge>
                 </div>
@@ -271,7 +459,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                     <p className="text-[11px] font-bold text-slate-500 uppercase">Çift Nöbet Sıra Dengesi</p>
                     <p className="text-xl font-black text-slate-900 mt-1">
-                      {plan.fairnessScore.doubleDutyFairnessScore || 100}%
+                      {plan.fairnessScore.doubleDutyFairnessScore ?? 100}%
                     </p>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
@@ -288,62 +476,148 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </div>
 
-                {/* Açıklama Listesi */}
-                <div className="space-y-1.5 pt-2">
-                  {plan.fairnessScore.explanations.map((exp, idx) => (
-                    <div key={idx} className="flex items-center gap-2 text-xs text-slate-600">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>{exp}</span>
-                    </div>
-                  ))}
-                </div>
+                {plan.fairnessScore.explanations.length > 0 && (
+                  <div className="space-y-1.5 pt-2">
+                    {plan.fairnessScore.explanations.map((exp, idx) => (
+                      <div key={idx} className="flex items-center gap-2 text-xs text-slate-600">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{exp}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}
         </div>
 
-        {/* Right: Sistem Uyarıları & Akıllı Öneriler */}
+        {/* Right: Canlı Kural Denetimi + Adalet Devri */}
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-indigo-600" />
-                <span>Sistem Uyarıları & Öneriler</span>
-              </CardTitle>
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-indigo-600" />
+                  <span>Canlı Kural Denetimi</span>
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {violationReport
+                    ? `Uyum skoru %${complianceScore} • ${violationReport.criticalCount} kritik, ${violationReport.warningCount} uyarı`
+                    : 'Plan oluşturulduğunda otomatik denetlenir'}
+                </p>
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {smartAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-slate-300 transition-all space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900">{alert.title}</span>
-                    <Badge
-                      variant={
-                        alert.type === 'warning'
-                          ? 'warning'
-                          : alert.type === 'success'
-                          ? 'success'
-                          : 'info'
-                      }
-                      size="sm"
-                    >
-                      {alert.type === 'warning' ? 'Dikkat' : alert.type === 'success' ? 'Başarılı' : 'Bilgi'}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{alert.message}</p>
-                  <div className="text-right pt-1">
-                    <button
-                      onClick={alert.action}
-                      className="text-xs font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
-                    >
-                      <span>{alert.actionText}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+              {!plan ? (
+                <div className="text-center py-8">
+                  <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-slate-700">Henüz plan yok</p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Plan oluşturduğunuzda kural ihlalleri burada canlı listelenir.
+                  </p>
                 </div>
-              ))}
+              ) : liveFindings.length === 0 ? (
+                <div className="text-center py-8 bg-emerald-50/50 rounded-2xl border border-emerald-100">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                  <p className="text-sm font-bold text-emerald-800">Tüm kurallar eksiksiz</p>
+                  <p className="text-xs text-emerald-600 mt-1">
+                    İhlal, atanmamış yuva veya adalet uyarısı bulunmuyor.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {liveFindings.map((v) => {
+                    const meta = SEVERITY_META[v.severity];
+                    return (
+                      <div
+                        key={v.id}
+                        className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-slate-300 transition-all space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900">{v.title}</span>
+                          <Badge variant={meta.variant} size="sm" icon={meta.icon}>
+                            {meta.label}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">{v.detail}</p>
+                        {(v.scope.teacherName || v.scope.dayName || v.scope.areaName || v.scope.date) && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {v.scope.teacherName && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                {v.scope.teacherName}
+                              </span>
+                            )}
+                            {v.scope.date && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                {formatDateTR(v.scope.date)}
+                              </span>
+                            )}
+                            {v.scope.dayName && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                {v.scope.dayName}
+                              </span>
+                            )}
+                            {v.scope.areaName && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                {v.scope.areaName}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <div className="flex items-start gap-1.5 text-[11px] text-indigo-700 bg-indigo-50/60 rounded-xl px-2.5 py-2">
+                          <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>{v.suggestion}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <button
+                    onClick={onNavigateToPlan}
+                    className="w-full text-xs font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center justify-center gap-1 py-2"
+                  >
+                    <span>Tüm bulguları ve raporu gör</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Adalet Devri — kaldığı yerden devam */}
+          <Card className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white border-slate-800">
+            <CardHeader className="border-white/10">
+              <CardTitle className="flex items-center gap-2 text-white">
+                <Scale className="w-5 h-5 text-indigo-300" />
+                <span>Adalet Devri</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-xs text-indigo-100/80 leading-relaxed">
+                Yayınlanan her çizelge kadroya işlenir. Sonraki dönemler <strong>kaldığı yerden</strong>{' '}
+                devam eder; adalet yıl boyunca birikerek korunur.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                    İşlenmiş Nöbet
+                  </p>
+                  <p className="text-xl font-black text-white mt-1">{fairnessCarryOver.totalPast}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                    Çift Nöbet
+                  </p>
+                  <p className="text-xl font-black text-white mt-1">{fairnessCarryOver.totalPastDouble}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] text-indigo-200 bg-white/5 rounded-xl px-3 py-2 border border-white/10">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {fairnessCarryOver.lastProcessedDate
+                    ? `Son işlenen tarih: ${formatDateTR(fairnessCarryOver.lastProcessedDate)}`
+                    : 'Henüz yayınlanmış çizelge işlenmedi'}
+                </span>
+              </div>
             </CardContent>
           </Card>
         </div>

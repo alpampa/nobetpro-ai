@@ -529,6 +529,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   // Panel rozetleri, kural denetimi ve detaylı rapor aynı motordan beslenir.
   const violationReport = ViolationEngine.analyze(plan, teachers, areas, hardRules, calendar);
   const rulesSatisfied = violationReport.criticalCount === 0;
+  const emptySlotCount = plan.assignments.filter((a) => !a.teacherId).length;
 
   const violationOfCategory = (category: ViolationCategory) =>
     violationReport.violations.filter((v) => v.category === category);
@@ -716,7 +717,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </div>
           <p className="text-xs text-slate-500 mt-1">
             📅 Hesaplama Zamanı: <b className="text-slate-700">{formatDateTimeTR(plan.createdAt)}</b> • {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)} • {plan.assignments.length} toplam görev • Adalet Skoru:{' '}
-            <b className="text-indigo-600">{plan.fairnessScore?.overallScore || 94}/100</b>
+            <b className="text-indigo-600">{plan.fairnessScore?.overallScore ?? '—'}/100</b>
           </p>
         </div>
 
@@ -1890,7 +1891,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                           📅 {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
                         </span>
                         <span className="font-bold text-indigo-600">
-                          • Adalet Skoru: %{p.fairnessScore?.overallScore || 94}
+                          • Adalet Skoru: %{p.fairnessScore?.overallScore ?? '—'}
                         </span>
                       </div>
                     </div>
@@ -1973,8 +1974,8 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               <p>• <b>Çizelge Başlığı:</b> {plan.title}</p>
               <p>• <b>Hesaplama Tarihi & Saati:</b> {formatDateTimeTR(plan.createdAt)}</p>
               <p>• <b>Tarih Aralığı:</b> {formatDateTR(plan.startDate)} — {formatDateTR(plan.endDate)}</p>
-              <p>• <b>Atanan Toplam Görev:</b> {plan.assignments.length} Nöbet Görevi (%100 Dolu, 0 Boş Görev)</p>
-              <p>• <b>Adalet ve Eşitlik Skoru:</b> %{plan.fairnessScore?.overallScore || 94} (Matematiksel Eşit Dağılım)</p>
+              <p>• <b>Atanan Toplam Görev:</b> {plan.assignments.length} Nöbet Görevi ({emptySlotCount} boş yuva)</p>
+              <p>• <b>Adalet ve Eşitlik Skoru:</b> %{plan.fairnessScore?.overallScore ?? '—'} ({rulesSatisfied ? 'Kurallara uygun' : `${violationReport.criticalCount} kritik ihlal`})</p>
             </div>
           </div>
 

@@ -114,7 +114,7 @@ export const App: React.FC = () => {
         user: state.school.mudurAdi,
         action: 'Yeni Nöbet Planı Oluşturuldu',
         category: 'plan' as const,
-        details: `${newPlan.title} — ${newPlan.assignments.length} görev atandı. Adalet skoru: %${newPlan.fairnessScore?.overallScore || 94}. Uyumluluk skoru: %${report.complianceScore} (kritik: ${report.criticalCount}, uyarı: ${report.warningCount}, bilgi: ${report.infoCount}).`,
+        details: `${newPlan.title} — ${newPlan.assignments.length} görev atandı. Adalet skoru: %${newPlan.fairnessScore?.overallScore ?? '—'}. Uyumluluk skoru: %${report.complianceScore} (kritik: ${report.criticalCount}, uyarı: ${report.warningCount}, bilgi: ${report.infoCount}).`,
       },
       ...state.auditLogs,
     ];
@@ -370,6 +370,8 @@ export const App: React.FC = () => {
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}
+                hardRules={state.rules.hard}
+                calendar={state.calendar}
                 onOpenScheduler={() => setIsSchedulerOpen(true)}
                 onNavigateToPlan={() => setActiveTab('dutyPlans')}
                 onNavigateToTeachers={() => setActiveTab('teachers')}

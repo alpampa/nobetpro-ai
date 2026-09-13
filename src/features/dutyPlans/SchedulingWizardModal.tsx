@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft, Wand2 } from 'lucide-react';
 import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignment, SoftConstraints } from '../../types';
 import { Modal } from '../../components/ui/Modal';
@@ -48,19 +48,54 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
     return `${y}-${m}-${day}`;
   };
 
-  // Form State - Aktif güncel ay, yıl ve dönem otomatik tespiti
   const today = new Date();
-  const currentMonthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const currentMonthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+
+  /**
+   * Bir sonraki dönem, mevcut çizelgenin kaldığı yerden başlar.
+   * Mevcut çizelge varsa: başlangıç = son planlanan günün ertesi, bitiş = o ayın sonu.
+   * Yoksa: içinde bulunulan ay.
+   */
+  const computeNextPeriod = (): { start: Date; end: Date } => {
+    const lastPlanned = (existingAssignments || [])
+      .map((a) => a.date)
+      .filter(Boolean)
+      .sort()
+      .pop();
+    if (lastPlanned) {
+      const start = new Date(lastPlanned + 'T00:00:00');
+      start.setDate(start.getDate() + 1);
+      const end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+      return { start, end };
+    }
+    return {
+      start: new Date(today.getFullYear(), today.getMonth(), 1),
+      end: new Date(today.getFullYear(), today.getMonth() + 1, 0),
+    };
+  };
+
+  const monthTitleOf = (d: Date) =>
+    `${d.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${d.getFullYear()}`;
+
+  const initialPeriod = computeNextPeriod();
 
   const [academicYear, setAcademicYear] = useState<string>(getCurrentAcademicYear(today));
   const [semester, setSemester] = useState<'1. Dönem' | '2. Dönem'>(getCurrentSemester(today));
 
-  const [title, setTitle] = useState(
-    `${currentMonthStart.toLocaleString('tr-TR', { month: 'long' }).toUpperCase()} ${currentMonthStart.getFullYear()} NÖBET ÇİZELGESİ`
-  );
-  const [startDate, setStartDate] = useState(toLocalDateStr(currentMonthStart));
-  const [endDate, setEndDate] = useState(toLocalDateStr(currentMonthEnd));
+  const [title, setTitle] = useState(`${monthTitleOf(initialPeriod.start)} NÖBET ÇİZELGESİ`);
+  const [startDate, setStartDate] = useState(toLocalDateStr(initialPeriod.start));
+  const [endDate, setEndDate] = useState(toLocalDateStr(initialPeriod.end));
+
+  // Sihirbaz her açıldığında "kaldığı yerden devam" konumuna gelir.
+  useEffect(() => {
+    if (!isOpen) return;
+    const p = computeNextPeriod();
+    setStartDate(toLocalDateStr(p.start));
+    setEndDate(toLocalDateStr(p.end));
+    setTitle(`${monthTitleOf(p.start)} NÖBET ÇİZELGESİ`);
+    setAcademicYear(getCurrentAcademicYear(p.start));
+    setSemester(getCurrentSemester(p.start));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
   const [includeWeekends, setIncludeWeekends] = useState(false);
   const [applyJoker, setApplyJoker] = useState(false);
   const [preserveLocked, setPreserveLocked] = useState(true);
@@ -80,15 +115,24 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
 
   // Hazır dönem seçenekleri
   const applyRange = (a: Date, b: Date, label?: string) => {
-    const s = toLocalDateStr(a);
-    const e = toLocalDateStr(b);
-    setStartDate(s);
-    setEndDate(e);
+    setStartDate(toLocalDateStr(a));
+    setEndDate(toLocalDateStr(b));
     if (label) {
       setTitle(`${label.toUpperCase()} NÖBET ÇİZELGESİ`);
     }
   };
-  const monthPresets: { label: string; from: Date; to: Date }[] = [
+  const continuity = computeNextPeriod();
+  const monthPresets: { label: string; from: Date; to: Date; titleLabel?: string }[] = [
+    ...(( existingAssignments && existingAssignments.length > 0 )
+      ? [
+          {
+            label: 'Kaldığı Yerden Devam',
+            from: continuity.start,
+            to: continuity.end,
+            titleLabel: monthTitleOf(continuity.start),
+          },
+        ]
+      : []),
     {
       label: 'Bu Ay',
       from: new Date(today.getFullYear(), today.getMonth(), 1),
@@ -263,7 +307,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                   <button
                     key={p.label}
                     type="button"
-                    onClick={() => applyRange(p.from, p.to, p.label)}
+                    onClick={() => applyRange(p.from, p.to, p.titleLabel ?? p.label)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
                       startDate === toLocalDateStr(p.from) && endDate === toLocalDateStr(p.to)
                         ? 'bg-indigo-600 text-white'
