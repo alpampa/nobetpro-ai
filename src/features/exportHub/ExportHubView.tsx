@@ -39,11 +39,12 @@ import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
 import { publishSharedPlan } from '../../services/shareService';
 import {
-  doubleDutyTeacherIds,
+  dutyOrdinalFor,
   findAssignment,
   monthCalendarCells,
   shortAreaLabel,
   teacherDutySummary,
+  weeklyDutyOrdinals,
 } from '../../lib/dutyViews';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from '../../lib/pdfExport';
 
@@ -70,6 +71,24 @@ const TEACHER_VIEW_TABS: {
   { id: 'mine', icon: '👤', short: 'Benim', label: '👤 Benim' },
   { id: 'a4', icon: '📄', short: 'A4', label: '📄 Resmî A4' },
 ];
+
+/**
+ * ÇİFT NÖBET ROZETİ — KESİN KURAL
+ * -------------------------------
+ * Kırmızı YUVARLAK içinde o haftanın kaçıncı nöbeti olduğu yazılır (1, 2, 3 …).
+ * - Tek nöbeti olanlara YAZILMAZ (yalnızca haftada 2+ nöbeti olanlar rozet alır).
+ * - Anasınıfı / Özel Eğitim dahil TÜM birimlerde gösterilir.
+ * - Renkli baskıda kırmızı, siyah-beyaz fotokopide çerçeve olarak okunur kalır.
+ */
+const DutyOrdinalBadge: React.FC<{ n: number; className?: string }> = ({ n, className = '' }) => (
+  <span
+    title={`Bu haftanın ${n}. nöbeti`}
+    aria-label={`Bu haftanın ${n}. nöbeti`}
+    className={`inline-flex shrink-0 items-center justify-center rounded-full border border-red-600 font-black leading-none text-red-700 ${className}`}
+  >
+    {n}
+  </span>
+);
 
 interface ExportHubViewProps {
   school: SchoolProfile;
@@ -261,24 +280,35 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     block: string;
     weekIndex: number;
     isDouble: boolean;
+    /** O haftanın kaçıncı nöbeti (kırmızı rozette yazan sayı) */
+    ordinal: number;
+    /** O hafta toplam nöbeti (rozet yalnızca 2+ olanda gösterilir) */
+    weekTotal: number;
   }[] = [];
   if (focusTeacher) {
-    const seenPerWeek = new Map<number, number>();
-    plan.assignments
+    const own = plan.assignments
       .filter((a) => a.teacherId === focusTeacher.id)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .forEach((a) => {
-        const wi = weekIndexByDate.get(a.date) ?? 0;
-        const n = (seenPerWeek.get(wi) ?? 0) + 1;
-        seenPerWeek.set(wi, n);
-        focusDuties.push({
-          date: a.date,
-          areaName: a.areaName,
-          block: a.areaBlock,
-          weekIndex: wi,
-          isDouble: n > 1,
-        });
+      .sort((a, b) => a.date.localeCompare(b.date) || a.areaId.localeCompare(b.areaId));
+    const weekTotals = new Map<number, number>();
+    own.forEach((a) => {
+      const wi = weekIndexByDate.get(a.date) ?? 0;
+      weekTotals.set(wi, (weekTotals.get(wi) ?? 0) + 1);
+    });
+    const seenPerWeek = new Map<number, number>();
+    own.forEach((a) => {
+      const wi = weekIndexByDate.get(a.date) ?? 0;
+      const n = (seenPerWeek.get(wi) ?? 0) + 1;
+      seenPerWeek.set(wi, n);
+      focusDuties.push({
+        date: a.date,
+        areaName: a.areaName,
+        block: a.areaBlock,
+        weekIndex: wi,
+        isDouble: n > 1,
+        ordinal: n,
+        weekTotal: weekTotals.get(wi) ?? 1,
       });
+    });
   }
 
   /** Paylaşılan bağlantı ile birlikte gösterilecek "son güncelleme" bilgisi. */
@@ -297,6 +327,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     const dataRows: any[] = [];
 
     weekGroups.forEach((group) => {
+      const ordinals = weeklyDutyOrdinals(plan.assignments, group.dates);
       // Hafta Ayrım Başlığı
       dataRows.push([
         `📌 ${group.weekIndex}. HAFTA (${formatDateTR(group.startDate)} — ${formatDateTR(group.endDate)})` +
@@ -328,17 +359,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           } else {
             const assignment = plan.assignments.find((a) => a.date === dStr && a.areaId === area.id);
             if (assignment && assignment.teacherId) {
-              const teacherObj = teachers.find((t) => t.id === assignment.teacherId);
-              const isSpecial = teacherObj
-                ? (teacherObj.fixedBlock || '') === 'Okul Öncesi' ||
-                  (teacherObj.fixedBlock || '') === 'Anaokulu' ||
-                  (teacherObj.fixedBlock || '') === 'Özel Eğitim' ||
-                  (teacherObj.branch || '').toLowerCase().includes('anasınıfı') ||
-                  (teacherObj.branch || '').toLowerCase().includes('okul öncesi') ||
-                  (teacherObj.branch || '').toLowerCase().includes('özel eğitim')
-                : false;
-              const isDouble = (weeklyCounts[assignment.teacherId] || 0) > 1 && !isSpecial;
-              row.push(`${assignment.teacherName}${isDouble ? ' ⚡ (Çift Nöbet)' : ''}`);
+              // Kırmızı rozet kuralı: haftada 2+ nöbeti olanlarda sıra yazılır
+              const ord = dutyOrdinalFor(ordinals, assignment.teacherId, dStr, area.id);
+              row.push(`${assignment.teacherName}${ord ? ` (${ord}. nöbet)` : ''}`);
             } else {
               row.push('-');
             }
@@ -404,7 +427,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const renderWeeklyView = () => (
     <div className="no-print w-full space-y-3 font-sans">
       {weekGroups.map((group) => {
-        const doubleIds = doubleDutyTeacherIds(plan.assignments, group.dates);
+        const ordinals = weeklyDutyOrdinals(plan.assignments, group.dates);
+        const doubleDutyCount = Object.values(ordinals).filter((o) => o.total > 1).length;
         const dutyDayCount = group.dates.filter((d) =>
           plan.assignments.some((a) => a.date === d && a.teacherId)
         ).length;
@@ -446,7 +470,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         {areas.map((area) => {
                           const a = findAssignment(plan.assignments, dStr, area.id);
                           const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
-                          const isDouble = !!a?.teacherId && doubleIds.has(a.teacherId);
+                          const ord = dutyOrdinalFor(ordinals, a?.teacherId, dStr, area.id);
                           return (
                             <div
                               key={`wmc-${dStr}-${area.id}`}
@@ -460,20 +484,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               >
                                 {shortAreaLabel(area.name)}
                               </span>
-                              <span className="flex-1 text-right text-[11px] font-bold text-slate-800">
+                              <span className="flex flex-1 items-center justify-end gap-1 text-right text-[11px] font-bold text-slate-800">
                                 {a?.teacherName || '-'}
-                                {isDouble && (
-                                  <span
-                                    title="Bu hafta ikinci (çift) nöbet"
-                                    className="ml-1 font-black text-amber-600"
-                                  >
-                                    ⚡²
-                                  </span>
-                                )}
+                                {ord !== null && <DutyOrdinalBadge n={ord} className="h-4 w-4 text-[10px]" />}
                                 {mine && (
-                                  <span className="ml-1 text-[9px] font-black text-indigo-700">
-                                    SİZ
-                                  </span>
+                                  <span className="text-[9px] font-black text-indigo-700">SİZ</span>
                                 )}
                               </span>
                             </div>
@@ -530,7 +545,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                           areas.map((area) => {
                             const a = findAssignment(plan.assignments, dStr, area.id);
                             const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
-                            const isDouble = !!a?.teacherId && doubleIds.has(a.teacherId);
+                            const ord = dutyOrdinalFor(ordinals, a?.teacherId, dStr, area.id);
                             return (
                               <td
                                 key={`wc-${dStr}-${area.id}`}
@@ -539,13 +554,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                 }`}
                               >
                                 {a?.teacherName || '-'}
-                                {isDouble && (
-                                  <span
-                                    title="Bu hafta ikinci (çift) nöbet"
-                                    className="ml-1 font-black text-amber-600"
-                                  >
-                                    ⚡²
-                                  </span>
+                                {ord !== null && (
+                                  <DutyOrdinalBadge n={ord} className="ml-1 h-4 w-4 text-[9px]" />
                                 )}
                                 {mine && (
                                   <span className="ml-1 text-[8px] font-black text-indigo-700">
@@ -567,9 +577,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 Bu hafta <b>{dutyDayCount}</b> nöbet günü
               </span>
               <span>
-                Çift nöbet: <b>{doubleIds.size}</b> öğretmen
+                Çift nöbet: <b>{doubleDutyCount}</b> öğretmen
               </span>
-              <span className="text-slate-400">⚡² = o hafta ikinci nöbet</span>
+              <span className="text-slate-400">
+                ① ② ③ = o haftanın kaçıncı nöbeti (tek nöbette yazılmaz)
+              </span>
             </div>
           </div>
         );
@@ -697,7 +709,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                       >
                         <b>{formatDateTR(d.date).slice(0, 5)}</b>{' '}
                         {getDayNameTR(d.date).slice(0, 3)} · {shortAreaLabel(d.areaName)}
-                        {d.isDouble && <span className="ml-1 font-black">⚡²</span>}
+                        {d.weekTotal > 1 && (
+                          <DutyOrdinalBadge n={d.ordinal} className="ml-1 h-3.5 w-3.5 text-[9px]" />
+                        )}
                       </span>
                     ))}
                   </div>
@@ -764,9 +778,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                           {d.areaName} ({d.block})
                         </p>
                       </div>
-                      {d.isDouble && (
-                        <span className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-black text-amber-800">
-                          ⚡² Çift nöbet
+                      {d.weekTotal > 1 && (
+                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-black text-red-700">
+                          <DutyOrdinalBadge n={d.ordinal} className="h-4 w-4 text-[10px]" />
+                          {d.ordinal}. nöbet
                         </span>
                       )}
                     </div>
@@ -1003,11 +1018,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 </p>
                 <p className="text-[9px] font-bold uppercase text-slate-400">Bu dönem nöbet</p>
               </div>
-              <div className="rounded-xl bg-white border border-amber-200 px-3 py-1.5 text-center">
-                <p className="text-lg font-black text-amber-700 leading-none">
-                  {focusDuties.filter((d) => d.isDouble).length}
+              <div className="rounded-xl bg-white border border-red-200 px-3 py-1.5 text-center">
+                <p className="text-lg font-black text-red-700 leading-none">
+                  {new Set(focusDuties.filter((d) => d.weekTotal > 1).map((d) => d.weekIndex)).size}
                 </p>
-                <p className="text-[9px] font-bold uppercase text-slate-400">Çift nöbet</p>
+                <p className="text-[9px] font-bold uppercase text-slate-400">Çift nöbetli hafta</p>
               </div>
             </div>
           </div>
@@ -1034,8 +1049,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                     <p className="text-[11px] font-bold text-slate-800 truncate">{d.areaName}</p>
                     <p className="text-[9px] text-slate-400 truncate">
                       {d.block} • {d.weekIndex}. Hafta
-                      {d.isDouble && (
-                        <span className="ml-1 font-black text-amber-700">⚡ Çift nöbet</span>
+                      {d.weekTotal > 1 && (
+                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-black text-red-700">
+                          <DutyOrdinalBadge n={d.ordinal} className="h-3.5 w-3.5 text-[9px]" />
+                          {d.ordinal}. nöbet
+                        </span>
                       )}
                     </p>
                   </div>
@@ -1215,6 +1233,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               <tbody>
                 {weekGroups.map((group) => {
                   const weeklyCounts = getWeeklyTeacherDutyCounts(plan.assignments, group.dates);
+                  /** Kırmızı rozet için bu haftanın nöbet sıraları (tek nöbette rozet yok) */
+                  const a4Ordinals = weeklyDutyOrdinals(plan.assignments, group.dates);
 
                   return (
                     <React.Fragment key={`week-group-${group.weekIndex}`}>
@@ -1294,23 +1314,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                               const assignment = plan.assignments.find(
                                 (a) => a.date === dStr && a.areaId === area.id
                               );
-                              const teacherObj = assignment?.teacherId ? teachers.find((t) => t.id === assignment.teacherId) : null;
-                              const isSpecial = teacherObj
-                                ? (teacherObj.fixedBlock || '') === 'Okul Öncesi' ||
-                                  (teacherObj.fixedBlock || '') === 'Anaokulu' ||
-                                  (teacherObj.fixedBlock || '') === 'Özel Eğitim' ||
-                                  (teacherObj.branch || '').toLowerCase().includes('anasınıfı') ||
-                                  (teacherObj.branch || '').toLowerCase().includes('okul öncesi') ||
-                                  (teacherObj.branch || '').toLowerCase().includes('özel eğitim')
-                                : false;
-
-                              let isDoubleDuty = false;
-                              if (assignment?.teacherId && !isSpecial) {
-                                const teacherWeekAssignments = plan.assignments.filter(
-                                  (a) => a.teacherId === assignment.teacherId && group.dates.includes(a.date)
-                                );
-                                isDoubleDuty = teacherWeekAssignments.length > 1;
-                              }
+                              const ord = dutyOrdinalFor(
+                                a4Ordinals,
+                                assignment?.teacherId,
+                                dStr,
+                                area.id
+                              );
 
                               return (
                                 <td
@@ -1322,13 +1331,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                   {assignment?.teacherName ? (
                                     <div className="flex items-center justify-center gap-0.5 flex-wrap">
                                       <span className="font-semibold">{assignment.teacherName}</span>
-                                      {isDoubleDuty && (
-                                        <sup
-                                          className="text-[6.5pt] font-black text-amber-800 bg-amber-100 px-0.5 py-0.2 rounded border border-amber-300 ml-0.5 select-none"
-                                          title="Çift Nöbet (Bu haftalık 2. nöbet)"
-                                        >
-                                          ⚡²
-                                        </sup>
+                                      {ord !== null && (
+                                        <DutyOrdinalBadge
+                                          n={ord}
+                                          className="ml-0.5 h-[3.6mm] w-[3.6mm] text-[7pt]"
+                                        />
                                       )}
                                     </div>
                                   ) : (
@@ -1349,7 +1356,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             {/* Dipnot / Açıklama Notu */}
             <div className="mt-1 text-[7.5pt] font-serif text-slate-600 border-t border-slate-300 pt-1">
               <span>
-                📌 <b>Dipnot:</b> <sup className="font-extrabold text-amber-800 bg-amber-100 px-0.5 border border-amber-300 rounded">⚡²</sup> ibaresi bulunan öğretmenler o hafta rotasyon gereği <b>ikinci (çift) nöbetini</b> tutmaktadır.
+                📌 <b>Dipnot:</b>{' '}
+                <DutyOrdinalBadge n={2} className="mx-0.5 h-[3.2mm] w-[3.2mm] align-middle text-[6.5pt]" />{' '}
+                kırmızı yuvarlak ibaresi bulunan öğretmenler o hafta <b>birden fazla nöbet</b>{' '}
+                tutmaktadır; sayı, o haftanın <b>kaçıncı nöbeti</b> olduğunu gösterir (2 = çift nöbet).
+                Tek nöbeti olanlara yazılmaz.
               </span>
             </div>
           </div>

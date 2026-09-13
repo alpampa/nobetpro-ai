@@ -11,10 +11,12 @@ import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
 import {
   assignmentIdSet,
   doubleDutyTeacherIds,
+  dutyOrdinalFor,
   findAssignment,
   monthCalendarCells,
   shortAreaLabel,
   teacherDutySummary,
+  weeklyDutyOrdinals,
 } from '../src/lib/dutyViews';
 import { groupDatesByWeek, getWeekNumber, sortTeachersForReport } from '../src/lib/utils';
 import type { DutyPlan } from '../src/types';
@@ -172,6 +174,95 @@ console.log('================================================================');
     `Eşleşen: ${found}/${plan.assignments.length}`,
     `Hafta numarası örneği: ${getWeekNumber(new Date(plan.startDate + 'T00:00:00'))}`,
   ]);
+}
+
+// ---------------------------------------------------------------- W6
+{
+  // KESİN KURAL (rozet): kırmızı yuvarlakta o haftanın KAÇINCI nöbeti yazılır.
+  // Sıra kronolojik ve kesintisizdir (1,2,3…); TEK nöbeti olanlara rozet YAZILMAZ.
+  const mk = (id: string, date: string, teacherId: string) =>
+    ({
+      id,
+      date,
+      dayOfWeek: new Date(date + 'T00:00:00').getDay(),
+      dayName: '',
+      areaId: 'A',
+      areaName: 'Bahçe',
+      areaBlock: 'İlkokul',
+      areaDifficulty: 3,
+      teacherId,
+      teacherName: teacherId,
+      teacherRole: 'Öğretmen',
+      isLocked: false,
+      conflictLevel: 'none',
+    }) as never;
+
+  const week = ['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17', '2026-09-18'];
+  const list = [
+    mk('a1', '2026-09-16', 't1'), // kronolojik 2.
+    mk('a2', '2026-09-14', 't1'), // kronolojik 1.
+    mk('a3', '2026-09-18', 't1'), // kronolojik 3.
+    mk('a4', '2026-09-15', 't2'), // tek nöbet → rozet YOK
+  ];
+  const idx = weeklyDutyOrdinals(list, week);
+
+  const t1Ok = idx.t1?.total === 3 && idx.t1?.ordinals['2026-09-14|A'] === 1 && idx.t1?.ordinals['2026-09-16|A'] === 2 && idx.t1?.ordinals['2026-09-18|A'] === 3;
+  const t2NoBadge =
+    dutyOrdinalFor(idx, 't2', '2026-09-15', 'A') === null && idx.t2?.total === 1;
+  const t1Badges = [
+    dutyOrdinalFor(idx, 't1', '2026-09-14', 'A'),
+    dutyOrdinalFor(idx, 't1', '2026-09-16', 'A'),
+    dutyOrdinalFor(idx, 't1', '2026-09-18', 'A'),
+  ].join(',');
+  const unknownNull = dutyOrdinalFor(idx, 'yok', '2026-09-14', 'A') === null;
+
+  record(
+    'W6',
+    'Rozet kuralı: haftanın kaçıncı nöbeti (1,2,3) yazılır, tek nöbette rozet yok',
+    t1Ok && t2NoBadge && t1Badges === '1,2,3' && unknownNull,
+    [
+      `t1 toplam: ${idx.t1?.total} • rozetler: ${t1Badges}`,
+      `t2 (tek nöbet) rozet: ${dutyOrdinalFor(idx, 't2', '2026-09-15', 'A')}`,
+      `Bilinmeyen öğretmen: ${dutyOrdinalFor(idx, 'yok', '2026-09-14', 'A')}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- W7
+{
+  // Gerçek planda: rozetli öğretmen kümesi = haftada çift nöbeti olanlar;
+  // sıralar her hafta 1..n kesintisiz olmalı. Anasınıfı / Özel Eğitim DAHİL.
+  let ordinalGap = 0;
+  let badgeSetMismatch = 0;
+  let specialUnitBadged = 0;
+  const specialIds = new Set(
+    DEMO_TEACHERS.filter(
+      (t) => (t.fixedBlock || '') === 'Okul Öncesi' || (t.fixedBlock || '') === 'Özel Eğitim'
+    ).map((t) => t.id)
+  );
+
+  weekGroups.forEach((g) => {
+    const idx = weeklyDutyOrdinals(plan.assignments, g.dates);
+    const double = doubleDutyTeacherIds(plan.assignments, g.dates);
+    const badged = new Set(Object.keys(idx).filter((id) => (idx[id].total || 0) > 1));
+    if (badged.size !== double.size) badgeSetMismatch += 1;
+    Array.from(badged).forEach((id) => {
+      const values = Object.values(idx[id].ordinals).sort((a, b) => a - b);
+      if (values.join(',') !== values.map((_, i) => i + 1).join(',')) ordinalGap += 1;
+      if (specialIds.has(id)) specialUnitBadged += 1;
+    });
+  });
+
+  record(
+    'W7',
+    'Gerçek planda rozetler tutarlı: çift nöbetliler işaretli, sıralar kesintisiz, özel birimler dahil',
+    ordinalGap === 0 && badgeSetMismatch === 0 && specialUnitBadged > 0,
+    [
+      `Sıra boşluğu olan öğretmen-hafta: ${ordinalGap}`,
+      `Rozet kümesi uyuşmayan hafta: ${badgeSetMismatch}`,
+      `Anasınıfı/Özel Eğitim rozetli (öğretmen-hafta): ${specialUnitBadged}`,
+    ]
+  );
 }
 
 const failed = checks.filter((c) => !c.pass);

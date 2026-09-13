@@ -58,8 +58,68 @@ export interface TeacherDutyItem {
   areaId: string;
   areaName: string;
   areaBlock: string;
-  /** Aynı hafta içindeki ikinci (çift) nöbet mi? */
+  /** Aynı hafta içindeki ikinci (çift) nöbet mi? (ordinal > 1) */
   isDouble: boolean;
+  /** O haftanın kaçıncı nöbeti (1, 2, 3 …) — kırmızı rozette bu sayı yazılır. */
+  ordinal: number;
+  /** O hafta toplam kaç nöbeti var (rozet yalnızca 2 ve üzerinde gösterilir). */
+  weekTotal: number;
+}
+
+export interface WeeklyDutyOrdinal {
+  /** O hafta toplam nöbet sayısı */
+  total: number;
+  /** "tarih|alanId" → o haftanın kaçıncı nöbeti (1..total) */
+  ordinals: Record<string, number>;
+}
+
+/**
+ * Bir haftadaki nöbet sıraları: öğretmen → { toplam, nöbet sırası }.
+ *
+ * KESİN KURAL: Rozet yalnızca haftada **2 ve daha fazla** nöbeti olanlara konur
+ * (tek nöbeti olanlara yazılmaz). Sıra KRONOLOJİKTİR: en erken tarih 1, sonraki 2…
+ */
+export function weeklyDutyOrdinals(
+  assignments: DutyAssignment[],
+  weekDates: string[]
+): Record<string, WeeklyDutyOrdinal> {
+  const weekSet = new Set(weekDates);
+  const byTeacher: Record<string, DutyAssignment[]> = {};
+
+  assignments.forEach((a) => {
+    if (!a.teacherId || !weekSet.has(a.date)) return;
+    (byTeacher[a.teacherId] ||= []).push(a);
+  });
+
+  const result: Record<string, WeeklyDutyOrdinal> = {};
+  Object.keys(byTeacher).forEach((id) => {
+    const list = byTeacher[id]
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date) || a.areaId.localeCompare(b.areaId));
+    const ordinals: Record<string, number> = {};
+    list.forEach((a, i) => {
+      ordinals[`${a.date}|${a.areaId}`] = i + 1;
+    });
+    result[id] = { total: list.length, ordinals };
+  });
+
+  return result;
+}
+
+/**
+ * Tek bir hücre için rozet numarası: yoksa `null` döner.
+ * Tek nöbeti olan öğretmende rozet YOKTUR (1 yazılmaz).
+ */
+export function dutyOrdinalFor(
+  index: Record<string, WeeklyDutyOrdinal>,
+  teacherId: string | null | undefined,
+  date: string,
+  areaId: string
+): number | null {
+  if (!teacherId) return null;
+  const entry = index[teacherId];
+  if (!entry || entry.total < 2) return null;
+  return entry.ordinals[`${date}|${areaId}`] ?? null;
 }
 
 export interface TeacherDutySummaryRow {
@@ -78,24 +138,42 @@ export function teacherDutySummary(
   return sortTeachersForReport(teachers.filter((t) => t.active)).map((teacher) => {
     const own = assignments
       .filter((a) => a.teacherId === teacher.id)
-      .sort((a, b) => a.date.localeCompare(b.date));
+      .sort((a, b) => a.date.localeCompare(b.date) || a.areaId.localeCompare(b.areaId));
 
-    const seenWeeks = new Set<number>();
+    // Hafta bazında toplam nöbet sayısı (rozet yalnızca 2+ olanda gösterilir)
+    const weekTotal: Record<string, number> = {};
+    own.forEach((a) => {
+      const key = isoWeekKeyOf(a.date);
+      weekTotal[key] = (weekTotal[key] || 0) + 1;
+    });
+
+    const seen: Record<string, number> = {};
     const duties: TeacherDutyItem[] = own.map((a) => {
-      const week = getWeekNumber(new Date(a.date + 'T00:00:00'));
-      const isDouble = seenWeeks.has(week);
-      seenWeeks.add(week);
+      const key = isoWeekKeyOf(a.date);
+      seen[key] = (seen[key] || 0) + 1;
+      const ordinal = seen[key];
       return {
         date: a.date,
         areaId: a.areaId,
         areaName: a.areaName,
         areaBlock: a.areaBlock,
-        isDouble,
+        isDouble: ordinal > 1,
+        ordinal,
+        weekTotal: weekTotal[key] || 1,
       };
     });
 
     return { teacher, duties };
   });
+}
+
+/** Tarihi ISO hafta anahtarına çevirir ("YYYY-WW"). */
+function isoWeekKeyOf(dateStr: string): string {
+  const dt = new Date(dateStr + 'T00:00:00');
+  const d = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  return `${d.getUTCFullYear()}-${String(getWeekNumber(dt)).padStart(2, '0')}`;
 }
 
 /** Görünümlerin aynı atama kümesini gösterdiğini doğrulamak için kimlik kümesi. */

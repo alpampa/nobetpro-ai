@@ -34,8 +34,10 @@ import {
 import { buildSharedPayload, encodeSharedPayload, decodeSharedPayload } from '../src/services/shareService';
 import {
   assignmentIdSet,
+  dutyOrdinalFor,
   findAssignment,
   teacherDutySummary,
+  weeklyDutyOrdinals,
 } from '../src/lib/dutyViews';
 import type { DutyArea, DutyPlan, Teacher } from '../src/types';
 
@@ -485,6 +487,62 @@ const canTakeDouble = (t: Teacher): boolean => {
       `Atama: ${baseIds.size}`,
       `Haftalık matris: ${weeklyIds.size} (${weeklyComplete ? 'eksiksiz' : 'EKSİK/FAZLA'})`,
       `Aylık öğretmen listesi: ${monthlyTriples.size} (${monthlyComplete ? 'eksiksiz' : 'EKSİK/FAZLA'})`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- G14
+{
+  // KESİN KURAL (çift nöbet rozeti): Kırmızı yuvarlakta o haftanın KAÇINCI nöbeti
+  // yazılır (1, 2, 3). TEK nöbeti olanlara rozet YAZILMAZ. Anasınıfı / Özel Eğitim
+  // dahil TÜM birimlerde gösterilir (belge ile ekran çelişmez).
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'g14', startDate: '2026-09-14', endDate: '2026-10-02', includeWeekends: false },
+    DEMO_TEACHERS,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+  const weeks = groupDatesByWeek(Array.from(new Set(plan.assignments.map((a) => a.date))).sort());
+
+  const specialIds = new Set(
+    DEMO_TEACHERS.filter(
+      (t) => (t.fixedBlock || '') === 'Okul Öncesi' || (t.fixedBlock || '') === 'Özel Eğitim'
+    ).map((t) => t.id)
+  );
+
+  let gap = 0;
+  let missing = 0;
+  let singleBadged = 0;
+  let specialBadged = 0;
+
+  weeks.forEach((g) => {
+    const index = weeklyDutyOrdinals(plan.assignments, g.dates);
+    plan.assignments.forEach((a) => {
+      if (!a.teacherId || !g.dates.includes(a.date)) return;
+      const total = index[a.teacherId]?.total || 0;
+      const badge = dutyOrdinalFor(index, a.teacherId, a.date, a.areaId);
+      if (total < 2) {
+        if (badge !== null) singleBadged += 1;
+        return;
+      }
+      if (badge === null) missing += 1;
+      if (specialIds.has(a.teacherId)) specialBadged += 1;
+    });
+    Object.keys(index).forEach((id) => {
+      const values = Object.values(index[id].ordinals).sort((a, b) => a - b);
+      if (values.join(',') !== values.map((_, i) => i + 1).join(',')) gap += 1;
+    });
+  });
+
+  record(
+    'G14',
+    'Çift nöbet rozeti: haftanın kaçıncı nöbeti yazılır, tek nöbette rozet yok, tüm birimlerde',
+    gap === 0 && missing === 0 && singleBadged === 0 && specialBadged > 0,
+    [
+      `Sıra boşluğu: ${gap} • rozetsiz kalan çift nöbet hücresi: ${missing}`,
+      `Tek nöbette yanlışlıkla rozet: ${singleBadged}`,
+      `Anasınıfı/Özel Eğitim rozetli hücre: ${specialBadged}`,
     ]
   );
 }

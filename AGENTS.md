@@ -225,6 +225,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G11 | Paylaşım başlığı `"{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"` | `test:guard` (G11) |
 | G12 | Paylaşılan çizelge kısa link + kişisel verisiz (her cihazda açılır) | `test:guard` (G12), `test:share` |
 | G13 | Görünüm seçici (Günlük/Haftalık/Aylık/Benim) veriyi değiştirmez | `test:guard` (G13), `test:views` |
+| G14 | Çift nöbet rozeti: haftanın kaçıncı nöbeti (tek nöbette rozet yok) | `test:guard` (G14), `test:views` (W6–W7) |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)
@@ -252,8 +253,8 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   her zaman canlı motordan (`ViolationEngine`, `fairnessScore`) gelir.
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
 - `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 19, units 7, violations 8,
-  features 32, backup 6, share 5, views 5; ayrıca `test:donerli`, `test:rotasyon` ve
-  `test:guard` (G1–G13) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
+  features 32, backup 6, share 5, views 7; ayrıca `test:donerli`, `test:rotasyon` ve
+  `test:guard` (G1–G14) teşhis takımları hatasız bitmelidir); testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.
 - **PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL:** Paylaşılan öğretmen linkinde (WhatsApp,
@@ -313,6 +314,18 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
   gömülü veri yalnızca "hiç kayıt yokken" ve açık sıfırlama düğmelerinde devreye girer.
   Ayrıca `public/` altına **eski build çıktısı (assets/*.js|css) konmaz** — bunlar halka açık
   servis edildiği için geçmiş sürümlerin verisini sızdırır (09/2026'da temizlendi).
+- **ÇİFT NÖBET ROZETİ — KESİN KURAL (G14):** Bir öğretmenin o hafta **2 ve daha fazla** nöbeti
+  varsa, her nöbet hücresine **kırmızı yuvarlak içinde o haftanın kaçıncı nöbeti** yazılır
+  (1, 2, 3 …; 2 = çift nöbet).
+  - **Tek nöbeti olanlara rozet YAZILMAZ** (1 gösterilmez).
+  - **Anasınıfı / Özel Eğitim dahil tüm birimlerde** gösterilir; belge (A4) ile ekran
+    çelişmez (eskiden A4 bu birimlerde rozeti gizliyordu — düzeltildi).
+  - Sıra **kronolojiktir** ve kesintisizdir (1..n). Aynı rozet hem A4 resmî çizelgede, hem
+    haftalık/aylık/günlük/kişisel görünümlerde, hem Excel çıktısında ("(2. nöbet)") kullanılır.
+  - Üretim: `weeklyDutyOrdinals()` + `dutyOrdinalFor()` (`src/lib/dutyViews.ts`),
+    görsel: `DutyOrdinalBadge` (`ExportHubView`). Bekçi testi: **G14**, W6–W7.
+  - Rozet renkli baskıda kırmızı, siyah-beyaz fotokopide çerçeve olarak okunur kalır
+    (emoji DEĞİL, biçim+sayı kullanılır — emoji eski yazıcılarda leke oluyordu).
 - **TEK DOKUNUŞLA PDF İNDİRME — KESİN KURAL:** Öğretmen ekranındaki "📄 PDF İndir" düğmesi
   yazdırma penceresine yönlendirmez; `src/lib/pdfExport.ts` ile resmî A4 sayfalarını
   (`print-page`) doğrudan `.pdf` dosyası olarak indirir. `jspdf` + `html2canvas` **tembel
