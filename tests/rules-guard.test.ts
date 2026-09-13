@@ -577,7 +577,10 @@ const canTakeDouble = (t: Teacher): boolean => {
     id: 'TABC123',
     planId: plan.id,
     schoolName: 'Örnek İlkokulu',
+    il: 'İl',
+    ilce: 'Merkez',
     planTitle: '2026 Eylül Öğretmen Nöbet Çizelgesi',
+    planRange: '14.09.2026 — 02.10.2026',
     from: {
       teacherId: first!.teacherId as string,
       teacherName: first!.teacherName,
@@ -621,7 +624,11 @@ const canTakeDouble = (t: Teacher): boolean => {
   const cellB = updated.assignments.find(
     (a) => a.date === req.to.duty.date && a.areaId === req.to.duty.areaId
   );
-  const swapped = cellA?.teacherId === second!.teacherId && cellB?.teacherId === first!.teacherId;
+  const swapped =
+    cellA?.teacherId === second!.teacherId &&
+    cellB?.teacherId === first!.teacherId &&
+    cellA?.swapApproved === true &&
+    cellB?.swapApproved === true;
   const locked = cellA?.isLocked === true && cellB?.isLocked === true;
   const othersUntouched = updated.assignments.filter(
     (a) => a.id !== cellA?.id && a.id !== cellB?.id
@@ -633,23 +640,39 @@ const canTakeDouble = (t: Teacher): boolean => {
   const engineUntouched = updated.fairnessScore === plan.fairnessScore;
 
   const message = buildSwapRequestMessage(req, 'https://nobetpro-ai.vercel.app/p/x?talep=TABC123');
-  const messageOk =
-    message.includes('arz ederiz') &&
-    message.includes(req.from.teacherName) &&
-    message.includes(req.to.teacherName) &&
-    message.includes('#TABC123') &&
-    message.includes('talep=TABC123');
+  const messageParts = [
+    'T.C.',
+    'MERKEZ KAYMAKAMLIĞI',
+    'ÖRNEK İLKOKULU MÜDÜRLÜĞÜNE',
+    'Konu',
+    '14.09.2026 — 02.10.2026',
+    'TABC123',
+    'Sayın Müdürlüğümüze,',
+    '1) DEĞİŞİM BİLGİLERİ',
+    'Talep Sahibi',
+    'Karşı Öğretmen',
+    '2) MAZERET',
+    'Nöbet değişiminin yapılmasını arz ederim.',
+    '3) ONAYLAR',
+    '4) OKUL İDARESİ ONAYI',
+    'talep=TABC123',
+    'Gereğini bilgilerinize arz ederiz.',
+  ];
+  const missing = messageParts.filter((p) => !message.includes(p));
+  const hasBothTeachers =
+    message.includes(req.from.teacherName) && message.includes(req.to.teacherName);
+  const messageOk = missing.length === 0 && hasBothTeachers;
 
   record(
     'G15',
-    'İdare onaylı takas: algoritma çalışmaz, sayılar değişmez, hücreler kilitlenir',
+    'İdare onaylı takas: resmî talep mesajı, algoritma çalışmaz, sayılar değişmez, 🔄 işareti konur',
     countsSame && swapped && locked && othersUntouched && engineUntouched && messageOk,
     [
       `Nöbet sayıları aynı: ${countsSame ? 'evet' : 'HAYIR'}`,
-      `İki hücre yer değiştirdi: ${swapped ? 'evet' : 'HAYIR'} • kilitlendi: ${locked ? 'evet' : 'HAYIR'}`,
+      `İki hücre yer değiştirdi + 🔄 işaretlendi: ${swapped ? 'evet' : 'HAYIR'} • kilitlendi: ${locked ? 'evet' : 'HAYIR'}`,
       `Diğer hücreler dokunulmadı: ${othersUntouched ? 'evet' : 'HAYIR'}`,
       `Motor çalışmadı (skor nesnesi aynı): ${engineUntouched ? 'evet' : 'HAYIR'}`,
-      `Teknik mesaj (…arz ederiz + onay linki): ${messageOk ? 'evet' : 'HAYIR'}`,
+      `Resmî mesaj bölümleri eksiksiz: ${messageOk ? 'evet' : `HAYIR → eksik: ${missing.join(', ')}`}`,
     ]
   );
 }

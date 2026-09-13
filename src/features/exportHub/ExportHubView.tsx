@@ -98,6 +98,22 @@ const DutyOrdinalBadge: React.FC<{ n: number; className?: string }> = ({ n, clas
   </sup>
 );
 
+/**
+ * İDARE ONAYLI NÖBET DEĞİŞİMİ İŞARETİ (🔄)
+ * --------------------------------------
+ * Takas talebiyle değiştirilmiş hücrelerde (öğretmen adının yanında) görünür;
+ * resmî A4 çizelgede de bulunur ve dipnotta açıklanır.
+ */
+const SwapApprovedMark: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <span
+    title="İdare onaylı nöbet değişimi"
+    aria-label="İdare onaylı nöbet değişimi"
+    className={`select-none leading-none ${className}`}
+  >
+    🔄
+  </span>
+);
+
 interface ExportHubViewProps {
   school: SchoolProfile;
   plan: DutyPlan | null;
@@ -321,6 +337,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     ordinal: number;
     /** O hafta toplam nöbeti (rozet yalnızca 2+ olanda gösterilir) */
     weekTotal: number;
+    /** İdare onaylı nöbet değişimi (🔄) */
+    swapApproved: boolean;
   }[] = [];
   if (focusTeacher) {
     const own = plan.assignments
@@ -344,6 +362,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         isDouble: n > 1,
         ordinal: n,
         weekTotal: weekTotals.get(wi) ?? 1,
+        swapApproved: !!a.swapApproved,
       });
     });
   }
@@ -401,7 +420,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             if (assignment && assignment.teacherId) {
               // Kırmızı rozet kuralı: haftada 2+ nöbeti olanlarda sıra yazılır
               const ord = dutyOrdinalFor(ordinals, assignment.teacherId, dStr, area.id);
-              row.push(`${assignment.teacherName}${ord ? ` (${ord}. nöbet)` : ''}`);
+              row.push(
+                `${assignment.teacherName}${ord ? ` (${ord}. nöbet)` : ''}${
+                  (assignment as { swapApproved?: boolean }).swapApproved ? ' (🔄 idare onaylı değişim)' : ''
+                }`
+              );
             } else {
               row.push('-');
             }
@@ -530,6 +553,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                 {shortAreaLabel(area.name)}
                               </span>
                               <span className="flex flex-1 items-center justify-end gap-1 text-right text-[11px] font-bold text-slate-800">
+                                {a?.swapApproved && <SwapApprovedMark className="text-[11px]" />}
                                 {a?.teacherName || '-'}
                                 {ord !== null && <DutyOrdinalBadge n={ord} className="text-[10px]" />}
                                 {mine && (
@@ -598,6 +622,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                   mine ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700'
                                 }`}
                               >
+                                {a?.swapApproved && <SwapApprovedMark className="ml-1 text-[10px]" />}
                                 {a?.teacherName || '-'}
                                 {ord !== null && (
                                   <DutyOrdinalBadge n={ord} className="text-[9px]" />
@@ -759,6 +784,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         {d.weekTotal > 1 && (
                           <DutyOrdinalBadge n={d.ordinal} className="text-[9px]" />
                         )}
+                        {d.swapApproved && <SwapApprovedMark className="ml-1 text-[9px]" />}
                       </span>
                     ))}
                   </div>
@@ -846,6 +872,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                         <span className="ml-1 inline-flex items-baseline gap-1 align-middle font-bold text-red-600">
                           <DutyOrdinalBadge n={d.ordinal} className="text-[10px]" />
                           {d.ordinal}. nöbet
+                        </span>
+                      )}
+                      {d.swapApproved && (
+                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-bold text-indigo-700">
+                          <SwapApprovedMark className="text-[11px]" />
+                          İdare onaylı değişim
                         </span>
                       )}
                     </div>
@@ -1217,7 +1249,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         <SwapRequestPanel
           plan={plan}
           teachers={teachers}
-          schoolName={school.okulAdi}
+          school={school}
           focusTeacherId={focusTeacher?.id}
           adminRequestId={adminRequestId}
         />
@@ -1380,6 +1412,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                                   {assignment?.teacherName ? (
                                     <div className="flex items-center justify-center gap-0.5 flex-wrap">
                                       <span className="font-semibold">{assignment.teacherName}</span>
+                                      {assignment.swapApproved && (
+                                        <SwapApprovedMark className="ml-0.5 text-[7pt]" />
+                                      )}
                                       {ord !== null && (
                                         <DutyOrdinalBadge n={ord} className="ml-0.5 text-[6pt]" />
                                       )}
@@ -1406,7 +1441,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 <DutyOrdinalBadge n={2} className="mx-0.5 text-[6pt]" />{' '}
                 kırmızı üst simge ibaresi bulunan öğretmenler o hafta <b>birden fazla nöbet</b>{' '}
                 tutmaktadır; sayı, o haftanın <b>kaçıncı nöbeti</b> olduğunu gösterir (2 = çift nöbet).
-                Tek nöbeti olanlara yazılmaz.
+                Tek nöbeti olanlara yazılmaz.{' '}
+                <SwapApprovedMark className="mx-0.5 text-[7pt]" /> işareti ise <b>idare onaylı nöbet
+                değişimi</b> yapılan hücreleri gösterir.
               </span>
             </div>
           </div>

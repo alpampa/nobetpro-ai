@@ -248,7 +248,10 @@ export default async function handler(req, res) {
       id,
       planId,
       schoolName: cleanText(body.schoolName, 120),
+      il: cleanText(body.il, 40),
+      ilce: cleanText(body.ilce, 60),
       planTitle: cleanText(body.planTitle, 120),
+      planRange: cleanText(body.planRange, 40),
       from: {
         teacherId: cleanText(from.teacherId, 64),
         teacherName: cleanText(from.teacherName, 80),

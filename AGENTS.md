@@ -343,19 +343,31 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
      yazar → talep `pending_peer`.
   2. **2. öğretmen** kendi linkinde/"Ben kimim?" ile talebi görüp **karşılıklı olarak onaylar**
      → `pending_admin`.
-  3. Sistem **teknik mesajı** üretir (talep no, taraflar, mazeret, iki onay saati) ve
-     **öğretmen kanalından okul idaresine** gönderilir; mesaj **"…arz ederiz"** ile biter ve
-     **onay linkini** içerir (`/p/{planId}?talep={id}`).
+  3. Sistem **resmî talep mesajını** üretir: `T.C. / {İLÇE} KAYMAKAMLIĞI / {OKUL} MÜDÜRLÜĞÜNE` anteti,
+     `Konu` satırında **çizelge tarih aralığı** ve talep no, numaralı bölümler
+     (**1) DEĞİŞİM BİLGİLERİ** — “Talep Sahibi / Karşı Öğretmen” etiketleriyle, **2) MAZERET**
+     (sonunda “…nöbet değişiminin yapılmasını arz ederim.”), **3) ONAYLAR**, **4) OKUL İDARESİ
+     ONAYI** + onay linki) ve **“Gereğini bilgilerinize arz ederiz.”** kapanışı. Mesajı **sistem
+     oluşturur**; gönderim öğretmenin telefonundaki paylaşım (WhatsApp) kanalıyla yapılır,
+     her iki öğretmen de mesajı ve onay linkini görür.
   4. **Okul idaresi**, mesajdaki linki açıp **aynı ekranda onay kodunu** girerek onaylar → `approved`.
      Onay kodu Ayarlar → *Nöbet Takas Onayı* bölümünden tanımlanır; depoda **açık saklanmaz**,
      yalnızca tuzlu SHA-256 özeti tutulur (`config/approval.json`).
   5. Yönetici panelindeki **"🔄 Nöbet Takas Talepleri"** kartından onaylı talep **tek tuşla
      çizelgeye işlenir** ve paylaşım linki yenilenir.
+  - **DEĞİŞİM İŞARETİ (🔄):** Takas edilen iki hücre `swapApproved` + `isLocked` olarak
+    işaretlenir ve **tüm görünümlerde** (günlük/haftalık/aylık/benim + Excel) **🔄** ile
+    gösterilir; **resmî A4 çizelgede de** (adın yanında) yer alır ve dipnotta
+    *"🔄 işareti idare onaylı nöbet değişimi yapılan hücreleri gösterir"* diye açıklanır.
+    Böylece değişim **tüm öğretmenler** tarafından görülür.
   - **MOTOR KURALI:** İşlem sırasında **hesaplama algoritması ÇALIŞMAZ**, adalet sayaçları
     yeniden işlenmez (nöbet sayıları eşit kalır). `fairnessScore` nesnesi bile değişmez —
     bekçi testi bunu doğrular.
   - **ROTASYON KORUMASI:** Takas edilen iki hücre `isLocked` + `swapApproved` ile işaretlenir;
     rotasyon onarımı bu hücrelere **dokunamaz** (yeniden hesaplamada korunur).
+  - **TEKNİK MESAJ BİÇİMİ (G15):** antet + Konu (tarih aralığı) + Talep No + numaralı bölümler
+    (değişim bilgileri, mazeret, onaylar, okul idaresi onayı) + onay linki + “Gereğini bilgilerinize
+    arz ederiz.” — bekçi testi bu bölümlerin **hepsini** arar; biri kaybolursa test kırmızı olur.
   - **ESNENEN KURALLAR (yalnız bu talep için):** “üst üste aynı nöbet yeri” ve “üst üste görev”.
     Diğer kurallar (izin/müsaitlik, aynı gün iki nöbet, haftalık limit) **uyarı** olarak
     gösterilir; idare onayı bunları da kapsar.

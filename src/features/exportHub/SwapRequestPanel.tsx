@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
-import type { DutyPlan, Teacher } from '../../types';
+import type { DutyPlan, SchoolProfile, Teacher } from '../../types';
 import {
   SWAP_FLOW_DESCRIPTION,
   SWAP_STATUS_LABEL,
@@ -20,12 +20,13 @@ import {
   fetchSwapRequest,
   fetchSwapRequests,
 } from '../../services/swapRequestService';
-import { shareTitleForPlan } from '../../lib/utils';
+import { shareTitleForPlan, formatDateTR } from '../../lib/utils';
 
 interface SwapRequestPanelProps {
   plan: DutyPlan;
   teachers: Teacher[];
-  schoolName: string;
+  /** Antet bilgileri için okul profili (okul adı, il/ilçe) */
+  school: SchoolProfile;
   /** Ekranda kendi adını seçen / kişisel linkle gelen öğretmen */
   focusTeacherId?: string;
   /** WhatsApp'tan gelen İDARE onay linki (#cizelge=..&talep=..) */
@@ -43,7 +44,7 @@ interface SwapRequestPanelProps {
 export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
   plan,
   teachers,
-  schoolName,
+  school,
   focusTeacherId,
   adminRequestId,
 }) => {
@@ -124,8 +125,11 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
     setError(null);
     const res = await createSwapRequest({
       planId: plan.id,
-      schoolName,
-      planTitle: shareTitleForPlan(schoolName, plan.startDate),
+      schoolName: school.okulAdi,
+      il: school.il,
+      ilce: school.ilce,
+      planTitle: shareTitleForPlan(school.okulAdi, plan.startDate),
+      planRange: `${formatDateTR(plan.startDate)} — ${formatDateTR(plan.endDate)}`,
       from: {
         teacherId: myTeacher.id,
         teacherName: myTeacher.name,

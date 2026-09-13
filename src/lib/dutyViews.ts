@@ -78,6 +78,8 @@ export interface TeacherDutyItem {
   ordinal: number;
   /** O hafta toplam kaç nöbeti var (rozet yalnızca 2 ve üzerinde gösterilir). */
   weekTotal: number;
+  /** İdare onaylı nöbet değişimi ile bu nöbete geldi/gitti → “🔄” işareti */
+  swapApproved: boolean;
 }
 
 export interface WeeklyDutyOrdinal {
@@ -174,6 +176,7 @@ export function teacherDutySummary(
         isDouble: ordinal > 1,
         ordinal,
         weekTotal: weekTotal[key] || 1,
+        swapApproved: !!a.swapApproved,
       };
     });
 

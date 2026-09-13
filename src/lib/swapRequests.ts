@@ -8,7 +8,7 @@
  */
 
 import type { DutyAssignment, DutyPlan, Teacher } from '../types';
-import { teacherBlock } from './utils';
+import { formatDistrictLine, getDayNameTR, teacherBlock } from './utils';
 
 export interface SwapDuty {
   date: string;
@@ -34,7 +34,13 @@ export interface SwapRequest {
   id: string;
   planId: string;
   schoolName?: string;
+  /** Antet için: ilçe (ör. "Üsküdar") — "T.C. / … KAYMAKAMLIĞI" satırı */
+  ilce?: string;
+  /** İl (kayıt amaçlı) */
+  il?: string;
   planTitle?: string;
+  /** Çizelge tarih aralığı: "14.09.2026 — 02.10.2026" (mesaj başlığında) */
+  planRange?: string;
   from: SwapParty;
   to: SwapParty;
   reason: string;
@@ -138,22 +144,50 @@ export function buildSwapRequestMessage(req: SwapRequest, approveUrl: string): s
     )}:${pad(dt.getMinutes())}`;
   };
 
+  /** "14.09.2026 Pazartesi · 1. ve 2. Kat" */
+  const formalDuty = (duty: SwapDuty) => {
+    const [y, m, d] = (duty.date || '').split('-');
+    const date = d && m && y ? `${d}.${m}.${y}` : duty.date || '-';
+    const day = duty.date ? getDayNameTR(duty.date) : '';
+    return `${date}${day ? ` ${day}` : ''} · ${duty.areaName || '-'}`;
+  };
+
+  const district = formatDistrictLine(req.ilce || '');
+  const school = (req.schoolName || '').trim();
+  const reason = (req.reason || '').replace(/\s*arz ederim\.?\s*$/i, '').trim();
+
   const lines = [
-    'Sayın Okul İdaresi,',
-    'Aşağıdaki nöbet değişimi talebi iki öğretmen tarafından karşılıklı olarak onaylanmıştır.',
+    'T.C.',
+    ...(district ? [district] : []),
+    school ? `${school.toLocaleUpperCase('tr-TR')} MÜDÜRLÜĞÜNE` : 'OKUL MÜDÜRLÜĞÜNE',
     '',
-    `Talep No   : #${req.id}`,
-    `Okul       : ${req.schoolName || '-'}`,
-    `Çizelge    : ${req.planTitle || '-'}`,
-    `Değişim    : ${formatSwapDuty(req.from.duty)} — ${req.from.teacherName}`,
-    `             ⇄ ${formatSwapDuty(req.to.duty)} — ${req.to.teacherName}`,
-    `Mazeret    : ${req.reason}`,
-    `1. Onay    : ${req.from.teacherName} — ${stamp(req.from.approvedAt)}`,
-    `2. Onay    : ${req.to.teacherName} — ${stamp(req.to.approvedAt)}`,
+    `Konu    : Öğretmen Nöbet Değişimi Talebi${req.planRange ? ` — ${req.planRange}` : ''}`,
+    `Talep No: ${req.id}`,
     '',
-    'Talebin okul idaresince onaylanması beklenmektedir.',
-    `Onay ekranı: ${approveUrl}`,
-    'Bilgilerinize arz ederiz.',
+    'Sayın Müdürlüğümüze,',
+    '',
+    `${
+      req.planTitle || 'Nöbet çizelgesi'
+    } kapsamında, aşağıda bilgileri belirtilen nöbet değişiminin yapılmasını arz ederiz.`,
+    '',
+    '1) DEĞİŞİM BİLGİLERİ',
+    `   Talep Sahibi   : ${req.from.teacherName}${req.from.duty.areaBlock ? ` (${req.from.duty.areaBlock})` : ''}`,
+    `   Nöbeti         : ${formalDuty(req.from.duty)}`,
+    `   Karşı Öğretmen : ${req.to.teacherName}${req.to.duty.areaBlock ? ` (${req.to.duty.areaBlock})` : ''}`,
+    `   Nöbeti         : ${formalDuty(req.to.duty)}`,
+    '',
+    '2) MAZERET',
+    `   ${reason} Nöbet değişiminin yapılmasını arz ederim.`,
+    '',
+    '3) ONAYLAR',
+    `   Talep Sahibi   : ${req.from.teacherName} — ${stamp(req.from.approvedAt)}`,
+    `   Karşı Öğretmen : ${req.to.teacherName} — ${stamp(req.to.approvedAt)}`,
+    '',
+    '4) OKUL İDARESİ ONAYI',
+    `   Onay ekranı: ${approveUrl}`,
+    '   (Bağlantıyı açıp idare onay kodunu girerek nöbet değişimini onaylayabilirsiniz.)',
+    '',
+    'Gereğini bilgilerinize arz ederiz.',
   ];
   return lines.join('\n');
 }
@@ -187,7 +221,8 @@ export function applySwapToPlan(plan: DutyPlan, req: SwapRequest): DutyPlan {
         teacherName: b.teacherName,
         teacherRole: b.teacherRole,
         isLocked: true,
-        explanation: `İdare onaylı takas (#${req.id}) — ${req.from.teacherName} ⇄ ${req.to.teacherName}`,
+        swapApproved: true,
+        explanation: `İdare onaylı nöbet değişimi (#${req.id}) — ${req.from.teacherName} ⇄ ${req.to.teacherName}`,
       } as DutyAssignment;
     }
     if (x.id === b.id) {
@@ -197,7 +232,8 @@ export function applySwapToPlan(plan: DutyPlan, req: SwapRequest): DutyPlan {
         teacherName: a.teacherName,
         teacherRole: a.teacherRole,
         isLocked: true,
-        explanation: `İdare onaylı takas (#${req.id}) — ${req.from.teacherName} ⇄ ${req.to.teacherName}`,
+        swapApproved: true,
+        explanation: `İdare onaylı nöbet değişimi (#${req.id}) — ${req.from.teacherName} ⇄ ${req.to.teacherName}`,
       } as DutyAssignment;
     }
     return x;

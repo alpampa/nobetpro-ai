@@ -172,6 +172,12 @@ export interface DutyAssignment {
   teacherName: string;
   teacherRole: 'Öğretmen' | 'Müdür Yardımcısı';
   isLocked: boolean;
+  /**
+   * İDARE ONAYLI NÖBET DEĞİŞİMİ: bu hücre bir takas talebiyle değiştirildi.
+   * Tüm görünümlerde ve resmî A4'te “🔄” ile işaretlenir; kilitli olduğu için
+   * yeniden hesaplamada rotasyon onarımı bu hücreye dokunamaz.
+   */
+  swapApproved?: boolean;
   /** Yönetici bu hücreyi elle boşalttı: yeniden planlamada boş ve kilitli kalır. */
   manuallyCleared?: boolean;
   /** Yönetici bu hücreyi elle "çift nöbet" olarak işaretledi (otomatik tespite ek). */

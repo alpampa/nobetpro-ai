@@ -38,7 +38,10 @@ async function post<T>(action: string, body: unknown): Promise<SwapApiResult<T>>
 export async function createSwapRequest(payload: {
   planId: string;
   schoolName?: string;
+  il?: string;
+  ilce?: string;
   planTitle?: string;
+  planRange?: string;
   from: SwapRequest['from'];
   to: SwapRequest['to'];
   reason: string;
