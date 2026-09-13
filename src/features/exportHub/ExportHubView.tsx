@@ -438,7 +438,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                   src={school.mudurYrdImza}
                   alt="İmza"
                   className={`${
-                    isCompact ? 'h-[67px] max-w-[180px]' : 'h-24 max-w-[216px]'
+                    isCompact ? 'h-[84px] max-w-[225px]' : 'h-[120px] max-w-[270px]'
                   } w-auto object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
                 />
               ) : (
@@ -456,7 +456,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                   src={school.mudurImza}
                   alt="İmza & Mühür"
                   className={`${
-                    isCompact ? 'h-[67px] max-w-[180px]' : 'h-24 max-w-[216px]'
+                    isCompact ? 'h-[84px] max-w-[225px]' : 'h-[120px] max-w-[270px]'
                   } w-auto object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]`}
                 />
               ) : (
@@ -538,7 +538,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 <img
                   src={school.mudurYrdImza}
                   alt="İmza"
-                  className="h-24 w-auto max-w-[216px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
+                  className="h-[120px] w-auto max-w-[270px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
                 />
               ) : (
                 <div className="h-16" />
@@ -552,7 +552,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                 <img
                   src={school.mudurImza}
                   alt="İmza & Mühür"
-                  className="h-24 w-auto max-w-[216px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
+                  className="h-[120px] w-auto max-w-[270px] object-contain mx-auto mb-1 mix-blend-multiply contrast-[1.15] brightness-[1.02]"
                 />
               ) : (
                 <div className="h-16" />

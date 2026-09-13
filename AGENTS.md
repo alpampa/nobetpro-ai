@@ -80,6 +80,13 @@ Depo dolduğunda **sessizce başarısız olmak yasaktır**. Sıralama:
 Yeni eklenen görseller (imza vb.) **kaydedilmeden önce küçültülür**; tam çözünürlüklü
 base64 depoyu doldurup tüm kayıtları bozar.
 
+### GitHub yedekleme
+Ayarlar → **GitHub Yedekleme** (`src/services/githubBackupService.ts`) yedeği depodaki
+`backups/nobetpro-yedek-YYYY-MM-DD_HHmm.json` dosyasına yükler ve oradan geri yükler.
+- Erişim belirteci (token) **yalnızca tarayıcıda** saklanır; koda, depoya veya yedeğe
+  **asla** yazılmaz. `backups/*.json` dosyaları kişisel veri içerir → depo **PRIVATE** kalmalıdır.
+- Belirteç fine-grained olmalı, tek izin `Contents: Read and write`.
+
 ### Kadro geçmişi (kalıcı güvence)
 `saveState` her kayıtta kadro/alan/okul içeriğini `nobetpro_ai_roster_history_v1` geçmişine
 alır (son 12 **farklı** sürüm, imza görselleri hariç → liste asla boş olmaz). Kullanıcı

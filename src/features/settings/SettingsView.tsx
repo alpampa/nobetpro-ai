@@ -22,7 +22,8 @@ import { formatDateLongTR, cleanSignatureBackground, formatBuildStamp } from '..
 import { SignatureCanvasModal } from '../../components/ui/SignatureCanvasModal';
 import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
-import { AcademicYearArchive } from '../../services/storageService';
+import { AcademicYearArchive, AppState } from '../../services/storageService';
+import { GithubBackupCard } from './GithubBackupCard';
 import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 
@@ -47,6 +48,10 @@ interface SettingsViewProps {
   onResetWorkingData?: () => void;
   /** Kadro geçmişinden bir sürümü geri yükler */
   onRestoreRoster?: (id: string) => void;
+  /** GitHub yedekleme için güncel uygulama durumu */
+  appState?: AppState;
+  /** GitHub'dan indirilen yedeği uygular */
+  onRestoreFromGithub?: (json: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -66,6 +71,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRestoreAutoSnapshot,
   onResetWorkingData,
   onRestoreRoster,
+  appState,
+  onRestoreFromGithub,
 }) => {
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
   const embeddedDefault = getEmbeddedDefaultSnapshot();
@@ -283,7 +290,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
                 {formData.mudurImza && (
                   <div className="flex items-center gap-2">
-                    <img src={formData.mudurImza} alt="İmza" className="h-10 max-w-[96px] object-contain border p-0.5 rounded bg-white" />
+                    <img src={formData.mudurImza} alt="İmza" className="h-[50px] max-w-[120px] object-contain border p-0.5 rounded bg-white" />
                     <button
                       onClick={() => setFormData({ ...formData, mudurImza: undefined })}
                       className="text-xs text-rose-500 hover:underline"
@@ -324,7 +331,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
                 {formData.mudurYrdImza && (
                   <div className="flex items-center gap-2">
-                    <img src={formData.mudurYrdImza} alt="İmza" className="h-10 max-w-[96px] object-contain border p-0.5 rounded bg-white" />
+                    <img src={formData.mudurYrdImza} alt="İmza" className="h-[50px] max-w-[120px] object-contain border p-0.5 rounded bg-white" />
                     <button
                       onClick={() => setFormData({ ...formData, mudurYrdImza: undefined })}
                       className="text-xs text-rose-500 hover:underline"
@@ -568,6 +575,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      {/* GITHUB YEDEKLEME — tarayıcı verisi silinse bile yedek depoda durur */}
+      {appState && onRestoreFromGithub && (
+        <GithubBackupCard appState={appState} onRestoreFromGithub={onRestoreFromGithub} />
+      )}
 
       {/* Audit Log / Geçmiş */}
       <Card>

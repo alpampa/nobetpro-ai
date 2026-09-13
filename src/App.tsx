@@ -678,6 +678,11 @@ export const App: React.FC = () => {
                     alert('Seçilen sürüm bulunamadı. Sayfayı yenileyip listeyi tekrar açın.');
                   }
                 }}
+                appState={state}
+                onRestoreFromGithub={(json) => {
+                  setState((prev) => importBackupData(json, prev));
+                  setActiveTab('dashboard');
+                }}
                 onYearRollover={(options) => {
                   let summary: YearRolloverSummary | undefined;
                   setState((prev) => {
