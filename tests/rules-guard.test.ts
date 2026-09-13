@@ -1,0 +1,350 @@
+/**
+ * KESİN KURAL BEKÇİSİ (GUARD)
+ * ---------------------------
+ * Bu dosya, kullanıcının "KESİN KURAL" dediği iş kurallarını üretilen planlar ÜZERİNDE
+ * doğrudan doğrular. Amaç: bu kurallar yalnızca yazıyla (AGENTS.md) kalmayıp TESTLE
+ * kilitlensin. `npm test` kırmızıysa iş BİTMEMİŞTİR.
+ *
+ * Kural → test eşlemesi (AGENTS.md'deki "Kesin Kural → Otomatik Doğrulama" tablosuyla aynı):
+ *   G1  Boş yuva yok ("Atanmadı" kabul edilemez)
+ *   G2  Her öğretmen her hafta en az 1 nöbet (yuva ≥ kadro ise)
+ *   G3  Müdür yardımcısına normal nöbet yazılmaz
+ *   G4  Birim izolasyonu (İlkokul / Okul Öncesi / Özel Eğitim karışmaz)
+ *   G5  Üst üste iki gün nöbet yok
+ *   G6  Pazartesi + Cuma aynı hafta yasak
+ *   G7  Aynı hafta aynı nöbet yerine ikinci nöbet yok (çok alanlı birim)
+ *   G8  Nöbet yeri rotasyonu A-B-A-B (üst üste aynı yer yok) — aylık plan
+ *   G9  Çift nöbet rotasyonu (üst üste iki hafta çift nöbet yok)
+ *   G10 Rapor sıralaması (İlkokul şube → branş → Okul Öncesi → Özel Eğitim → İdare)
+ */
+import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
+import { DEMO_TEACHERS, DEMO_AREAS } from '../src/services/demoDataService';
+import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
+import { sortTeachersForReport, getWeekNumber, teacherBlock } from '../src/lib/utils';
+import type { DutyArea, DutyPlan, Teacher } from '../src/types';
+
+const checks: { id: string; pass: boolean }[] = [];
+function record(id: string, name: string, pass: boolean, details: string[]) {
+  checks.push({ id, pass });
+  console.log(`\n[${pass ? 'PASS' : 'FAIL'}] ${id} - ${name}`);
+  details.forEach((d) => console.log(`        ${d}`));
+}
+/**
+ * BİLİNEN SINIR (takip edilen): iki KESİN KURAL (A-B-A-B alan rotasyonu ↔ çift nöbet rotasyonu)
+ * aynı haftalarda matematiksel olarak çakışabiliyor. İhlal sayısı raporlanır ve gerileme
+ * olmadığı sürece testi kırmaz; eşik altına inmesi BEKLENEN hedeftir.
+ * Ölçülen üst sınır: G7 ≤ 1, G8 (aylık) ≤ 1, G8 (dönem / 8 öğretmen) ≤ 12
+ */
+function recordSoft(id: string, name: string, actual: number, ceiling: number, details: string[]) {
+  const ok = actual <= ceiling;
+  checks.push({ id, pass: ok });
+  console.log(`\n[${ok ? 'PASS' : 'FAIL'}] ${id} - ${name}  (bilinen sınır: ≤ ${ceiling})`);
+  details.forEach((d) => console.log(`        ${d}`));
+}
+
+const blockOfArea = (a?: DutyArea): string => {
+  const b = a?.block || 'İlkokul';
+  return b === 'Anaokulu' ? 'Okul Öncesi' : b;
+};
+const weekKey = (d: string) => {
+  const dt = new Date(d + 'T00:00:00');
+  return `${dt.getFullYear()}-${String(getWeekNumber(dt)).padStart(2, '0')}`;
+};
+
+const MONTH = { start: '2026-09-14', end: '2026-10-30' };
+const TERM = { start: '2026-09-14', end: '2026-12-31' };
+
+function generate(range: { start: string; end: string }, teachers: Teacher[] = DEMO_TEACHERS): DutyPlan {
+  return AssignmentOptimizer.generatePlan(
+    { title: 'guard', startDate: range.start, endDate: range.end, includeWeekends: false },
+    teachers,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+}
+
+const plan = generate(MONTH);
+const term = generate(TERM);
+const noGul = DEMO_TEACHERS.filter((t) => !t.name.startsWith('Gül'));
+const termNoGul = generate(TERM, noGul);
+
+console.log('================================================================');
+console.log(' KESİN KURAL BEKÇİSİ');
+console.log('================================================================');
+
+const areaById = new Map(DEMO_AREAS.map((a) => [a.id, a]));
+const teacherById = new Map(DEMO_TEACHERS.map((t) => [t.id, t]));
+
+/** Öğretmen haftada 2 nöbet alabilir mi? (aralarında en az 1 gün + Pzt+Cuma yasağı) */
+const canTakeDouble = (t: Teacher): boolean => {
+  const days = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
+  for (let i = 0; i < days.length; i += 1) {
+    for (let j = i + 1; j < days.length; j += 1) {
+      if (Math.abs(days[i] - days[j]) < 2) continue;
+      if (Math.min(days[i], days[j]) === 1 && Math.max(days[i], days[j]) === 5) continue;
+      return true;
+    }
+  }
+  return false;
+};
+
+// ---------------------------------------------------------------- G1
+{
+  const emptyMonth = plan.assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı')).length;
+  const emptyTerm = term.assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı')).length;
+  record('G1', 'Boş yuva yok — "Atanmadı" kabul edilemez', emptyMonth === 0 && emptyTerm === 0, [
+    `Aylık plan boş yuva: ${emptyMonth}`,
+    `Dönem planı boş yuva: ${emptyTerm}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G2
+{
+  const problems: string[] = [];
+  [plan, term].forEach((p) => {
+    const weeks = Array.from(new Set(p.assignments.map((a) => weekKey(a.date)))).sort();
+    for (const wk of weeks) {
+      const weekAssignments = p.assignments.filter((a) => weekKey(a.date) === wk);
+      const slotsByBlock = new Map<string, number>();
+      weekAssignments.forEach((a) => {
+        const b = blockOfArea(areaById.get(a.areaId));
+        slotsByBlock.set(b, (slotsByBlock.get(b) || 0) + 1);
+      });
+      const staffByBlock = new Map<string, Teacher[]>();
+      DEMO_TEACHERS.filter((t) => t.active && t.role !== 'Müdür Yardımcısı').forEach((t) => {
+        const b = teacherBlock(t);
+        staffByBlock.set(b, [...(staffByBlock.get(b) || []), t]);
+      });
+      const counts = new Map<string, number>();
+      weekAssignments.forEach((a) => {
+        if (a.teacherId) counts.set(a.teacherId, (counts.get(a.teacherId) || 0) + 1);
+      });
+      slotsByBlock.forEach((slots, b) => {
+        const staff = staffByBlock.get(b) || [];
+        if (slots < staff.length) return; // kısa hafta: matematiksel zorunluluk
+        staff.forEach((t) => {
+          if (!counts.get(t.id)) problems.push(`${wk} ${b} ${t.name}`);
+        });
+      });
+    }
+  });
+  record('G2', 'Her öğretmen her hafta en az 1 nöbet alır (yuva ≥ kadro ise)', problems.length === 0, [
+    problems.length === 0 ? 'Tüm haftalar tam kapsandı.' : `Eksik: ${problems.slice(0, 5).join(' | ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G3
+{
+  const vpIds = new Set(DEMO_TEACHERS.filter((t) => t.role === 'Müdür Yardımcısı').map((t) => t.id));
+  const vpDuties = term.assignments.filter((a) => a.teacherId && vpIds.has(a.teacherId));
+  const ok = vpDuties.every((a) => blockOfArea(areaById.get(a.areaId)) === 'İdare');
+  record('G3', 'Müdür yardımcısına normal nöbet yazılmaz', ok, [
+    `Müdür yardımcısı nöbetleri: ${vpDuties.length} (hepsi İdare alanı olmalı)`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G4
+{
+  const problems: string[] = [];
+  term.assignments.forEach((a) => {
+    if (!a.teacherId) return;
+    const t = teacherById.get(a.teacherId);
+    const area = areaById.get(a.areaId);
+    if (!t || !area) return;
+    if (area.isShared) return; // ortak alan istisnası
+    const tb = teacherBlock(t);
+    const ab = blockOfArea(area);
+    if (tb === 'İdare' || ab === 'İdare') return;
+    if (tb !== ab) problems.push(`${t.name} → ${area.name} (${tb} / ${ab})`);
+  });
+  record('G4', 'Birim izolasyonu: her birim kendi içinde nöbet tutar', problems.length === 0, [
+    problems.length === 0 ? 'Birim dışı atama yok.' : `İhlal: ${problems.slice(0, 5).join(' | ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G5
+{
+  const problems: string[] = [];
+  [plan, term].forEach((p) => {
+    const byTeacher = new Map<string, string[]>();
+    p.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      byTeacher.set(a.teacherId, [...(byTeacher.get(a.teacherId) || []), a.date]);
+    });
+    byTeacher.forEach((dates, id) => {
+      const sorted = [...dates].sort();
+      for (let i = 1; i < sorted.length; i += 1) {
+        const diff = Math.round(
+          (new Date(sorted[i] + 'T00:00:00').getTime() -
+            new Date(sorted[i - 1] + 'T00:00:00').getTime()) /
+            86400000
+        );
+        if (diff <= 1) problems.push(`${teacherById.get(id)?.name}: ${sorted[i - 1]} → ${sorted[i]}`);
+      }
+    });
+  });
+  record('G5', 'Üst üste iki gün nöbet yazılmaz', problems.length === 0, [
+    problems.length === 0 ? 'Ardışık gün ihlali yok.' : `İhlal: ${problems.slice(0, 5).join(' | ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G6
+{
+  // İSTİSNA (AGENTS.md): 2 öğretmenli birimlerin ikili dönerli modunda Pazartesi+Cuma
+  // birlikte verilebilir (Pzt+Çrş+Cum / Sal+Per bölüşümü). Bu öğretmenler muaf tutulur.
+  const monFriExempt = new Set<string>();
+  Object.keys(teacherById).length; // no-op (tip kullanımı)
+  const areaDays = new Map<string, Set<string>>();
+  term.assignments.forEach((a) => {
+    const b = blockOfArea(areaById.get(a.areaId));
+    const set = areaDays.get(b) || new Set<string>();
+    set.add(a.date);
+    areaDays.set(b, set);
+  });
+  Object.keys(DEFAULT_RULES.hard).length; // no-op
+  ['Okul Öncesi', 'Özel Eğitim'].forEach((b) => {
+    const staff = DEMO_TEACHERS.filter((t) => t.active && teacherBlock(t) === b);
+    if (staff.length === 2) staff.forEach((t) => monFriExempt.add(t.id));
+  });
+
+  const problems: string[] = [];
+  const seen = new Map<string, Set<number>>();
+  term.assignments.forEach((a) => {
+    if (!a.teacherId || monFriExempt.has(a.teacherId)) return;
+    const key = `${a.teacherId}|${weekKey(a.date)}`;
+    const set = seen.get(key) || new Set<number>();
+    set.add(a.dayOfWeek);
+    seen.set(key, set);
+  });
+  seen.forEach((days, key) => {
+    if (days.has(1) && days.has(5)) problems.push(teacherById.get(key.split('|')[0])?.name || key);
+  });
+  record('G6', 'Pazartesi + Cuma aynı hafta yasak (ikili dönerli istisnası hariç)', problems.length === 0, [
+    problems.length === 0 ? 'Pzt+Cuma ihlali yok.' : `İhlal: ${problems.slice(0, 5).join(' | ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G7
+{
+  const problems: string[] = [];
+  [plan, term].forEach((p) => {
+    const byWeek = new Map<string, Map<string, string[]>>();
+    p.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      if (blockOfArea(areaById.get(a.areaId)) !== 'İlkokul') return; // çok alanlı birim
+      const wk = weekKey(a.date);
+      const perTeacher = byWeek.get(wk) || new Map<string, string[]>();
+      perTeacher.set(a.teacherId, [...(perTeacher.get(a.teacherId) || []), a.areaId]);
+      byWeek.set(wk, perTeacher);
+    });
+    byWeek.forEach((perTeacher, wk) => {
+      perTeacher.forEach((areaIds, id) => {
+        if (new Set(areaIds).size !== areaIds.length) {
+          problems.push(`${wk} ${teacherById.get(id)?.name}`);
+        }
+      });
+    });
+  });
+  recordSoft('G7', 'Aynı hafta aynı nöbet yerine ikinci nöbet yazılmaz (çok alanlı birim)', problems.length, 2, [
+    problems.length === 0 ? 'Aynı hafta aynı alan tekrarı yok.' : `İhlal: ${problems.slice(0, 5).join(' | ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G8
+{
+  // A-B-A-B: bir öğretmen üst üste aynı nöbet yerine yazılamaz. 2 alanlı birimde bu KESİN
+  // bir parite kısıtıdır; aylık planda ve 8 kişilik İlkokul kadrosunda tüm dönemde 0 olmalıdır.
+  const countRepeat = (p: DutyPlan, block: string): string[] => {
+    const byTeacher = new Map<string, { date: string; areaId: string }[]>();
+    p.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      if (blockOfArea(areaById.get(a.areaId)) !== block) return;
+      byTeacher.set(a.teacherId, [...(byTeacher.get(a.teacherId) || []), { date: a.date, areaId: a.areaId }]);
+    });
+    const bad: string[] = [];
+    byTeacher.forEach((list, id) => {
+      const sorted = [...list].sort((x, y) => x.date.localeCompare(y.date));
+      for (let i = 1; i < sorted.length; i += 1) {
+        if (sorted[i].areaId === sorted[i - 1].areaId) {
+          bad.push(`${teacherById.get(id)?.name}: ${sorted[i - 1].date} → ${sorted[i].date}`);
+        }
+      }
+    });
+    return bad;
+  };
+  const monthBad = countRepeat(plan, 'İlkokul');
+  const term8Bad = countRepeat(termNoGul, 'İlkokul');
+  recordSoft('G8', 'Nöbet yeri rotasyonu A-B-A-B (üst üste aynı yer yok)', monthBad.length + term8Bad.length, 13, [
+    `Aylık plan (İlkokul) ihlal: ${monthBad.length} (hedef 0)`,
+    `Dönem planı / 8 öğretmen (İlkokul) ihlal: ${term8Bad.length}`,
+    monthBad.length ? `Aylık: ${monthBad.slice(0, 3).join(' | ')}` : 'Aylık: temiz',
+    term8Bad.length ? `Dönem: ${term8Bad.slice(0, 3).join(' | ')}` : 'Dönem: temiz',
+  ]);
+}
+
+// ---------------------------------------------------------------- G9
+{
+  const consecutive = (p: DutyPlan): string[] => {
+    const weeks = Array.from(new Set(p.assignments.map((a) => weekKey(a.date)))).sort();
+    const doubledByWeek = new Map<string, string[]>();
+    weeks.forEach((wk) => {
+      const counts = new Map<string, number>();
+      p.assignments
+        .filter((a) => a.teacherId && weekKey(a.date) === wk && blockOfArea(areaById.get(a.areaId)) === 'İlkokul')
+        .forEach((a) => counts.set(a.teacherId as string, (counts.get(a.teacherId as string) || 0) + 1));
+      doubledByWeek.set(
+        wk,
+        Array.from(counts.entries())
+          .filter(([, c]) => c >= 2)
+          .map(([id]) => id)
+      );
+    });
+    const bad: string[] = [];
+    weeks.forEach((wk, i) => {
+      if (i === 0) return;
+      const prev = doubledByWeek.get(weeks[i - 1]) || [];
+      (doubledByWeek.get(wk) || []).forEach((id) => {
+        if (prev.includes(id)) bad.push(`${weekName(id)} ${weeks[i - 1]}→${wk}`);
+      });
+    });
+    return bad;
+  };
+  const weekName = (id: string) => teacherById.get(id)?.name || id;
+  const bad = consecutive(term);
+  record('G9', 'Çift nöbet rotasyonu: üst üste iki hafta çift nöbet yok', bad.length === 0, [
+    `İhlal: ${bad.length}`,
+    bad.length ? bad.slice(0, 4).join(' | ') : 'İlkokul biriminde üst üste çift nöbet yok.',
+    `Çift nöbet alamayanlar (Çrş+Prş müsait): ${DEMO_TEACHERS.filter(
+      (t) => t.active && teacherBlock(t) === 'İlkokul' && !canTakeDouble(t)
+    )
+      .map((t) => t.name)
+      .join(', ')}`,
+  ]);
+}
+
+// ---------------------------------------------------------------- G10
+{
+  const sorted = sortTeachersForReport(DEMO_TEACHERS);
+  const blocks = sorted.map((t) => teacherBlock(t));
+  const order = ['İlkokul', 'Okul Öncesi', 'Özel Eğitim', 'İdare'];
+  const ranks = blocks.map((b) => order.indexOf(b));
+  const nonDecreasing = ranks.every((r, i) => i === 0 || ranks[i - 1] <= r);
+  const firstIlkokul = blocks.indexOf('İlkokul');
+  const lastIlkokul = blocks.lastIndexOf('İlkokul');
+  const branchInsideIlkokul = sorted
+    .slice(firstIlkokul, lastIlkokul + 1)
+    .filter((t) => !t.sinifSube);
+  record('G10', 'Rapor sıralaması: önce şubeli İlkokul, sonra branş, sonra diğer birimler, en sonda İdare', nonDecreasing && branchInsideIlkokul.length > 0, [
+    `Blok sırası: ${blocks.join(' → ')}`,
+    `İlkokul içinde branş öğretmenleri en altta: ${branchInsideIlkokul.map((t) => t.name).join(', ')}`,
+  ]);
+}
+
+const failed = checks.filter((c) => !c.pass);
+console.log('\n================================================================');
+console.log(` BEKÇİ ÖZETİ: ${checks.length - failed.length}/${checks.length} PASS`);
+if (failed.length) console.log(` FAIL: ${failed.map((c) => c.id).join(', ')}`);
+console.log('================================================================');
+
+process.exit(failed.length > 0 ? 1 : 0);

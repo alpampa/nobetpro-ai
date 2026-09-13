@@ -90,3 +90,4 @@ tests/ayni-alan-diag.cjs
 tests/hafta-adaleti-diag.cjs
 tests/alan-rotasyon-diag.cjs
 tests/cift-nobet-diag.cjs
+tests/rules-guard.test.cjs

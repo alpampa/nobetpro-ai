@@ -195,7 +195,44 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 4. Özel Eğitim
 5. İdare / Müdür Yardımcıları — en sonda
 
-## 5. Tuzaklar
+## 5. KESİN KURAL → OTOMATİK DOĞRULAMA (ZORUNLU)
+
+> **Kural yazıyla kalmaz, TESTLE kilitlenir.** Yeni bir "kesin kural" yazıldığında o kuralı
+> doğrulayan bir bekçi testi **aynı değişiklikte** eklenir. Test yoksa kural yoktur.
+
+Bekçi dosyası: `tests/rules-guard.test.ts` → `npm run test:guard` (npm test'in parçasını).
+Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her push/PR).
+
+| ID | Kesin kural | Doğrulayan kontrol |
+|---|---|---|
+| G1 | Boş yuva yok — "Atanmadı" kabul edilemez | `test:guard` (G1) |
+| G2 | Her öğretmen her hafta en az 1 nöbet (yuva ≥ kadro ise) | `test:guard` (G2), F29 |
+| G3 | Müdür yardımcısına normal nöbet yazılmaz | `test:guard` (G3) |
+| G4 | Birim izolasyonu (her birim kendi içinde) | `test:guard` (G4) |
+| G5 | Üst üste iki gün nöbet yok | `test:guard` (G5), F28 |
+| G6 | Pazartesi + Cuma aynı hafta yasak (ikili dönerli istisnası) | `test:guard` (G6) |
+| G7 | Aynı hafta aynı nöbet yerine ikinci nöbet yok | `test:guard` (G7), `test:alan` |
+| G8 | Nöbet yeri rotasyonu A-B-A-B | `test:guard` (G8), `test:alan2` |
+| G9 | Çift nöbet rotasyonu: üst üste iki hafta çift nöbet yok | `test:guard` (G9), `test:cift` |
+| G10 | Rapor sıralaması (şubeli İlkokul → branş → diğerleri → İdare) | `test:guard` (G10) |
+| V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
+
+### Bilinen sınır (takip ediliyor)
+G7 ve G8, 2 alanlı birimde **parite kısıtı** olduğu için bazı 9 kişilik kadro/hafta
+kombinasyonlarında aynı haftalarda **birbiriyle çakışabilir**. Bekçi bu iki kural için
+"sınır" (ceiling) tutar: gerileme olursa test kırmızı olur, iyileşme beklenir.
+Ölçülen üst sınırlar: G7 ≤ 2, G8 (aylık ≤ 1 ve dönem/8 öğretmen ≤ 11) → toplam ≤ 13.
+Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birlikte çözülecek).
+
+### Yeni kural eklerken izlenecek yol (zorunlu)
+1. Kuralı **AGENTS.md'ye** yaz (neden + istisnası).
+2. Kuralı **`tests/rules-guard.test.ts`** içinde bir G-kodu ile doğrula.
+3. Kuralı ihlal eden bir **kasıtlı bozma (mutation)** ile testin kırmızı olduğunu doğrula.
+4. `npm run rules` yeşil olmadan commit etme.
+
+---
+
+## 5b. Tuzaklar
 
 - `toISOString()` **kullanma** → TR (UTC+3) tarihini 1 gün kaydırır; `toLocalDateISO()` kullan.
 - React'te hook'ları **koşullu `return`'den önce** çağır (`DutyPlansView`, `ExportHubView`,

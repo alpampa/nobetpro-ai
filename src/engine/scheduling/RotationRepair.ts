@@ -1008,6 +1008,33 @@ export function repairPlanRotations(
 
     let currentConflicts = analysis.conflicts;
 
+    // ÇİFT NÖBET ROTASYONU KORUMASI: devir, alıcıyı geçen/gelecek hafta çift nöbetli
+    // yapıyorsa kabul edilmez (alan rotasyonu düzeltilirken çift nöbet sırası bozulmasın).
+    const weekKeysNow = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();
+    const doubledWeeks = new Map<string, Set<string>>();
+    weekKeysNow.forEach((w) => {
+      const counts = new Map<string, number>();
+      assignments.forEach((a) => {
+        if (a.teacherId && weekKeyOf(a.date) === w) {
+          counts.set(a.teacherId, (counts.get(a.teacherId) || 0) + 1);
+        }
+      });
+      doubledWeeks.set(
+        w,
+        new Set(
+          Array.from(counts.entries())
+            .filter(([, c]) => c >= 2)
+            .map(([id]) => id)
+        )
+      );
+    });
+    const createsConsecutiveDouble = (toId: string, d: DutyAssignment): boolean => {
+      const idx = weekKeysNow.indexOf(weekKeyOf(d.date));
+      const prev = idx > 0 ? doubledWeeks.get(weekKeysNow[idx - 1]) : undefined;
+      const next = idx + 1 < weekKeysNow.length ? doubledWeeks.get(weekKeysNow[idx + 1]) : undefined;
+      return !!prev?.has(toId) || !!next?.has(toId);
+    };
+
     /** Hamleyi uygular; çelişki sayısını KESİN azaltıyorsa kabul eder, yoksa geri alır. */
     const tryImprove = (mutate: () => void, revert: () => void): boolean => {
       mutate();
@@ -1072,6 +1099,7 @@ export function repairPlanRotations(
                 if (assignments.some((x) => x.teacherId === tId && x.date === d.date && x.id !== d.id))
                   continue;
                 if (!canTeacherTake(tId, d)) continue;
+                if (createsConsecutiveDouble(tId, d)) continue;
                 out.push({ toId: tId, d });
               }
             }
@@ -1098,6 +1126,7 @@ export function repairPlanRotations(
                 )
                   continue;
                 if (!canTeacherTake(uId, d)) continue;
+                if (createsConsecutiveDouble(uId, d)) continue;
                 out.push({ toId: uId, d });
               }
             }
@@ -1461,7 +1490,7 @@ export function repairPlanRotations(
             }
           }
 
-          const chosen = strict || relaxed;
+          const chosen = strict;
           if (chosen) {
             const uTeacher = teacherMap.get(chosen.uId);
             if (uTeacher) {
@@ -1483,7 +1512,75 @@ export function repairPlanRotations(
     }
   }
 
-  // Devirlerden sonra alan yerleşimini tazele (öğretmen↔tarih atamaları değişti)
+  // 3b) ÇİFT NÖBET DEVRİ SONRASI ALAN TEMİZLİĞİ
+  // Çift nöbet devirleri öğretmen↔tarih yapısını değiştirdiği için alan rotasyonu yeniden
+  // bozulmuş olabilir. Burada yalnızca AYNI HAFTA içinde YÜK-NÖTR TAKAS yapılır: her
+  // öğretmenin haftalık nöbet sayısı — dolayısıyla ÇİFT NÖBET ROTASYONU — birebir korunur.
+  for (let iter = 0; iter < MAX_ITER; iter += 1) {
+    const problematic = teachers
+      .filter((t) => {
+        const block = teacherBlock(t);
+        if (isSingleAreaBlock(block)) return false;
+        if ((areasPerBlock.get(block)?.size || 0) < 2) return false;
+        return teacherScore(t.id) > 0;
+      })
+      .map((t) => t.id);
+
+    if (problematic.length === 0) break;
+
+    let applied = false;
+
+    outerAfter: for (const badId of problematic) {
+      const badAssignments = assignments.filter((a) => a.teacherId === badId && movable(a));
+
+      for (const a of badAssignments) {
+        const wk = weekKeyOf(a.date);
+        const candidates = assignments.filter(
+          (b) =>
+            b.id !== a.id && movable(b) && b.teacherId !== badId && weekKeyOf(b.date) === wk
+        );
+
+        for (const b of candidates) {
+          const otherId = b.teacherId as string;
+          const aTeacher = teacherMap.get(badId);
+          const bTeacher = teacherMap.get(otherId);
+          if (!aTeacher || !bTeacher) continue;
+          if (teacherBlock(aTeacher) !== teacherBlock(bTeacher)) continue;
+          if (!canTeacherTake(badId, b)) continue;
+          if (!canTeacherTake(otherId, a)) continue;
+
+          const before = teacherScore(badId) + teacherScore(otherId);
+          const snapA = snapshot(a);
+          const snapB = snapshot(b);
+          swap(a, b);
+          const after = teacherScore(badId) + teacherScore(otherId);
+
+          if (after < before) {
+            applied = true;
+            break outerAfter;
+          }
+
+          restore(a, snapA);
+          restore(b, snapB);
+        }
+      }
+    }
+
+    if (!applied) break;
+  }
+
+  // 4) SON TEMİZLİK: çift nöbet devirleri yeni bir parite çelişkisi doğurmuşsa alan
+  //    rotasyonu yeniden onarılır. Bu onarımda çift nöbet rotasyonunu bozan devirler
+  //    ELENİR (`createsConsecutiveDouble`) → iki kesin kural birlikte korunur.
+  for (let round = 0; round < 6; round += 1) {
+    let changed = false;
+    for (const block of twoAreaBlocks) {
+      if (tryParityFix(block)) changed = true;
+    }
+    realignTwoAreaBlocks(assignments, teacherMap, areas);
+    if (!changed) break;
+  }
+
   realignTwoAreaBlocks(assignments, teacherMap, areas);
 
   return { ...plan, assignments };

@@ -1,0 +1,45 @@
+# KESİN KURAL BEKÇİSİ (CI)
+# ------------------------
+# Amaç: Kullanıcının "KESİN KURAL" olarak tanımladığı iş kuralları yalnızca yazıyla
+# (AGENTS.md) kalmasın; her push/PR'da OTOMATİK doğrulansın. Kırmızı işaret = kural ihlali.
+#
+# Yerelde aynı kontrolü çalıştırmak için:  npm run rules
+name: Kesin Kural Bekcisi
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  guard:
+    name: Kural ve test denetimi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Bagimliliklari kur
+        run: npm ci
+
+      - name: Tip kontrolu
+        run: npx tsc --noEmit
+
+      - name: Testler (motor, birimler, ihlaller, ozellikler, yedek, rotasyon, bekci)
+        run: npm test
+
+      - name: Alan rotasyonu teshisi (A-B-A-B)
+        run: npm run test:alan2
+
+      - name: Cift nobet rotasyonu teshisi
+        run: npm run test:cift
+
+      - name: Uretim derlemesi
+        run: npm run build
