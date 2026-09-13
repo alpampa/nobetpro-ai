@@ -35,8 +35,8 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId } from './lib/utils';
-import { DutyPlan, Teacher, AppNotification } from './types';
+import { generateId, cleanSignatureBackground } from './lib/utils';
+import { DutyPlan, Teacher, AppNotification, SchoolProfile } from './types';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
   performYearRollover,
@@ -56,6 +56,19 @@ export const App: React.FC = () => {
   );
   /** Depo dolarsa kayıt başarısız olur; kullanıcı bu durumdan haberdar edilir. */
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<string>('');
+
+  // Kullanıcı verisinin gerçekten kaydedildiğini göstermek için açık durum bilgisi.
+  const saveStatus: 'saved' | 'error' = saveError ? 'error' : 'saved';
+
+  // Donmuş (rastgele harflı) Vercel adresleri AYRI bir tarayıcı deposu kullanır.
+  // Kullanıcı bu adreste düzenleme yaparsa diğer adreste görünmez; açıkça uyarılır.
+  const CANONICAL_HOST = 'nobetpro-ai.vercel.app';
+  const isFrozenHost = (() => {
+    if (typeof window === 'undefined') return false;
+    const h = window.location.hostname;
+    return h.endsWith('.vercel.app') && h !== CANONICAL_HOST;
+  })();
 
   // URL parametresi veya hash kontrolü: Öğretmen Direkt İzleme Modu (Tek sayfa linki)
   const [standalonePlanId, setStandalonePlanId] = useState<string | null>(() => {
@@ -87,8 +100,39 @@ export const App: React.FC = () => {
   useEffect(() => {
     saveState(state);
     // Kayıt başarısız olduysa (depo doldu) kullanıcı sessizce veri kaybetmesin.
-    setSaveError(getLastSaveError());
+    const err = getLastSaveError();
+    setSaveError(err);
+    if (!err) {
+      setLastSavedAt(
+        new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+      );
+    }
   }, [state]);
+
+  /**
+   * DEPO ONARIMI: Eski sürümlerde imza TAM ÇÖZÜNÜRLÜKTE kaydediliyordu ve tarayıcı
+   * deposunu (~5 MB) doldurup TÜM kayıtları başarısız kılıyordu. Bu yüzden kullanıcının
+   * öğretmen/alan/şube düzenlemeleri kalıcı olmuyordu. Açılışta aşırı büyük imzalar
+   * otomatik olarak küçültülür; böylece depo kalıcı olarak rahatlar.
+   */
+  useEffect(() => {
+    const MAX_SIG = 400_000; // ~400 KB base64 üzeri "aşırı büyük" sayılır
+    const { mudurImza, mudurYrdImza } = state.school;
+    const tooBig = (s?: string) => !!s && s.length > MAX_SIG;
+    if (!tooBig(mudurImza) && !tooBig(mudurYrdImza)) return;
+
+    (async () => {
+      const patch: Partial<SchoolProfile> = {};
+      if (tooBig(mudurImza)) {
+        patch.mudurImza = await cleanSignatureBackground(mudurImza as string);
+      }
+      if (tooBig(mudurYrdImza)) {
+        patch.mudurYrdImza = await cleanSignatureBackground(mudurYrdImza as string);
+      }
+      setState((prev) => ({ ...prev, school: { ...prev.school, ...patch } }));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Rol kontrolü: Öğretmen modunda mıyız?
   const isTeacherMode = state.currentUserRole === 'teacher';
@@ -374,6 +418,19 @@ export const App: React.FC = () => {
         {/* Scrollable View Area */}
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
           <div className="max-w-7xl mx-auto">
+            {isFrozenHost && (
+              <div className="mb-6 p-4 rounded-2xl border border-rose-300 bg-rose-50 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-xs font-bold text-rose-950">Yanlış adrestesiniz — verileriniz burada ayrı tutulur</p>
+                  <p className="text-[11px] text-rose-900 mt-0.5 leading-relaxed">
+                    Şu an donmuş bir test adresindesiniz ({typeof window !== 'undefined' ? window.location.hostname : ''}).
+                    Bu adres <b>ayrı bir tarayıcı deposu</b> kullanır; bu yüzden girdiğiniz veriler diğer adreste görünmez
+                    ve eski gibi kalır. Lütfen yalnızca <b>https://nobetpro-ai.vercel.app</b> adresini kullanın.
+                  </p>
+                </div>
+              </div>
+            )}
             {saveError && (
               <div className="mb-6 p-4 rounded-2xl border border-amber-300 bg-amber-50 flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -389,6 +446,20 @@ export const App: React.FC = () => {
                 </button>
               </div>
             )}
+
+            {/* Kayıt durumu: kullanıcı verisinin gerçekten yazıldığını görebilsin */}
+            <div className="flex justify-end -mt-2 mb-3">
+              <span
+                className={`text-[11px] font-bold ${
+                  saveStatus === 'error' ? 'text-rose-500' : 'text-emerald-600'
+                }`}
+                title="Tarayıcı deposuna yazma durumu"
+              >
+                {saveStatus === 'error'
+                  ? '⚠️ Kaydedilemedi'
+                  : `✓ Kaydedildi${lastSavedAt ? ' • ' + lastSavedAt : ''}`}
+              </span>
+            </div>
             {activeTab === 'notifications' && (
               <NotificationCenterView
                 notifications={state.notifications}

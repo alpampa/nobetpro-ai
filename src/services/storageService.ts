@@ -349,6 +349,18 @@ function pruneForStorage(state: AppState): AppState {
   };
 }
 
+/**
+ * SON ÇARE: Depoyu dolduran ağır görselleri (imza/mühür) devre dışı bırakır.
+ * Öğretmen, alan ve okul metin bilgileri yine korunur; görseller geri yüklenebilir
+ * (kayıt öncesi anlık yedek alınır ve kullanıcıya açıkça bildirilir).
+ */
+function pruneHeavyImages(state: AppState): AppState {
+  return {
+    ...pruneForStorage(state),
+    school: { ...state.school, mudurImza: undefined, mudurYrdImza: undefined },
+  };
+}
+
 export function saveState(state: AppState): void {
   lastSaveError = null;
   const write = (s: AppState) => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
@@ -356,19 +368,28 @@ export function saveState(state: AppState): void {
   try {
     write(state);
   } catch (e) {
-    // KOTA DOLDU: telefon fotoğrafı gibi büyük bir imza/metin depoyu doldurmuş olabilir.
-    // Sessizce başarısız olmak yerine kritik olmayan veriler budanıp yeniden denenir;
-    // okul, öğretmen ve nöbet alanı verileri korunur.
+    // KOTA DOLDU (ör. tam çözünürlüklü imza fotoğrafı).
+    // 1. adım: kritik olmayan veriler budanır.
     try {
       write(pruneForStorage(state));
       lastSaveError =
         'Tarayıcı depolama alanı doldu. Bildirimler ve eski kayıtlar kırpılarak kaydedildi; okul, öğretmen ve nöbet alanı verileri korundu.';
       return;
-    } catch (e2) {
-      lastSaveError =
-        'Tarayıcı depolama alanı dolu; son değişiklikler KAYDEDİLEMEDİ. Lütfen Ayarlar → "Yedek Al (Zip)" ile yedek alıp tarayıcı verisini temizleyin.';
-      console.error('saveState failed after pruning:', e, e2);
-      return;
+    } catch {
+      // 2. adım (son çare): depoyu dolduran ağır görseller çıkarılır.
+      // Önce kullanıcının METİN verileri (öğretmen/alan/okul) anlık yedeğe alınır.
+      writeSnapshotOf(pruneHeavyImages(state));
+      try {
+        write(pruneHeavyImages(state));
+        lastSaveError =
+          'Tarayıcı depolama alanı doldu. Öğretmen/alan/okul bilgileri kaydedildi; yer sorunu nedeniyle imza görselleri geçici olarak kaldırıldı. İmzayı yeniden ekleyebilirsiniz (eski hali otomatik yedekte).';
+        return;
+      } catch (e2) {
+        lastSaveError =
+          'Tarayıcı depolama alanı dolu; son değişiklikler KAYDEDİLEMEDİ. Lütfen Ayarlar → "Yedek Al (Zip)" ile yedek alıp tarayıcı verisini temizleyin.';
+        console.error('saveState failed after pruning:', e, e2);
+        return;
+      }
     }
   }
 
@@ -527,6 +548,18 @@ function writeAutoSnapshot(): void {
     );
   } catch {
     /* tarayıcı erişimi kapalı olabilir; yoksay */
+  }
+}
+
+/** Verilen durumu (henüz kaydedilememiş kullanıcı değişiklikleri dahil) yedekler. */
+function writeSnapshotOf(state: AppState): void {
+  try {
+    localStorage.setItem(
+      AUTO_SNAPSHOT_KEY,
+      JSON.stringify({ savedAt: new Date().toISOString(), raw: JSON.stringify(state) })
+    );
+  } catch {
+    /* yoksay */
   }
 }
 

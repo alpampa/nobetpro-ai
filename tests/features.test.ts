@@ -710,6 +710,58 @@ console.log('================================================================');
   ]);
 }
 
+// ---------------------------------------------------------------- F20
+{
+  // Son çare: depoyu dolduran ağır imza devre dışı bırakılır; öğretmen/alan KORUNUR
+  // ve mevcut (kaydedilemeyen) durum anlık yedeğe alınır.
+  const stored: Record<string, string> = {};
+  const LIMIT = 15000;
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in stored ? stored[k] : null),
+    setItem: (k: string, v: string) => {
+      if (v.length > LIMIT) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      stored[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete stored[k];
+    },
+  };
+
+  const hugeSignature = 'data:image/png;base64,' + 'A'.repeat(30000);
+  const state: AppState = {
+    school: { ...DEMO_SCHOOL, mudurImza: hugeSignature },
+    teachers: DEMO_TEACHERS,
+    areas: DEMO_AREAS,
+    calendar: MEB_2026_HOLIDAYS,
+    rules: DEFAULT_RULES,
+    currentPlan: null,
+    savedPlans: [],
+    auditLogs: [],
+    notifications: [],
+    acknowledgments: [],
+    currentUserRole: 'principal',
+  };
+
+  saveState(state);
+  const raw = stored['nobetpro_ai_master_state_v1'];
+  const saved = raw ? JSON.parse(raw) : null;
+  const sigDropped = !!saved && !saved.school.mudurImza;
+  const teachersKept = !!saved && saved.teachers.length === DEMO_TEACHERS.length;
+  const areasKept = !!saved && saved.areas.length === DEMO_AREAS.length;
+  const snapshotSaved = 'nobetpro_ai_auto_snapshot_v1' in stored;
+  const errShown = !!getLastSaveError();
+  record('F20', 'Ağır imza deposu doldurunca imza çıkarılır, öğretmen/alan korunur', sigDropped && teachersKept && areasKept && snapshotSaved && errShown, [
+    `Aşırı büyük imza yazıldı (30 KB)`,
+    `İmza çıkarıldı: ${sigDropped} | Öğretmen korundu: ${teachersKept} | Alan korundu: ${areasKept}`,
+    `Kaydedilemeyen durum anlık yedeğe alındı: ${snapshotSaved}`,
+    `Kullanıcıya uyarı gösterildi: ${errShown}`,
+  ]);
+}
+
 const failed = checks.filter((c) => !c.pass);
 console.log('\n================================================================');
 console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);
