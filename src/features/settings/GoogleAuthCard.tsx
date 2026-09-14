@@ -37,7 +37,7 @@ export const GoogleAuthCard: React.FC = () => {
     });
   }, []);
 
-  const handleSave = async () => {
+  const handleSave = async (clearAllowed = false) => {
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -49,6 +49,7 @@ export const GoogleAuthCard: React.FC = () => {
       clientId: clientId.trim(),
       allowedEmails: emailList,
       code: code.trim(),
+      clearAllowedEmails: clearAllowed,
     });
     setBusy(false);
     if (!res.ok) {
@@ -58,16 +59,24 @@ export const GoogleAuthCard: React.FC = () => {
     // İstemci kimliği tarayıcıda da saklanır: sunucu deposu okunamazsa giriş yine çalışır.
     setGoogleClientId(clientId.trim());
     setServerClientId(clientId.trim());
+    const result = res.data;
     setCode('');
-    if (emailList.length) {
-      setAllowedCount(emailList.length);
-      setEmails('');
+    if (result) setAllowedCount(result.allowedCount);
+    if (emailList.length) setEmails('');
+
+    if (clearAllowed) {
+      setMessage('⚠️ Yetki listesi temizlendi: panele okulun HER Google hesabı girebilir.');
+    } else if (result?.keptExisting) {
+      setMessage(
+        `✅ Kaydedildi. E-posta alanını boş bıraktığınız için mevcut yetki listesi korundu (${result.allowedCount} hesap).`
+      );
+    } else {
+      setMessage(
+        result?.allowedCount
+          ? `✅ Kaydedildi. Panele yalnızca listedeki ${result.allowedCount} Google hesabı girebilir.`
+          : '✅ Kaydedildi. Yetki listesi boş: panele okulun her Google hesabı girebilir.'
+      );
     }
-    setMessage(
-      emailList.length
-        ? '✅ Google girişi güncellendi. Yetki listesi e-postaları kaydedildi.'
-        : '✅ İstemci kimliği kaydedildi. Yetki listesi boş bırakıldı (sınır yok).'
-    );
   };
 
   const dirty = clientId.trim() !== serverClientId;
@@ -143,14 +152,38 @@ export const GoogleAuthCard: React.FC = () => {
             />
           </label>
           <Button
-            onClick={() => void handleSave()}
+            onClick={() => void handleSave(false)}
             variant="primary"
             size="sm"
             disabled={busy || clientId.trim().length < 10}
           >
             {busy ? 'Kaydediliyor…' : dirty || serverClientId ? 'Kaydet' : 'Kur'}
           </Button>
+          {allowedCount > 0 && (
+            <Button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Yetki listesi temizlensin mi?\n\nUyarı: Bu durumda panele okulun HER Google hesabı girebilir.\nDevam etmek için Tamam\'a basın.'
+                  )
+                ) {
+                  void handleSave(true);
+                }
+              }}
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+            >
+              🚫 Yetki listesini temizle
+            </Button>
+          )}
         </div>
+
+        <p className="text-[10px] text-slate-500 leading-relaxed">
+          E-posta alanını <b>boş bırakıp kaydetmek</b> mevcut yetki listesini <b>korumak</b>
+          demektir; listeyi boşaltmak için yukarıdaki <b>Yetki listesini temizle</b> düğmesini
+          kullanmanız gerekir.
+        </p>
       </div>
 
       {error && <p className="mt-2 text-[11px] font-semibold text-rose-700">⚠️ {error}</p>}

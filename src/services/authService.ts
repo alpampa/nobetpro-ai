@@ -97,6 +97,8 @@ export async function saveAuthConfig(payload: {
   clientId: string;
   allowedEmails: string[];
   code: string;
-}): Promise<AuthApiResult<{ allowedCount: number }>> {
-  return post<{ allowedCount: number }>('setup', payload);
+  /** Yetki listesini AÇIKÇA boşalt (herkes girebilsin). Varsayılan: hayır. */
+  clearAllowedEmails?: boolean;
+}): Promise<AuthApiResult<{ allowedCount: number; keptExisting: boolean }>> {
+  return post<{ allowedCount: number; keptExisting: boolean }>('setup', payload);
 }

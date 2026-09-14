@@ -256,6 +256,13 @@ kendisi oluşturur. Yetkili alan (`nobetpro-ai.vercel.app`) ve web uygulaması t
 Firebase yapılandırması (`projectId`/`appId`/`apiKey`/`authDomain`) uygulamaya gömülüdür ve
 **gizli değildir** (her Firebase web uygulamasında tarayıcıya açıkça yazılır).
 
+**YETKİ LİSTESİ — KESİN KURAL (güvenli varsayılan):** Panelin **herkese açık kalmaması**
+esastır. `config/auth.json` içindeki `allowedEmails` listesi yalnızca yazılı Google
+hesaplarına izin verir. **Boş liste gönderildiğinde mevcut liste KORUNUR**; listeyi boşaltmak
+ancak `clearAllowedEmails: true` ile **açıkça** istenir (Ayarlar'daki "🚫 Yetki listesini
+Temizle" düğmesi). Böylece e-posta alanı boş bırakılıp "Kaydet"e basılması paneli
+yanlışlıkla açmaz.
+
 **İSTİSNA — ÖĞRETMEN LİNKİ GİRİŞ İSTEMEZ (G12):** Paylaşılan çizelge bağlantıları
 (`/p/{planId}`, `#cizelge=…`) ve takas onay bağlantısı (`#talep=…`) bu kapıdan **geçmez**;
 öğretmen her cihazdan çizelgeyi açabilir. Kapı yalnızca **yönetim paneli** içindir.

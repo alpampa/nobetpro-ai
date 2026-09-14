@@ -15,6 +15,7 @@ gönderilmez).
 | 4 | Nöbet çizelgeleri (ad + tarih + nöbet yeri) | Tarayıcı + depo + `shares/{planId}.json` | Öğretmenler (kendi linkleriyle) | Öğretmen görünümü salt-okunur; yönetim araçları gizli |
 | 5 | Takas talepleri (ad, tarih, nöbet yeri, mazeret) | Depo `swap-requests/{id}.json` | Talep sahibi öğretmenler + okul idaresi | **Telefon/e-posta/TC yoktur**; yalnızca aynı kademe içinde; onaysız çizelge değişmez; öğretmen yalnızca kendi taleplerini görür |
 | 6 | İdare onay kodu (takas onayı) | Sunucuda **yalnızca tuzlu SHA-256 özeti** (`config/approval.json`) | Sunucu | Açık metin **hiçbir yerde** saklanmaz |
+| 6b | Panele girebilecek Google hesapları (yetki listesi) | PRIVATE depo `config/auth.json` | Depo erişimi olan hesap; uygulama doğrulama sırasında | Yalnızca **yetkilendirme** için tutulur (pazarlama/izleme yok); **boş liste, yanlışlıkla paneli açmaz** — mevcut liste korunur |
 | 7 | GitHub erişim belirteci | **Yalnızca tarayıcı** `localStorage` (kullanıcı) / Vercel ortam değişkeni (sunucu) | İlgili cihaz/ortam | Koda, depoya, yedeğe ve URL'ye **asla** yazılmaz |
 
 ## 2. Kişisel verinin BULUNMADIĞI yerler (kodla zorunlu)

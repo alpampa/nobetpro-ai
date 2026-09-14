@@ -460,17 +460,30 @@ export default async function handler(req, res) {
     }
 
     const rawEmails = Array.isArray(body.allowedEmails) ? body.allowedEmails : [];
-    const allowedEmails = Array.from(
+    const cleaned = Array.from(
       new Set(
         rawEmails
           .map((e) => cleanText(e, 200).toLowerCase())
           .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
       )
     ).slice(0, MAX_EMAILS);
-    if (rawEmails.length && !allowedEmails.length) {
+    if (rawEmails.length && !cleaned.length) {
       sendJson(res, 400, { ok: false, error: 'Geçerli bir e-posta adresi girin.' });
       return;
     }
+
+    // GÜVENLİK: Boş liste, paneli "herkese açık" yapmamalıdır. Yetki listesi yalnızca
+    // AÇIKÇA temizlenmek istendiğinde boşaltılır; aksi hâlde (alan boş bırakıldıysa)
+    // mevcut liste KORUNUR. Böylece yanlışlıkla tek tuşla panel açılmaz.
+    const existingAllowed = (Array.isArray(existing?.allowedEmails) ? existing.allowedEmails : [])
+      .map((e) => cleanText(e, 200).toLowerCase())
+      .filter(Boolean);
+    const allowedEmails =
+      body.clearAllowedEmails === true
+        ? []
+        : cleaned.length
+          ? cleaned
+          : existingAllowed;
 
     const salt =
       existing?.salt ||
@@ -489,7 +502,13 @@ export default async function handler(req, res) {
       },
       'config: update google sign-in'
     );
-    sendJson(res, saved.ok ? 200 : 502, saved.ok ? { ok: true, allowedCount: allowedEmails.length } : { ok: false, error: saved.error });
+    sendJson(
+      res,
+      saved.ok ? 200 : 502,
+      saved.ok
+        ? { ok: true, allowedCount: allowedEmails.length, keptExisting: !cleaned.length && !body.clearAllowedEmails }
+        : { ok: false, error: saved.error }
+    );
     return;
   }
 
