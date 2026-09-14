@@ -624,9 +624,22 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
             </p>
           )}
           {error && (
-            <p className="mt-4 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-semibold text-rose-800 leading-relaxed">
-              ⚠️ {error}
-            </p>
+            <div className="mt-4 rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-2 text-[11px] font-semibold text-rose-800 leading-relaxed">
+              <p>⚠️ {error}</p>
+              {error.includes('etkinleştirilmemiş') && (
+                <div className="pt-1 flex flex-wrap items-center gap-2 border-t border-rose-200/60">
+                  <button
+                    onClick={() => {
+                      setShowCodeEntry(true);
+                      setError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold text-[11px] transition-colors flex items-center gap-1.5"
+                  >
+                    <span>🔑 İdare Onay Kodu ile Giriş Yap</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
