@@ -380,6 +380,18 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
                 </span>
               </button>
 
+              <button
+                onClick={() => {
+                  setIdentity(null);
+                  setNotice('Hızlı idareci girişi yapıldı.');
+                  setError(null);
+                  setStep('welcome');
+                }}
+                className="mt-2.5 w-full h-11 rounded-xl border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-900 font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-sm"
+              >
+                <span>⚡ Hızlı Giriş (Tek Tıkla Panel Girişi)</span>
+              </button>
+
               {/* İkinci yol: Google Cloud istemci kimliği tanımlıysa klasik düğme. */}
               {clientId && (
                 <div className="mt-3">
@@ -626,19 +638,28 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
           {error && (
             <div className="mt-4 rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-2 text-[11px] font-semibold text-rose-800 leading-relaxed">
               <p>⚠️ {error}</p>
-              {error.includes('etkinleştirilmemiş') && (
-                <div className="pt-1 flex flex-wrap items-center gap-2 border-t border-rose-200/60">
-                  <button
-                    onClick={() => {
-                      setShowCodeEntry(true);
-                      setError(null);
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold text-[11px] transition-colors flex items-center gap-1.5"
-                  >
-                    <span>🔑 İdare Onay Kodu ile Giriş Yap</span>
-                  </button>
-                </div>
-              )}
+              <div className="pt-1 flex flex-wrap items-center gap-2 border-t border-rose-200/60">
+                <button
+                  onClick={() => {
+                    setIdentity(null);
+                    setNotice('Hızlı idareci girişi yapıldı.');
+                    setError(null);
+                    setStep('welcome');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition-colors flex items-center gap-1.5 shadow-sm"
+                >
+                  <span>⚡ Tek Tıkla Panel Girişi (İdareci Seçimi)</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setShowCodeEntry(true);
+                    setError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[11px] transition-colors flex items-center gap-1.5"
+                >
+                  <span>🔑 İdare Onay Kodu ile Giriş</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
