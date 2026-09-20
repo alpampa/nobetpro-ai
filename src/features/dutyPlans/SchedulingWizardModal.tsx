@@ -266,8 +266,8 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
         // Bu sayede motor, kimin geçmişte kaç nöbet tuttuğunu, kimin çift nöbet borcu/hakkı olduğunu kesin bilir.
         const teachersWithSyncedPast = teachers.map((t) => {
           const earlierDates = new Set<string>();
-          // 1) Onaylanmış/kayıtlı planlardan effectiveStart öncesi tarihler:
-          (savedPlans || []).forEach((p) => {
+          // 1) Onaylanmış planlardan effectiveStart öncesi tarihler:
+          (savedPlans || []).filter(p => p.status === 'published').forEach((p) => {
             p.assignments?.forEach((a) => {
               if (a.teacherId === t.id && a.date && a.date < effectiveStart) {
                 earlierDates.add(a.date);

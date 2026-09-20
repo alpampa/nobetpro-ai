@@ -198,6 +198,29 @@ function normalizeState(parsed: unknown): AppState {
         ? baseline.school
         : DEMO_SCHOOL;
 
+  let savedPlans = Array.isArray(src.savedPlans) ? src.savedPlans : [];
+  
+  // --- OTOMATİK ARŞİV TEMİZLİĞİ (AYNI TARİHLİ ÇİFT/HATALI ONAYLANMIŞ PLANLARI DÜZELTME) ---
+  const publishedPlans = savedPlans.filter((p: any) => p.status === 'published');
+  const startDateMap = new Map();
+  for (const p of publishedPlans) {
+    if (!startDateMap.has(p.startDate)) {
+      startDateMap.set(p.startDate, []);
+    }
+    startDateMap.get(p.startDate).push(p);
+  }
+  
+  for (const plansArr of startDateMap.values()) {
+    if (plansArr.length > 1) {
+      plansArr.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      // En yeni (0. index) kalır, diğerleri draft olur.
+      for (let i = 1; i < plansArr.length; i++) {
+        plansArr[i].status = 'draft';
+        plansArr[i].title += ' (Hatalı/Çift Onay - İptal Edildi)';
+      }
+    }
+  }
+
   return {
     school,
     teachers: teachers.map((t: Teacher) => ({
@@ -208,7 +231,7 @@ function normalizeState(parsed: unknown): AppState {
     calendar: Array.isArray(src.calendar) ? src.calendar : MEB_2026_HOLIDAYS,
     rules: { ...DEFAULT_RULES, ...(src.rules || {}) },
     currentPlan: src.currentPlan ?? null,
-    savedPlans: Array.isArray(src.savedPlans) ? src.savedPlans : [],
+    savedPlans,
     auditLogs: Array.isArray(src.auditLogs) ? src.auditLogs : [],
     notifications: Array.isArray(src.notifications) ? src.notifications : [],
     acknowledgments: Array.isArray(src.acknowledgments) ? src.acknowledgments : [],
