@@ -26,7 +26,6 @@ export interface PlanGenerationOptions {
   preserveJokerByWeek?: Record<string, string>;
   variationIndex?: number;
   excludedSignatures?: string[];
-  /** Onaylanmış/kayıtlı çizelgeler: geçmiş nöbet ve çift nöbet devrini dinamik hesaplamak için */
   savedPlans?: DutyPlan[];
 }
 
@@ -161,22 +160,7 @@ export class ConstraintSolver {
     // Yardımcısı" satırında takip edilir; yalnızca "İdare" bloğunda tanımlı bir alan varsa
     // oraya atanırlar.
     const eligibleTeachers = teachers.filter((t) => t.active && !hasFullWeekExemption(t).exempt);
-    const rawValidTeachers = eligibleTeachers.filter((t) => t.role !== 'Müdür Yardımcısı');
-    const validTeachers = rawValidTeachers.map((t) => {
-      if (!options.savedPlans || options.savedPlans.length === 0) return t;
-      const earlierDates = new Set<string>();
-      options.savedPlans.forEach((p) => {
-        p.assignments?.forEach((a) => {
-          if (a.teacherId === t.id && a.date && a.date < options.startDate) {
-            earlierDates.add(a.date);
-          }
-        });
-      });
-      return {
-        ...t,
-        totalPastDuties: earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0),
-      };
-    });
+    const validTeachers = eligibleTeachers.filter((t) => t.role !== 'Müdür Yardımcısı');
     const vpTeachers = eligibleTeachers.filter((t) => t.role === 'Müdür Yardımcısı');
 
     // --- Günleri üret (tatil ve hafta sonu filtresiyle) ---
@@ -258,24 +242,19 @@ export class ConstraintSolver {
 
     const quota: Record<string, number> = {};
     {
-      const blockKeys = ['İlkokul', 'Okul Öncesi', 'Özel Eğitim', 'İdare'];
-      blockKeys.forEach((block) => {
-        const blockTeachers = validTeachers.filter((t) => blockKeyOfTeacher(t) === block);
-        if (blockTeachers.length === 0) return;
-        const blockSlots = slots.filter((s) => blockKeyOfArea(s.area) === block);
-        const per = Math.floor(blockSlots.length / blockTeachers.length);
-        let rem = blockSlots.length % blockTeachers.length;
-        [...blockTeachers]
-          .sort(
-            (a, b) =>
-              (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
-              a.name.localeCompare(b.name, 'tr')
-          )
-          .forEach((t) => {
-            quota[t.id] = per + (rem > 0 ? 1 : 0);
-            if (rem > 0) rem--;
-          });
-      });
+      const denom = Math.max(1, validTeachers.length);
+      const per = Math.floor(slots.length / denom);
+      let rem = slots.length % denom;
+      [...validTeachers]
+        .sort(
+          (a, b) =>
+            (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
+            a.name.localeCompare(b.name, 'tr')
+        )
+        .forEach((t) => {
+          quota[t.id] = per + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem--;
+        });
     }
     const remainingQuota = (t: Teacher) => (quota[t.id] || 0) - (periodCount[t.id] || 0);
     const forcedSlots = new Set<string>();
@@ -499,8 +478,6 @@ export class ConstraintSolver {
           ignoreProtectedArea?: boolean;
           /** Aynı hafta aynı alana ikinci nöbet yazmaya izin ver (yalnızca son çare) */
           allowRepeatArea?: boolean;
-          /** Dönem kotasını aşmaya izin ver (yalnızca son çare fazları) */
-          ignoreQuota?: boolean;
         }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
@@ -569,17 +546,8 @@ export class ConstraintSolver {
           const lastDate = new Date(lastDutyDate[t.id]);
           const currDate = new Date(slot.dateStr);
           const diffDays = Math.round((currDate.getTime() - lastDate.getTime()) / (1000 * 3600 * 24));
-          // Sadece aradaki mutlak mesafe ≤ 1 gün ise (aynı gün veya ardışık gün) yasak:
-          if (Math.abs(diffDays) <= 1) {
-            return false;
-          }
-          // Cuma -> Pazartesi ardışık iş günü yasağı (haftalar arası 3 gün fark)
-          if (
-            Math.abs(diffDays) <= 3 &&
-            ((lastDate.getDay() === 5 && currDate.getDay() === 1) || (lastDate.getDay() === 1 && currDate.getDay() === 5)) &&
-            !monFriExempt.has(t.id)
-          ) {
-            return false;
+          if (diffDays <= 1) {
+            return false; // Ardışık gün (Cuma -> Pazartesi dahil veya üst üste günler) KESİNLİKLE YASAK!
           }
         }
 
@@ -779,16 +747,10 @@ export class ConstraintSolver {
           const candidates = validTeachers.filter((t) => canAssign(t, slot));
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) => {
-              const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
-              return (
-                remainingQuota(b) - remainingQuota(a) ||
-                dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
-                (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
-              );
-            }
+            (a, b) =>
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
           );
           assign(candidates[0], slot);
         });
@@ -802,27 +764,12 @@ export class ConstraintSolver {
           );
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) => {
-              // 1. Kümülatif toplam nöbet yükü (Geçmiş + Bu Plan): Az nöbet tutan kesinlikle öne alınır!
-              const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
-
-              // 2. Çift nöbet dönerli sırası (üst üste çift alan geri planda, az çift alan öne)
-              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
-              if (rankDiff !== 0) return rankDiff;
-
-              // 3. Gün eşleşmesi skoru (Pzt+Cuma yasağı, ardışık gün yasağı vb.)
-              const pairDiff = getDayPairScore(b, slot) - getDayPairScore(a, slot);
-              if (pairDiff !== 0) return pairDiff;
-
-              // 4. Kalan kota (kendi birim kotasına göre)
-              const remDiff = remainingQuota(b) - remainingQuota(a);
-              if (remDiff !== 0) return remDiff;
-
-              // 5. Günler arası mesafe
-              return dayDistanceTo(b, slot) - dayDistanceTo(a, slot);
-            }
+            (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              doubleDutyRank(a) - doubleDutyRank(b) ||
+              getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
@@ -839,21 +786,15 @@ export class ConstraintSolver {
               ignoreJoker: true,
               ignoreGap: true,
               allowRepeatArea: true,
-              ignoreQuota: true,
             })
           );
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) => {
-              const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
-              return (
-                doubleDutyRank(a) - doubleDutyRank(b) ||
-                remainingQuota(b) - remainingQuota(a) ||
-                dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
-              );
-            }
+            (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              doubleDutyRank(a) - doubleDutyRank(b) ||
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
@@ -870,21 +811,15 @@ export class ConstraintSolver {
               ignoreJoker: true,
               ignoreGap: true,
               allowRepeatArea: true,
-              ignoreQuota: true,
             })
           );
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) => {
-              const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
-              return (
-                doubleDutyRank(a) - doubleDutyRank(b) ||
-                remainingQuota(b) - remainingQuota(a) ||
-                dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
-              );
-            }
+            (a, b) =>
+              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
+              doubleDutyRank(a) - doubleDutyRank(b) ||
+              remainingQuota(b) - remainingQuota(a) ||
+              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
