@@ -452,7 +452,6 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
 
     // 2. İstatistik Sayfası — sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
-    const currentPlanDates = new Set(plan.assignments.map((a) => a.date));
     const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Bu Plandaki Nöbet', 'Geçmiş Nöbetler', 'Dönem Toplam Nöbet'];
     const statRows = sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
       const duties = plan.assignments.filter((a) => a.teacherId === t.id);
@@ -460,14 +459,19 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       (savedPlans || [])
         .filter((p) => p.id !== plan.id)
         .forEach((p) => {
-          p.assignments.forEach((a) => {
-            if (a.teacherId === t.id && a.date < plan.startDate && !currentPlanDates.has(a.date)) {
+          p.assignments?.forEach((a) => {
+            if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
               earlierDates.add(a.date);
             }
           });
         });
-      const past = earlierDates.size;
-      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past > 0 ? past : 0, duties.length + past];
+      (plan.assignments || []).forEach((a) => {
+        if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+          earlierDates.add(a.date);
+        }
+      });
+      const past = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past, duties.length + past];
     });
 
     const ws2 = XLSX.utils.aoa_to_sheet([
@@ -1543,19 +1547,23 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
               </thead>
               <tbody>
                 {(() => {
-                  const currentPlanDates = new Set(plan.assignments.map((a) => a.date));
                   return sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
                     const duties = plan.assignments.filter((a) => a.teacherId === t.id);
                     const earlierDates = new Set<string>();
                     (savedPlans || [])
                       .filter((p) => p.id !== plan.id)
                       .forEach((p) => {
-                        p.assignments.forEach((a) => {
-                          if (a.teacherId === t.id && a.date < plan.startDate && !currentPlanDates.has(a.date)) {
+                        p.assignments?.forEach((a) => {
+                          if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
                             earlierDates.add(a.date);
                           }
                         });
                       });
+                    (plan.assignments || []).forEach((a) => {
+                      if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+                        earlierDates.add(a.date);
+                      }
+                    });
                     const past = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
                     return (
                       <tr key={t.id}>

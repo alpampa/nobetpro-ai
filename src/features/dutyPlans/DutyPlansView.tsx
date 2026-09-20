@@ -146,20 +146,19 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           : [...draftSignatures, currentSig];
 
         const earlierPlans = (savedPlans || []).filter((p) => p.id !== plan.id);
-        const currentPlanDates = new Set(plan.assignments?.map((a) => a.date).filter(Boolean) || []);
         const syncedTeachers = teachers.map((t) => {
           const earlierDates = new Set<string>();
           earlierPlans.forEach((p) => {
             p.assignments?.forEach((a) => {
-              if (
-                a.teacherId === t.id &&
-                a.date &&
-                a.date < plan.startDate &&
-                !currentPlanDates.has(a.date)
-              ) {
+              if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
                 earlierDates.add(a.date);
               }
             });
+          });
+          (plan.assignments || []).forEach((a) => {
+            if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+              earlierDates.add(a.date);
+            }
           });
           const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
           return {

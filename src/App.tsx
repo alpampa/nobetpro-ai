@@ -302,6 +302,11 @@ export const App: React.FC = () => {
           }
         });
       });
+      (currentPlan.assignments || []).forEach((a) => {
+        if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
+          earlierDates.add(a.date);
+        }
+      });
       const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
       return { ...t, totalPastDuties: pastCount };
     });

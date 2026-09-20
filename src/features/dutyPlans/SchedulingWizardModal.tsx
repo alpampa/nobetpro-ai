@@ -239,23 +239,24 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             : undefined;
         }
 
-        // Geçmiş nöbet sayılarını (totalPastDuties) onaylanmış/kayıtlı çizelgelerden
-        // plan başlangıç tarihinden (effectiveStart) öncesi için dinamik senkronize et.
+        // Geçmiş nöbet sayılarını (totalPastDuties) onaylanmış/kayıtlı çizelgelerden ve
+        // mevcut plandan plan başlangıç tarihinden (effectiveStart) öncesi için dinamik senkronize et.
         // Bu sayede motor, kimin geçmişte kaç nöbet tuttuğunu, kimin çift nöbet borcu/hakkı olduğunu kesin bilir.
-        const currentPlanDates = new Set(existingAssignments?.map((a) => a.date).filter(Boolean) || []);
         const teachersWithSyncedPast = teachers.map((t) => {
           const earlierDates = new Set<string>();
+          // 1) Onaylanmış/kayıtlı planlardan effectiveStart öncesi tarihler:
           (savedPlans || []).forEach((p) => {
             p.assignments?.forEach((a) => {
-              if (
-                a.teacherId === t.id &&
-                a.date &&
-                a.date < effectiveStart &&
-                !currentPlanDates.has(a.date)
-              ) {
+              if (a.teacherId === t.id && a.date && a.date < effectiveStart) {
                 earlierDates.add(a.date);
               }
             });
+          });
+          // 2) Mevcut çizelgeden (varsa) effectiveStart öncesi tarihler:
+          (existingAssignments || []).forEach((a) => {
+            if (a.teacherId === t.id && a.date && a.date < effectiveStart) {
+              earlierDates.add(a.date);
+            }
           });
           const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
           return {
