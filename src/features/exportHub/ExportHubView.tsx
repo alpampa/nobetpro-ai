@@ -13,6 +13,10 @@ import {
   Sparkles,
   Wand2,
   RefreshCw,
+  ChevronRight,
+  Presentation,
+  X,
+  Copy,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent } from '../../types';
@@ -20,6 +24,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { generateSmartMarkdownReport } from '../../lib/reportGenerator';
 import {
   formatDateTR,
   formatDateTimeTR,
@@ -208,6 +213,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   const [sharePublishing, setSharePublishing] = useState(false);
   /** Tek dokunuşla PDF indirme sürerken düğme kilitlenir. */
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [isMarkdownModalOpen, setIsMarkdownModalOpen] = useState(false);
+  const [markdownContent, setMarkdownContent] = useState('');
   /**
    * ÖĞRETMEN GÖRÜNÜM MODU
    * ---------------------
@@ -1034,6 +1041,18 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           >
             {exportingPdf ? 'PDF hazırlanıyor…' : 'PDF İndir (tek dosya)'}
           </Button>
+          <Button
+            onClick={() => {
+              const md = generateSmartMarkdownReport(plan, teachers, areas, school, savedPlans);
+              setMarkdownContent(md);
+              setIsMarkdownModalOpen(true);
+            }}
+            variant="outline"
+            size="sm"
+            icon={<Presentation className="w-4 h-4 text-purple-600" />}
+          >
+            Yönetici Özet Raporu
+          </Button>
           {onRegenerateAlternative && (
             <Button
               onClick={onRegenerateAlternative}
@@ -1651,6 +1670,44 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           calendar={calendar}
           onClose={() => setIsDirectiveOpen(false)}
         />
+      )}
+
+      {/* Markdown Özet Rapor Modal */}
+      {isMarkdownModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between p-4 border-b border-slate-100">
+              <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                <Presentation className="w-5 h-5 text-purple-600" />
+                Yönetici Özet Raporu (Akıllı Çıktı)
+              </h3>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => {
+                    navigator.clipboard.writeText(markdownContent);
+                    alert('Rapor panoya kopyalandı! İstediğiniz yere (Word, WhatsApp vb.) yapıştırabilirsiniz.');
+                  }}
+                  variant="outline"
+                  size="sm"
+                  icon={<Copy className="w-4 h-4" />}
+                >
+                  Kopyala
+                </Button>
+                <button
+                  onClick={() => setIsMarkdownModalOpen(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1 bg-slate-50">
+              <pre className="text-[11px] sm:text-xs text-slate-700 bg-white p-4 rounded-lg border border-slate-200 whitespace-pre-wrap font-mono shadow-sm">
+                {markdownContent}
+              </pre>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
