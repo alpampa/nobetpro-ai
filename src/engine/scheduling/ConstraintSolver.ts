@@ -2060,7 +2060,12 @@ export class ConstraintSolver {
 
               // PAZARTESİ - CUMA ÇİFT NÖBETİ KESİNLİKLE YASAK!
               if (minDay === 1 && maxDay === 5) {
-                return false;
+                const blockTeachers = validTeachers.filter((t) => (t.fixedBlock || 'İlkokul') === slot.area.block);
+                if (blockTeachers.length <= 2 && maxAllowed > 2) {
+                  // İstisna: 2 öğretmenli birimlerde mecburen haftada 3 nöbet tutulur, Mon-Fri olabilir.
+                } else {
+                  return false;
+                }
               }
 
               // ARDIŞIK GÜN ÇİFT NÖBETİ YASAK! (minDaysBetweenDuties kuralına göre boşluk)
