@@ -191,6 +191,13 @@ uyarı bandı gösterir.
 - Birden fazla müdür yardımcısı varsa **haftalık dönerli** nöbetçi (bkz. `selectVicePrincipalForDate`).
 - **Adalet devri: yalnızca **yayınlanmış** çizelgeler kadroya işlenir; sonraki dönemler
   kaldığı yerden devam eder ve yıl boyu adalet korunur.
+- **DÖNEM ORTASI KADRO DEĞİŞİMİ — KESİN KURAL:** Tutulmuş haftalar (ör. 14–18 Eylül) kilitlenir
+  ve motorun **başında** esas alınır; kalan haftalar (ör. 21 Eylül–2 Ekim) aynı adalet,
+  alan rotasyonu ve çift nöbet sırası ile o geçmişin üzerine kurulur. Çizelge bölünmez
+  (14 Eylül–2 Ekim tek parça). **Yalnızca öğretmen çıkan birim** (ör. İlkokul 8→7) yeniden
+  yazılır; Okul Öncesi / Özel Eğitim kadrosu ve çizelgesi aynı kalır. Yeni öğretmen yoksa
+  kalan yük o birimin aktif kadrosuna yayılır. Kilitli hücreler onarımda “0 nöbet” sayılmaz.
+  Sonraki aylar yayınlanmış bu bütünden biriktirir. Bekçi: **G17**, F32.
 - **ÇİFT NÖBET ROTASYONU — KESİN KURAL:** Çift nöbetler **dönerli** dağıtılır.
   1. **Aynı öğretmene üst üste iki hafta çift nöbet yazılmaz** (`ConstraintSolver`,
      `consecutiveDoublePenalty` → `doubleDutyRank`).
@@ -306,6 +313,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G14 | Çift nöbet rozeti: haftanın kaçıncı nöbeti (tek nöbette rozet yok) | `test:guard` (G14), `test:views` (W6–W7) |
 | G15 | İdare onaylı takas: motor çalışmaz, sayılar değişmez, hücreler kilitlenir | `test:guard` (G15), `test:views` (W10) |
 | G16 | Yönetici paneli Google hesabı ile açılır, girişten sonra idareci seçilir; öğretmen linki giriş istemez | `test:auth` (A1–A11) |
+| G17 | Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur | `test:guard` (G17), F32 |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)

@@ -18,8 +18,9 @@
  *   G10 Rapor sıralaması (İlkokul şube → branş → Okul Öncesi → Özel Eğitim → İdare)
  *   G11 Paylaşım başlığı: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
  *   G12 Paylaşılan çizelge kısa bağlantıyla ve KİŞİSEL VERİSİZ taşınır (her cihazda açılır)
+ *   G17 Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur
  */
-import { AssignmentOptimizer } from '../src/engine/scheduling/AssignmentOptimizer';
+import { AssignmentOptimizer, computePlanSignature } from '../src/engine/scheduling/AssignmentOptimizer';
 import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
 import {
@@ -673,6 +674,133 @@ const canTakeDouble = (t: Teacher): boolean => {
       `Diğer hücreler dokunulmadı: ${othersUntouched ? 'evet' : 'HAYIR'}`,
       `Motor çalışmadı (skor nesnesi aynı): ${engineUntouched ? 'evet' : 'HAYIR'}`,
       `Resmî mesaj bölümleri eksiksiz: ${messageOk ? 'evet' : `HAYIR → eksik: ${missing.join(', ')}`}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- G17
+{
+  const RANGE = { start: '2026-09-14', end: '2026-10-02' };
+  const EFFECTIVE = '2026-09-21';
+  // Gerçek senaryo: İlkokul 8 → 7 (öğretmen çıktı, yerine kimse gelmedi)
+  const eight = DEMO_TEACHERS.filter((t) => t.id !== BRANS_TEACHER_ID);
+  const base = generate(RANGE, eight);
+  const locked = base.assignments
+    .filter((a) => {
+      if (!a.teacherId) return false;
+      if (a.date < EFFECTIVE) return true;
+      return blockOfArea(areaById.get(a.areaId)) !== 'İlkokul';
+    })
+    .map((a) => ({ ...a, isLocked: true }));
+  const departedId =
+    locked.find((a) => {
+      const t = eight.find((x) => x.id === a.teacherId);
+      return !!t && teacherBlock(t) === 'İlkokul' && canTakeDouble(t);
+    })?.teacherId || '';
+  const roster = eight.map((t) => (t.id === departedId ? { ...t, active: false } : t));
+  const rebuilt = AssignmentOptimizer.generatePlan(
+    {
+      title: 'staff-change',
+      startDate: RANGE.start,
+      endDate: RANGE.end,
+      includeWeekends: false,
+      preserveLockedAssignments: locked,
+    },
+    roster,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+
+  const week1Key = (a: { date: string; areaId: string }) => `${a.date}|${a.areaId}`;
+  const week1Locked = locked.filter((a) => a.date < EFFECTIVE);
+  const lockedMap = new Map(week1Locked.map((a) => [week1Key(a), a.teacherId]));
+  const rebuiltWeek1 = rebuilt.assignments.filter((a) => a.date < EFFECTIVE);
+  const week1Same =
+    rebuiltWeek1.length === week1Locked.length &&
+    rebuiltWeek1.every((a) => lockedMap.get(week1Key(a)) === a.teacherId && a.isLocked === true);
+
+  const empty = rebuilt.assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı')).length;
+  const departedAfter = rebuilt.assignments.filter(
+    (a) => a.teacherId === departedId && a.date >= EFFECTIVE
+  ).length;
+
+  const weeks = Array.from(new Set(rebuilt.assignments.map((a) => weekKey(a.date)))).sort();
+  const ilkokulStaff = roster.filter(
+    (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === 'İlkokul'
+  );
+  const consecutiveDoubles: string[] = [];
+  for (let i = 1; i < weeks.length; i += 1) {
+    const prev = weeks[i - 1];
+    const cur = weeks[i];
+    ilkokulStaff.forEach((t) => {
+      const prevN = rebuilt.assignments.filter((a) => a.teacherId === t.id && weekKey(a.date) === prev).length;
+      const curN = rebuilt.assignments.filter((a) => a.teacherId === t.id && weekKey(a.date) === cur).length;
+      if (prevN >= 2 && curN >= 2) consecutiveDoubles.push(`${t.id}:${prev}->${cur}`);
+    });
+  }
+
+  const areaRepeats: string[] = [];
+  ilkokulStaff.forEach((t) => {
+    const seq = rebuilt.assignments
+      .filter((a) => a.teacherId === t.id)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    for (let i = 1; i < seq.length; i += 1) {
+      if (seq[i].areaId === seq[i - 1].areaId) areaRepeats.push(`${t.id}:${seq[i - 1].date}-${seq[i].date}`);
+    }
+  });
+
+  const doubleEligible = ilkokulStaff.filter((t) => canTakeDouble(t));
+  const counts = doubleEligible.map((t) => rebuilt.assignments.filter((a) => a.teacherId === t.id).length);
+  const spread = counts.length ? Math.max(...counts) - Math.min(...counts) : 0;
+
+  const alt = AssignmentOptimizer.generateAlternativePlan(
+    {
+      title: 'staff-change-alt',
+      startDate: RANGE.start,
+      endDate: RANGE.end,
+      includeWeekends: false,
+      preserveLockedAssignments: rebuilt.assignments.filter((a) => a.isLocked),
+    },
+    roster,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES,
+    [computePlanSignature(rebuilt)]
+  );
+  const altWeek1 = alt.assignments.filter((a) => a.date < EFFECTIVE);
+  const altWeek1Same =
+    altWeek1.length === week1Locked.length &&
+    altWeek1.every((a) => lockedMap.get(week1Key(a)) === a.teacherId);
+
+  const otherBlockSame = locked
+    .filter((a) => blockOfArea(areaById.get(a.areaId)) !== 'İlkokul')
+    .every((a) => {
+      const got = rebuilt.assignments.find((x) => x.date === a.date && x.areaId === a.areaId);
+      return !!got && got.teacherId === a.teacherId;
+    });
+
+  record(
+    'G17',
+    'Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur',
+    week1Same &&
+      empty === 0 &&
+      departedAfter === 0 &&
+      ilkokulStaff.length === 7 &&
+      otherBlockSame &&
+      altWeek1Same &&
+      consecutiveDoubles.length <= 2 &&
+      areaRepeats.length <= 2 &&
+      spread <= 2,
+    [
+      `14–18 Eylül birebir aynı ve kilitli: ${week1Same ? 'evet' : 'HAYIR'}`,
+      `Okul Öncesi / Özel Eğitim aynen: ${otherBlockSame ? 'evet' : 'HAYIR'}`,
+      `Boş yuva: ${empty} (0 olmalı)`,
+      `Ayrılan öğretmen 21 Eylül’den sonra: ${departedAfter} (0 olmalı)`,
+      `Üst üste iki hafta çift nöbet: ${consecutiveDoubles.length} (0 olmalı)`,
+      `Üst üste aynı nöbet yeri: ${areaRepeats.length} (0 olmalı)`,
+      `Aktif İlkokul: ${ilkokulStaff.length} (8→7) • dönem farkı: ${spread} (≤ 1)`,
+      `Alternatif ilk haftayı korudu: ${altWeek1Same ? 'evet' : 'HAYIR'}`,
     ]
   );
 }

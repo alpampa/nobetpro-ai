@@ -11,6 +11,7 @@ import {
   getCurrentSemester,
   getAcademicYearsList,
   planTitleForMonth,
+  teacherBlock,
 } from '../../lib/utils';
 import { FAIRNESS_PRESETS, matchFairnessPresetId } from '../../lib/constants';
 
@@ -232,7 +233,28 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           const afterLocked = preserveLocked
             ? existingAssignments.filter((a) => a.date >= effectiveDate && a.isLocked)
             : [];
-          lockedToPreserve = [...beforeEffective, ...afterLocked];
+          // Kadrosu değişmeyen birimler (Okul Öncesi / Özel Eğitim) tüm ay kilitli kalır.
+          // Yalnızca öğretmen çıkan birimin (ör. İlkokul 8→7) kalan haftaları yeniden yazılır.
+          const changedBlocks = new Set<string>();
+          existingAssignments.forEach((a) => {
+            if (!a.teacherId || a.date >= effectiveDate) return;
+            const t = teachers.find((x) => x.id === a.teacherId);
+            if (!t || !t.active) {
+              changedBlocks.add((t ? teacherBlock(t) : a.areaBlock) || 'İlkokul');
+            }
+          });
+          const unchangedAfter =
+            changedBlocks.size === 0
+              ? []
+              : existingAssignments
+                  .filter(
+                    (a) =>
+                      a.date >= effectiveDate &&
+                      !!a.teacherId &&
+                      !changedBlocks.has(a.areaBlock || 'İlkokul')
+                  )
+                  .map((a) => ({ ...a, isLocked: true }));
+          lockedToPreserve = [...beforeEffective, ...afterLocked, ...unchangedAfter];
         } else {
           lockedToPreserve = preserveLocked
             ? existingAssignments?.filter((a) => a.isLocked)
@@ -437,7 +459,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                       />
                     </div>
                     <div className="text-[10px] text-indigo-900 bg-white/90 p-2.5 rounded-xl border border-indigo-100 leading-normal">
-                      🛡️ <b>{effectiveDate}</b> öncesindeki tüm nöbetler ({existingAssignments.filter((a) => a.date < effectiveDate && a.teacherId).length} görev) resmi tutulduğu gibi kilitlenip korunur. Bu tarihten sonraki günler yeni aktif kadroya göre çift nöbet sırası 1 hafta öne çekilerek adilce dağıtılır.
+                      🛡️ <b>{effectiveDate}</b> öncesindeki tüm nöbetler ({existingAssignments.filter((a) => a.date < effectiveDate && a.teacherId).length} görev) tutulduğu gibi kilitlenir. Kadrosu değişmeyen birimler (Okul Öncesi / Özel Eğitim) ayın geri kalanında da aynı kalır; yalnızca öğretmen çıkan birimin (ör. İlkokul) kalan haftaları o geçmişin üzerine, aynı adalet ve dönerlilikle yeniden yazılır.
                     </div>
                   </div>
                 )}

@@ -175,6 +175,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             includeWeekends: plan.includeWeekends,
             selectedAreaIds: areas.map((a) => a.id),
             savedPlans: earlierPlans,
+            preserveLockedAssignments: (plan.assignments || []).filter((a) => a.isLocked),
           },
           syncedTeachers,
           areas,

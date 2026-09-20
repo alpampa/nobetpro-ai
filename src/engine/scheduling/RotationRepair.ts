@@ -1,6 +1,6 @@
 import { DutyPlan, DutyAssignment, Teacher, DutyArea, DutyRuleConfig } from '../../types';
 import { isExemptOnDay } from '../../lib/exemption';
-import { getWeekNumber, teacherBlock } from '../../lib/utils';
+import { getWeekNumber, teacherBlock, toLocalDateISO } from '../../lib/utils';
 
 /**
  * ROTASYON ONARIMI (yükleme sonrası yük-nötr takas)
@@ -167,8 +167,10 @@ function repairWeeklyCoverage(
       const blockStaff = staff.filter((t) => teacherBlockOf(t.id) === block);
       if (blockStaff.length < 2) continue;
 
-      const weekOf = (id: string) =>
-        assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === wk && movable(a));
+      // Kilitli (tutulmuş) nöbetler SAYILIR ama TAŞINMAZ.
+      const weekHeld = (id: string) =>
+        assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === wk && !a.manuallyCleared);
+      const weekMovable = (id: string) => weekHeld(id).filter((a) => movable(a));
 
       /**
        * `id` bu nöbeti alması temel kurallara uygun mu? (müsaitlik/izin/muafiyet/sabit alan/birim)
@@ -179,7 +181,7 @@ function repairWeeklyCoverage(
       while (guard < 200) {
         guard += 1;
 
-        const zeros = blockStaff.filter((t) => weekOf(t.id).length === 0);
+        const zeros = blockStaff.filter((t) => weekHeld(t.id).length === 0);
         if (zeros.length === 0) break;
 
         let moved = false;
@@ -206,13 +208,13 @@ function repairWeeklyCoverage(
             const cur = queue.shift() as string;
             for (const other of blockStaff) {
               if (visited.has(other.id)) continue;
-              const duties = weekOf(other.id);
-              if (duties.length === 0) continue;
-              const candidate = duties.find((d) => canTake(cur, d));
+              const transferable = weekMovable(other.id);
+              if (transferable.length === 0) continue;
+              const candidate = transferable.find((d) => canTake(cur, d));
               if (!candidate) continue;
               visited.add(other.id);
               parent.set(other.id, { from: cur, assignment: candidate });
-              if (duties.length >= 2) {
+              if (weekHeld(other.id).length >= 2) {
                 const wkIdx = weekKeys.indexOf(wk);
                 const prevWk = wkIdx > 0 ? weekKeys[wkIdx - 1] : undefined;
                 const hadPrevDouble = prevWk
@@ -525,6 +527,8 @@ function realignTwoAreaBlocks(
             return false; // sabit nöbet yeri başkasına ait
           } else if (ar?.fixedTeacherId === id) {
             finalArea = ar.id; // sabit nöbet yeri fazı kilitler
+          } else if (slot.isLocked || slot.manuallyCleared) {
+            finalArea = slot.areaId; // tutulmuş haftanın yeri değişmez
           } else {
             const even = k % 2 === 0;
             finalArea = even === startWithA ? areaA.id : areaB.id;
@@ -545,6 +549,7 @@ function realignTwoAreaBlocks(
       if (!ok) return false;
 
       planned.forEach((p) => {
+        if (p.assignment.isLocked || p.assignment.manuallyCleared) return;
         const target = byId.get(p.assignment.id);
         const ar = areaById.get(p.areaId);
         if (!target || !ar) return;
@@ -876,7 +881,7 @@ export function repairPlanRotations(
     if (planFirstDate) {
       const dayBefore = new Date(planFirstDate + 'T00:00:00');
       dayBefore.setDate(dayBefore.getDate() - 1);
-      const dayBeforeStr = dayBefore.toISOString().slice(0, 10);
+      const dayBeforeStr = toLocalDateISO(dayBefore);
 
       // Geçmiş planlardan plan başlangıcından önceki atamaları haftaya göre topla
       const pastWeekCount: Record<string, Record<string, number>> = {};

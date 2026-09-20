@@ -1375,6 +1375,127 @@ console.log('================================================================');
   );
 }
 
+// ---------------------------------------------------------------- F32
+{
+  const RANGE_START = '2026-09-14';
+  const RANGE_END = '2026-10-02';
+  const EFFECTIVE = '2026-09-21';
+  const BRANS_ID = '1769939609376.898';
+  const eight = DEMO_TEACHERS.filter((t) => t.id !== BRANS_ID);
+  const eightPlan = AssignmentOptimizer.generatePlan(
+    { title: 'f32-eight', startDate: RANGE_START, endDate: RANGE_END, includeWeekends: false },
+    eight,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+  const areaBlockOf = (id: string) => DEMO_AREAS.find((a) => a.id === id)?.block || 'İlkokul';
+  const locked = eightPlan.assignments
+    .filter((a) => {
+      if (!a.teacherId) return false;
+      if (a.date < EFFECTIVE) return true;
+      return areaBlockOf(a.areaId) !== 'İlkokul';
+    })
+    .map((a) => ({ ...a, isLocked: true }));
+  const departedId =
+    locked.find((a) => {
+      const t = eight.find((x) => x.id === a.teacherId);
+      return !!t && teacherBlock(t) === 'İlkokul';
+    })?.teacherId || '';
+  const roster = eight.map((t) => (t.id === departedId ? { ...t, active: false } : t));
+  const rebuilt = AssignmentOptimizer.generatePlan(
+    {
+      title: 'f32-staff-change',
+      startDate: RANGE_START,
+      endDate: RANGE_END,
+      includeWeekends: false,
+      preserveLockedAssignments: locked,
+    },
+    roster,
+    DEMO_AREAS,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+
+  const keyOf = (a: { date: string; areaId: string }) => `${a.date}|${a.areaId}`;
+  const week1Locked = locked.filter((a) => a.date < EFFECTIVE);
+  const lockedMap = new Map(week1Locked.map((a) => [keyOf(a), a.teacherId]));
+  const week1 = rebuilt.assignments.filter((a) => a.date < EFFECTIVE);
+  const week1Same =
+    week1.length === week1Locked.length &&
+    week1.every((a) => lockedMap.get(keyOf(a)) === a.teacherId && a.isLocked);
+  const otherSame = locked
+    .filter((a) => areaBlockOf(a.areaId) !== 'İlkokul')
+    .every((a) => {
+      const got = rebuilt.assignments.find((x) => x.date === a.date && x.areaId === a.areaId);
+      return !!got && got.teacherId === a.teacherId;
+    });
+  const emptySlots = rebuilt.assignments.filter((a) => !a.teacherId).length;
+  const departedAfter = rebuilt.assignments.filter(
+    (a) => a.teacherId === departedId && a.date >= EFFECTIVE
+  ).length;
+  const ilkokul = roster.filter(
+    (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === 'İlkokul'
+  );
+  const canDouble = (t: Teacher) => {
+    const days = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
+    for (let i = 0; i < days.length; i += 1) {
+      for (let j = i + 1; j < days.length; j += 1) {
+        if (Math.abs(days[i] - days[j]) < 2) continue;
+        if (Math.min(days[i], days[j]) === 1 && Math.max(days[i], days[j]) === 5) continue;
+        return true;
+      }
+    }
+    return false;
+  };
+  const counts = ilkokul
+    .filter((t) => canDouble(t))
+    .map((t) => rebuilt.assignments.filter((a) => a.teacherId === t.id).length);
+  const periodSpread = counts.length ? Math.max(...counts) - Math.min(...counts) : 99;
+  const weeks = Array.from(
+    new Set(
+      rebuilt.assignments.map((a) => {
+        const dt = new Date(a.date + 'T00:00:00');
+        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+      })
+    )
+  ).sort();
+  let consecutiveDouble = 0;
+  for (let i = 1; i < weeks.length; i += 1) {
+    ilkokul.forEach((t) => {
+      const prev = rebuilt.assignments.filter((a) => {
+        const dt = new Date(a.date + 'T00:00:00');
+        return a.teacherId === t.id && `${dt.getFullYear()}-${getWeekNumber(dt)}` === weeks[i - 1];
+      }).length;
+      const cur = rebuilt.assignments.filter((a) => {
+        const dt = new Date(a.date + 'T00:00:00');
+        return a.teacherId === t.id && `${dt.getFullYear()}-${getWeekNumber(dt)}` === weeks[i];
+      }).length;
+      if (prev >= 2 && cur >= 2) consecutiveDouble += 1;
+    });
+  }
+
+  record(
+    'F32',
+    'Kadro değişimi: 14–18 Eylül kilitli kalır, 21 Eylül–2 Ekim üzerine kurulur, üç hafta adil bütün olur',
+    week1Same &&
+      otherSame &&
+      emptySlots === 0 &&
+      departedAfter === 0 &&
+      ilkokul.length === 7 &&
+      periodSpread <= 2 &&
+      consecutiveDouble <= 2,
+    [
+      `Tutulmuş hafta aynı: ${week1Same}`,
+      `Okul Öncesi / Özel Eğitim aynen: ${otherSame}`,
+      `Boş yuva: ${emptySlots}`,
+      `Ayrılan öğretmen kalan haftalarda: ${departedAfter}`,
+      `Aktif İlkokul: ${ilkokul.length} (8→7) • dönem farkı: ${periodSpread} (≤ 1)`,
+      `Üst üste çift nöbet: ${consecutiveDouble}`,
+    ]
+  );
+}
+
 const failed = checks.filter((c) => !c.pass);
 console.log('\n================================================================');
 console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);

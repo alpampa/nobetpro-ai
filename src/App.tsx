@@ -320,6 +320,7 @@ export const App: React.FC = () => {
         selectedAreaIds: state.areas.map((a) => a.id),
         savedPlans: earlierPlans,
         variationIndex: randomVariation,
+        preserveLockedAssignments: (currentPlan.assignments || []).filter((a) => a.isLocked),
       },
       syncedTeachers,
       state.areas,
