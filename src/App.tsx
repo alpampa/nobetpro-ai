@@ -307,8 +307,24 @@ export const App: React.FC = () => {
           earlierDates.add(a.date);
         }
       });
-      const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
-      return { ...t, totalPastDuties: pastCount };
+          const pastWeeks = new Map<string, number>();
+          earlierDates.forEach((date) => {
+            const d = new Date(date + 'T00:00:00');
+            d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+            const wk = `${d.getUTCFullYear()}-${weekNo}`;
+            pastWeeks.set(wk, (pastWeeks.get(wk) || 0) + 1);
+          });
+          let pastDouble = 0;
+          pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
+          const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+          const finalPastDouble = earlierDates.size > 0 ? pastDouble : (t.totalPastDoubleDuties || 0);
+          return {
+            ...t,
+            totalPastDuties: pastCount,
+            totalPastDoubleDuties: finalPastDouble,
+          };
     });
 
     const alternativePlan = AssignmentOptimizer.generateAlternativePlan(

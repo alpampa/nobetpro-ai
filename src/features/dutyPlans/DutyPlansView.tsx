@@ -160,10 +160,26 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               earlierDates.add(a.date);
             }
           });
+          const pastWeeks = new Map<string, number>();
+          earlierDates.forEach((date) => {
+            const d = new Date(date + 'T00:00:00');
+            const dStr = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+            // Get week number helper
+            const d2 = new Date(date + 'T00:00:00');
+            d2.setUTCDate(d2.getUTCDate() + 4 - (d2.getUTCDay() || 7));
+            const yearStart = new Date(Date.UTC(d2.getUTCFullYear(), 0, 1));
+            const weekNo = Math.ceil(((d2.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+            const wk = `${d2.getUTCFullYear()}-${weekNo}`;
+            pastWeeks.set(wk, (pastWeeks.get(wk) || 0) + 1);
+          });
+          let pastDouble = 0;
+          pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
           const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+          const finalPastDouble = earlierDates.size > 0 ? pastDouble : (t.totalPastDoubleDuties || 0);
           return {
             ...t,
             totalPastDuties: pastCount,
+            totalPastDoubleDuties: finalPastDouble,
           };
         });
 
