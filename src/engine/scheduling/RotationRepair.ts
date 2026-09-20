@@ -1775,16 +1775,6 @@ export function repairPlanRotations(
     if (!applied) break;
   }
 
-  // 3b) DÖNEM VE KÜMÜLATİF NÖBET DENGESİ: Rotasyon takasları sonrası kümülatif adaleti (fark ≤ 1) kesinleştir
-  repairPeriodDutyBalance(
-    assignments,
-    teachers,
-    teacherMap,
-    teacherBlockOf,
-    canTeacherTake,
-    baseScore
-  );
-
   // 4) SON TEMİZLİK: çift nöbet devirleri yeni bir parite çelişkisi doğurmuşsa alan
   //    rotasyonu yeniden onarılır. Bu onarımda çift nöbet rotasyonunu bozan devirler
   //    ELENİR (`createsConsecutiveDouble`) → iki kesin kural birlikte korunur.
