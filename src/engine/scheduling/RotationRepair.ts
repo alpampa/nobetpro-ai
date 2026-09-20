@@ -213,8 +213,14 @@ function repairWeeklyCoverage(
               visited.add(other.id);
               parent.set(other.id, { from: cur, assignment: candidate });
               if (duties.length >= 2) {
-                // G9: İlk haftada önceki planda çift nöbet tutmuşsa düşük önceliğe al
-                if (isFirstWeek && prevPlanDoubleTeachers?.has(other.id)) {
+                const wkIdx = weekKeys.indexOf(wk);
+                const prevWk = wkIdx > 0 ? weekKeys[wkIdx - 1] : undefined;
+                const hadPrevDouble = prevWk
+                  ? assignments.filter((a) => a.teacherId === other.id && weekKeyOf(a.date) === prevWk).length >= 2
+                  : (isFirstWeek && prevPlanDoubleTeachers?.has(other.id));
+
+                // G9: Geçen hafta çift nöbet tutmuşsa düşük önceliğe al (üst üste iki hafta çift nöbet yasağı)
+                if (hadPrevDouble) {
                   fallbackTargets.push(other.id);
                 } else {
                   normalTargets.push(other.id);
