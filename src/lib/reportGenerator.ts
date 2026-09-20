@@ -1,18 +1,15 @@
-import { PlanState } from '../types/index';
-import { Teacher } from '../types/teacher';
-import { SchoolProfile } from '../types/school';
-import { DutyArea } from '../types/dutyArea';
-import { formatDateTR } from './dateUtils';
-import { getDutyVicePrincipalName } from '../engine/scheduling/ConstraintSolver';
+import { DutyPlan, Teacher, SchoolProfile, DutyArea } from '../types';
+import { formatDateTR } from './utils';
+import { getDutyVicePrincipalName } from './utils';
 
 export function generateSmartMarkdownReport(
-  plan: PlanState,
+  plan: DutyPlan,
   teachers: Teacher[],
   areas: DutyArea[],
   school: SchoolProfile,
-  savedPlans?: PlanState[]
+  savedPlans?: DutyPlan[]
 ): string {
-  const dates = [...new Set(plan.assignments.map((a) => a.date))].sort();
+  const dates = Array.from(new Set(plan.assignments.map((a: any) => a.date))).sort();
   if (dates.length === 0) return '# Görev bulunamadı.';
   
   const startDateStr = formatDateTR(dates[0]);
@@ -27,14 +24,14 @@ export function generateSmartMarkdownReport(
   md += `**Nöbetçi Müdür Yardımcısı:** ${vpName}\n\n`;
   
   // Pasif öğretmenleri bul
-  const inactiveTeachers = teachers.filter(t => !t.active).map(t => t.name).join(', ');
+  const inactiveTeachers = teachers.filter((t: Teacher) => !t.active).map((t: Teacher) => t.name).join(', ');
   const inactiveText = inactiveTeachers ? `${inactiveTeachers} ${dates[0]} tarihi itibarıyla aktif nöbet listesinden çıkarılmıştır.` : '';
   
   // Önceki haftadan devir bul
   const earlierDates = new Set<string>();
   if (savedPlans) {
-    savedPlans.filter(p => p.status === 'published').forEach(p => {
-      p.assignments.forEach(a => {
+    savedPlans.filter((p: any) => p.status === 'published').forEach((p: any) => {
+      p.assignments.forEach((a: any) => {
         if (a.date < dates[0]) earlierDates.add(a.date);
       });
     });
@@ -50,12 +47,12 @@ export function generateSmartMarkdownReport(
   
   // TABLO OLUŞTURMA
   // Önce alanları sıralayalım: İlkokul Bahçe, İlkokul Kat, Okul Öncesi, Özel Eğitim
-  const activeAreas = areas.filter(a => plan.assignments.some(assign => assign.areaId === a.id));
+  const activeAreas = areas.filter((a: DutyArea) => plan.assignments.some((assign: any) => assign.areaId === a.id));
   
-  md += `| No | Tarih | Gün | ${activeAreas.map(a => `${a.block || ''} - ${a.name}`).join(' | ')} |\n`;
+  md += `| No | Tarih | Gün | ${activeAreas.map((a: DutyArea) => `${a.block || ''} - ${a.name}`).join(' | ')} |\n`;
   md += `| --: | :-- | :-- | ${activeAreas.map(() => '---').join(' | ')} |\n`;
   
-  dates.forEach((d, i) => {
+  dates.forEach((d: string, i: number) => {
     const dayObj = new Date(d);
     const days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
     const dayName = days[dayObj.getDay()];
@@ -63,12 +60,12 @@ export function generateSmartMarkdownReport(
     // Satır
     let row = `| ${i+1} | ${d.split('-').reverse().join('.')} | ${dayName} | `;
     
-    const rowAssignments = activeAreas.map(area => {
-      const assign = plan.assignments.find(a => a.date === d && a.areaId === area.id);
+    const rowAssignments = activeAreas.map((area: DutyArea) => {
+      const assign = plan.assignments.find((a: any) => a.date === d && a.areaId === area.id);
       if (assign && assign.teacherId) {
-        const teacher = teachers.find(t => t.id === assign.teacherId);
+        const teacher = teachers.find((t: Teacher) => t.id === assign.teacherId);
         // Çift nöbet kontrolü (bold yapmak için)
-        const isDouble = plan.assignments.filter(a => a.date === d && a.teacherId === assign.teacherId).length > 1;
+        const isDouble = plan.assignments.filter((a: any) => a.date === d && a.teacherId === assign.teacherId).length > 1;
         const name = teacher ? teacher.name : assign.teacherRole;
         return isDouble ? `**${name}**` : name;
       }
@@ -84,15 +81,15 @@ export function generateSmartMarkdownReport(
   // Çift nöbetleri çıkar
   const doubleDutiesByWeek: Record<string, Record<string, string[]>> = {};
   
-  dates.forEach(d => {
+  dates.forEach((d: string) => {
     const weekStart = new Date(d);
     weekStart.setDate(weekStart.getDate() - (weekStart.getDay() === 0 ? 6 : weekStart.getDay() - 1));
     const weekKey = weekStart.toISOString().split('T')[0];
     
     if (!doubleDutiesByWeek[weekKey]) doubleDutiesByWeek[weekKey] = {};
     
-    teachers.forEach(t => {
-      const dAssigns = plan.assignments.filter(a => a.date === d && a.teacherId === t.id);
+    teachers.forEach((t: Teacher) => {
+      const dAssigns = plan.assignments.filter((a: any) => a.date === d && a.teacherId === t.id);
       if (dAssigns.length > 1) {
         if (!doubleDutiesByWeek[weekKey][t.name]) {
           doubleDutiesByWeek[weekKey][t.name] = [];
@@ -114,7 +111,7 @@ export function generateSmartMarkdownReport(
     const doubleTeachers = doubleDutiesByWeek[wk];
     let hasAny = false;
     Object.keys(doubleTeachers).forEach(tName => {
-      const dd = doubleTeachers[tName].map(d => parseInt(d.split('-')[2])).join(' ve ');
+      const dd = doubleTeachers[tName].map((dx: string) => parseInt(dx.split('-')[2])).join(' ve ');
       md += `* **${tName}:** ${dd} ${formatDateTR(wk).split(' ')[1]}\n`;
       hasAny = true;
     });
@@ -130,27 +127,27 @@ export function generateSmartMarkdownReport(
   md += `## İlk onaylı hafta + yeni planın toplam sonucu\n\n`;
   
   // Haftalar dizisi
-  const weeks = [...new Set(dates.map(d => {
+  const weeks = Array.from(new Set(dates.map((d: string) => {
     const w = new Date(d);
     w.setDate(w.getDate() - (w.getDay() === 0 ? 6 : w.getDay() - 1));
     return w.toISOString().split('T')[0];
-  }))].sort();
+  }))).sort();
   
   md += `| Öğretmen | Geçmiş | ` + weeks.map(w => `Hafta ${w}`).join(' | ') + ` | Toplam |\n`;
   md += `| :--- | --: | ` + weeks.map(() => '--:').join(' | ') + ` | --: |\n`;
   
-  const sortedTeachers = teachers.filter(t => t.active && t.role !== 'Müdür Yardımcısı').sort((a, b) => a.name.localeCompare(b.name));
+  const sortedTeachers = teachers.filter((t: Teacher) => t.active && t.role !== 'Müdür Yardımcısı').sort((a: Teacher, b: Teacher) => a.name.localeCompare(b.name));
   
   let targetCount = -1;
   let allEqual = true;
   
-  sortedTeachers.forEach(t => {
+  sortedTeachers.forEach((t: Teacher) => {
     const past = t.totalPastDuties || 0;
     
     const weekCounts = weeks.map(w => {
       const wEnd = new Date(w);
       wEnd.setDate(wEnd.getDate() + 4);
-      return plan.assignments.filter(a => a.teacherId === t.id && a.date >= w && a.date <= wEnd.toISOString().split('T')[0]).length;
+      return plan.assignments.filter((a: any) => a.teacherId === t.id && a.date >= w && a.date <= wEnd.toISOString().split('T')[0]).length;
     });
     
     const total = past + weekCounts.reduce((a, b) => a + b, 0);
