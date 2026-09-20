@@ -28,6 +28,7 @@ interface ReportsViewProps {
   plan: DutyPlan | null;
   teachers: Teacher[];
   areas: DutyArea[];
+  savedPlans?: DutyPlan[];
 }
 
 type ReportMode = 'adalet' | 'puantaj';
@@ -37,6 +38,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   plan,
   teachers,
   areas,
+  savedPlans = [],
 }) => {
   const [reportMode, setReportMode] = useState<ReportMode>('adalet');
   // MEB uygulamasında nöbet tutulan her hafta için ödenen ek ders saati (kurum/il onayı ile 2-3 saat)
@@ -82,9 +84,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       areaCounts[d.areaName] = (areaCounts[d.areaName] || 0) + 1;
     });
 
+    // Kaydedilmiş diğer çizelgelerdeki (mevcut çizelgeyle çakışmayan) nöbetler
+    const otherSavedDuties = (savedPlans || [])
+      .filter((p) => p.id !== plan.id)
+      .flatMap((p) =>
+        p.assignments.filter(
+          (a) =>
+            a.teacherId === t.id &&
+            !duties.some((cd) => cd.date === a.date && cd.areaId === a.areaId)
+        )
+      );
+
+    const pastDutyCount = Math.max(t.totalPastDuties || 0, otherSavedDuties.length);
+    const cumulativeTotal = duties.length + pastDutyCount;
+
     return {
       teacher: t,
       dutyCount: duties.length,
+      pastDutyCount,
+      cumulativeTotal,
       totalDifficulty,
       fridayCount,
       areaCounts,
@@ -184,10 +202,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
   const puantajRows: PuantajRow[] = sortTeachersForReport(teachers.filter((t) => t.active)).map(
     (t) => {
-      // Sadece seçili ay içindeki nöbetler puantaja girer (ay sınırı taşan haftalar mükerrer sayılmaz)
-      const duties = plan.assignments.filter(
+      // Sadece seçili ay içindeki nöbetler puantaja girer:
+      // Hem aktif plandaki, hem de diğer kaydedilmiş planlardaki o aya ait nöbetler birleştirilir!
+      const currentMonthDuties = plan.assignments.filter(
         (a) => a.teacherId === t.id && a.date.slice(0, 7) === effectiveMonth
       );
+      const otherMonthDuties = (savedPlans || [])
+        .filter((p) => p.id !== plan.id)
+        .flatMap((p) =>
+          p.assignments.filter(
+            (a) =>
+              a.teacherId === t.id &&
+              a.date.slice(0, 7) === effectiveMonth &&
+              !currentMonthDuties.some((cmd) => cmd.date === a.date)
+          )
+        );
+      const duties = [...currentMonthDuties, ...otherMonthDuties];
       const weeklyDuties: Record<string, number> = {};
       duties.forEach((d) => {
         const wk = weekKey(d.date);
@@ -624,6 +654,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <th className="p-3">Branş</th>
                       <th className="p-3">Sınıf / Şube</th>
                       <th className="p-3 text-center">Bu Planda Nöbet</th>
+                      <th className="p-3 text-center">Geçmiş / Arşiv</th>
+                      <th className="p-3 text-center bg-indigo-50/70 text-indigo-950 font-black">DÖNEM TOPLAMI</th>
                       <th className="p-3 text-center">Cuma Nöbeti</th>
                       <th className="p-3">En Çok Görev Aldığı Alan</th>
                     </tr>
@@ -646,8 +678,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           </td>
                           <td className="p-3 text-slate-500">{st.teacher.branch}</td>
                           <td className="p-3 font-medium text-slate-700">{st.teacher.sinifSube || '-'}</td>
-                          <td className="p-3 text-center font-black text-slate-900">
+                          <td className="p-3 text-center font-semibold text-slate-700">
                             {st.dutyCount}
+                          </td>
+                          <td className="p-3 text-center text-slate-500">
+                            {st.pastDutyCount > 0 ? st.pastDutyCount : '-'}
+                          </td>
+                          <td className="p-3 text-center font-black text-indigo-700 bg-indigo-50/40">
+                            {st.cumulativeTotal}
                           </td>
                           <td className="p-3 text-center">{st.fridayCount}</td>
                           <td className="p-3 text-slate-600">

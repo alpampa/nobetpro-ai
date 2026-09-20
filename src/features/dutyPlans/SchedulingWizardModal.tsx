@@ -24,6 +24,8 @@ interface SchedulingWizardModalProps {
   existingAssignments?: DutyAssignment[];
   /** Mevcut çizelgede elle/otomatik belirlenmiş jokerler (yeniden planlamada korunur) */
   existingJokerByWeek?: Record<string, string>;
+  /** Kadro değişikliği modu doğrudan açılsın mı? */
+  defaultStaffChangeMode?: boolean;
   onPlanGenerated: (plan: DutyPlan) => void;
 }
 
@@ -36,6 +38,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   rules,
   existingAssignments,
   existingJokerByWeek,
+  defaultStaffChangeMode = false,
   onPlanGenerated,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -85,17 +88,44 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   const [startDate, setStartDate] = useState(toLocalDateStr(initialPeriod.start));
   const [endDate, setEndDate] = useState(toLocalDateStr(initialPeriod.end));
 
-  // Sihirbaz her açıldığında "kaldığı yerden devam" konumuna gelir.
+  // Kadro Değişikliği (Dönem Ortası) Modu
+  const [isStaffChangeMode, setIsStaffChangeMode] = useState(defaultStaffChangeMode);
+  const [effectiveDate, setEffectiveDate] = useState<string>(() => {
+    const d = new Date();
+    const day = d.getDay();
+    const diff = day === 0 ? 1 : (8 - day) % 7 || 7;
+    const nextMon = new Date(d);
+    nextMon.setDate(d.getDate() + diff);
+    return toLocalDateStr(nextMon);
+  });
+  const [showAdvancedPresets, setShowAdvancedPresets] = useState(false);
+
+  // Sihirbaz her açıldığında konumunu ayarla
   useEffect(() => {
     if (!isOpen) return;
-    const p = computeNextPeriod();
-    setStartDate(toLocalDateStr(p.start));
-    setEndDate(toLocalDateStr(p.end));
-    setTitle(monthTitleOf(p.start));
-    setAcademicYear(getCurrentAcademicYear(p.start));
-    setSemester(getCurrentSemester(p.start));
+    setStep(1);
+    if (defaultStaffChangeMode && existingAssignments && existingAssignments.length > 0) {
+      setIsStaffChangeMode(true);
+      const sortedDates = existingAssignments
+        .map((a) => a.date)
+        .filter(Boolean)
+        .sort();
+      if (sortedDates.length > 0) {
+        setStartDate(sortedDates[0]);
+        setEndDate(sortedDates[sortedDates.length - 1]);
+        setTitle(planTitleForMonth(sortedDates[0]));
+      }
+    } else {
+      setIsStaffChangeMode(false);
+      const p = computeNextPeriod();
+      setStartDate(toLocalDateStr(p.start));
+      setEndDate(toLocalDateStr(p.end));
+      setTitle(monthTitleOf(p.start));
+      setAcademicYear(getCurrentAcademicYear(p.start));
+      setSemester(getCurrentSemester(p.start));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, defaultStaffChangeMode]);
   const [includeWeekends, setIncludeWeekends] = useState(false);
   const [applyJoker, setApplyJoker] = useState(false);
   const [preserveLocked, setPreserveLocked] = useState(true);
@@ -179,15 +209,39 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
     setIsGenerating(true);
     setTimeout(() => {
       try {
-        const lockedToPreserve = preserveLocked
-          ? existingAssignments?.filter((a) => a.isLocked)
-          : undefined;
+        let lockedToPreserve: DutyAssignment[] | undefined;
+        let effectiveStart = startDate;
+        let effectiveEnd = endDate;
+
+        if (isStaffChangeMode && existingAssignments && existingAssignments.length > 0) {
+          const sortedDates = existingAssignments
+            .map((a) => a.date)
+            .filter(Boolean)
+            .sort();
+          if (sortedDates.length > 0) {
+            effectiveStart = sortedDates[0];
+            effectiveEnd = sortedDates[sortedDates.length - 1];
+          }
+          // effectiveDate öncesindeki tüm görevler kilitlenir ve korunur:
+          const beforeEffective = existingAssignments
+            .filter((a) => a.date < effectiveDate && a.teacherId)
+            .map((a) => ({ ...a, isLocked: true }));
+          // effectiveDate sonrasındaki kilitli görevler de korunur:
+          const afterLocked = preserveLocked
+            ? existingAssignments.filter((a) => a.date >= effectiveDate && a.isLocked)
+            : [];
+          lockedToPreserve = [...beforeEffective, ...afterLocked];
+        } else {
+          lockedToPreserve = preserveLocked
+            ? existingAssignments?.filter((a) => a.isLocked)
+            : undefined;
+        }
 
         const newPlan = AssignmentOptimizer.generatePlan(
           {
             title,
-            startDate,
-            endDate,
+            startDate: effectiveStart,
+            endDate: effectiveEnd,
             includeWeekends,
             applyJoker,
             selectedAreaIds,
@@ -305,6 +359,61 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                 className="w-full px-3.5 py-2 text-sm font-bold border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
               />
             </div>
+
+            {existingAssignments && existingAssignments.length > 0 && (
+              <div className="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/60 space-y-2.5">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isStaffChangeMode}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsStaffChangeMode(checked);
+                      if (checked) {
+                        const sortedDates = existingAssignments
+                          .map((a) => a.date)
+                          .filter(Boolean)
+                          .sort();
+                        if (sortedDates.length > 0) {
+                          setStartDate(sortedDates[0]);
+                          setEndDate(sortedDates[sortedDates.length - 1]);
+                          setTitle(planTitleForMonth(sortedDates[0]));
+                        }
+                      }
+                    }}
+                    className="w-4 h-4 text-indigo-600 rounded mt-0.5"
+                  />
+                  <div>
+                    <p className="text-xs font-black text-indigo-950 flex items-center gap-1.5 flex-wrap">
+                      <span>🔄 Kadro Değişikliği / Kalan Haftaları Yeniden Planla</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-indigo-600 text-white font-bold">Önerilen</span>
+                    </p>
+                    <p className="text-[11px] text-indigo-900/80 mt-0.5 leading-relaxed">
+                      Dönem ortasında ayrılan/görevlendirilen veya yeni gelen öğretmen olduğunda: Geçmiş haftaları kilitler ve korur; seçtiğiniz tarihten itibaren kalan haftaları güncel kadroya göre yeniden dağıtır. <b>Çizelge bölünmez, tüm ay tek parça kalır.</b>
+                    </p>
+                  </div>
+                </label>
+
+                {isStaffChangeMode && (
+                  <div className="pl-6 pt-1 space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-indigo-950 mb-1">
+                        Kadro Değişikliğinin Geçerli Olacağı Tarih (Yeni Dağıtım Başlangıcı):
+                      </label>
+                      <input
+                        type="date"
+                        value={effectiveDate}
+                        onChange={(e) => setEffectiveDate(e.target.value)}
+                        className="px-3 py-1.5 text-xs font-bold border border-indigo-300 rounded-xl bg-white text-indigo-950 focus:ring-2 focus:ring-indigo-500 outline-none"
+                      />
+                    </div>
+                    <div className="text-[10px] text-indigo-900 bg-white/90 p-2.5 rounded-xl border border-indigo-100 leading-normal">
+                      🛡️ <b>{effectiveDate}</b> öncesindeki tüm nöbetler ({existingAssignments.filter((a) => a.date < effectiveDate && a.teacherId).length} görev) resmi tutulduğu gibi kilitlenip korunur. Bu tarihten sonraki günler yeni aktif kadroya göre çift nöbet sırası 1 hafta öne çekilerek adilce dağıtılır.
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <span className="text-[11px] font-bold uppercase text-slate-400 block">Hızlı Dönem / Ay Seçimi:</span>
@@ -453,52 +562,70 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
               </label>
             )}
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
-                  <Wand2 className="w-3.5 h-3.5 text-indigo-600" />
-                  Adalet Modu
-                </span>
-                <span className="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100">
-                  {selectedPreset ? selectedPreset.label : 'Kayıtlı Ağırlıklar'}
-                </span>
+            {/* Önerilen ve Aktif Mod Kartı */}
+            <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-black text-emerald-950">
+                  ⭐ Akıllı MEB Adalet ve Rotasyon Motoru (Önerilen & Aktif)
+                </p>
+                <p className="text-[11px] text-emerald-900/80 mt-1 leading-relaxed">
+                  Tüm MEB standartları otomatik olarak devrededir: Nöbet sayıları eşitlenir, <b>A-B-A-B nöbet yeri rotasyonu</b>, dönerli <b>çift nöbet sırası</b> ve <b>Cuma/Pazartesi dengesi</b> en üst düzeyde optimize edilir. Özel bir seçim yapmanıza gerek yoktur.
+                </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedPresetId('default')}
-                  className={`text-left p-2.5 rounded-xl border transition-all ${
-                    selectedPresetId === 'default'
-                      ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-200'
-                      : 'border-slate-200 bg-white hover:border-indigo-200'
-                  }`}
-                >
-                  <p className="text-xs font-bold text-slate-800">Kural Ekranındaki Ağırlıklar</p>
-                  <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">
-                    Kural & Kısıt Yapılandırması ekranında kaydedilen güncel soft ağırlıklar kullanılır.
-                  </p>
-                </button>
-                {FAIRNESS_PRESETS.map((preset) => {
-                  const isActive = preset.id === selectedPresetId;
-                  return (
+            </div>
+
+            {/* İsteğe Bağlı Gelişmiş Ağırlık Seçenekleri */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedPresets((v) => !v)}
+                className="text-[11px] font-bold text-slate-500 hover:text-indigo-600 flex items-center gap-1.5 transition-colors"
+              >
+                <span>⚙️ Gelişmiş Ağırlık Tercihleri (İsteğe Bağlı)</span>
+                <span>{showAdvancedPresets ? '▲' : '▼'}</span>
+              </button>
+
+              {showAdvancedPresets && (
+                <div className="mt-2.5 space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
-                      key={preset.id}
                       type="button"
-                      onClick={() => setSelectedPresetId(preset.id)}
+                      onClick={() => setSelectedPresetId('default')}
                       className={`text-left p-2.5 rounded-xl border transition-all ${
-                        isActive
+                        selectedPresetId === 'default'
                           ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-200'
                           : 'border-slate-200 bg-white hover:border-indigo-200'
                       }`}
                     >
-                      <p className={`text-xs font-bold ${isActive ? 'text-indigo-700' : 'text-slate-800'}`}>
-                        {preset.label}
+                      <p className="text-xs font-bold text-slate-800">Kural Ekranındaki Ağırlıklar</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                        Kural & Kısıt Yapılandırması ekranında kaydedilen güncel soft ağırlıklar kullanılır.
                       </p>
-                      <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">{preset.description}</p>
                     </button>
-                  );
-                })}
-              </div>
+                    {FAIRNESS_PRESETS.map((preset) => {
+                      const isActive = preset.id === selectedPresetId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setSelectedPresetId(preset.id)}
+                          className={`text-left p-2.5 rounded-xl border transition-all ${
+                            isActive
+                              ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-200'
+                              : 'border-slate-200 bg-white hover:border-indigo-200'
+                          }`}
+                        >
+                          <p className={`text-xs font-bold ${isActive ? 'text-indigo-700' : 'text-slate-800'}`}>
+                            {preset.label}
+                          </p>
+                          <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">{preset.description}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">

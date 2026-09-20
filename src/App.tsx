@@ -412,19 +412,27 @@ export const App: React.FC = () => {
    * Adalet devri yalnızca YAYINLANMIŞ çizelgelerle işler. Bekleyen taslak varsa
    * kullanıcı uyarılır (isteirse yine devam eder).
    */
+  const [schedulerStaffChangeMode, setSchedulerStaffChangeMode] = useState(false);
+
   const openSchedulerWithPublishCheck = () => {
+    setSchedulerStaffChangeMode(false);
     const drafts = state.savedPlans.filter((p) => p.status === 'draft' && !p.isArchived);
     if (drafts.length > 0) {
       const list = drafts
         .map((p) => `• ${shareHeadingForPlan(p.startDate)} (${p.startDate})`)
         .join('\n');
       const proceed = confirm(
-        `Yayınlanmamış çizelge var:\n\n${list}\n\n` +
-          'Adalet devri ve geçmiş nöbet sayıları için önce bunları "Yayınla" ile onaylamanız önerilir.\n\n' +
-          'Yine de yeni çizelge hesaplanmasını istiyor musunuz?'
+        `Arşivinizde onay bekleyen taslak çizelge bulunuyor:\n\n${list}\n\n` +
+          'İpucu: Eğer bu taslak eski bir denemeyse "Plan Arşivi & Geçmiş" penceresinden silebilirsiniz.\n\n' +
+          'Yeni çizelge planlama sihirbazını açmak istiyor musunuz?'
       );
       if (!proceed) return;
     }
+    setIsSchedulerOpen(true);
+  };
+
+  const openStaffChangeScheduler = () => {
+    setSchedulerStaffChangeMode(true);
     setIsSchedulerOpen(true);
   };
 
@@ -911,6 +919,7 @@ export const App: React.FC = () => {
                 savedPlans={state.savedPlans}
                 hardRules={state.rules.hard}
                 onOpenScheduler={openSchedulerWithPublishCheck}
+                onOpenStaffChangeScheduler={openStaffChangeScheduler}
                 onUpdatePlan={handleUpdatePlan}
                 onSelectPlanFromArchive={(planId) => {
                   const target = state.savedPlans.find((p) => p.id === planId);
@@ -1026,6 +1035,7 @@ export const App: React.FC = () => {
                 plan={state.currentPlan}
                 teachers={state.teachers}
                 areas={state.areas}
+                savedPlans={state.savedPlans}
               />
             )}
 
@@ -1036,6 +1046,7 @@ export const App: React.FC = () => {
                 teachers={state.teachers}
                 areas={state.areas}
                 calendar={state.calendar}
+                savedPlans={state.savedPlans}
               />
             )}
 
@@ -1110,6 +1121,7 @@ export const App: React.FC = () => {
       <SchedulingWizardModal
         isOpen={isSchedulerOpen}
         onClose={() => setIsSchedulerOpen(false)}
+        defaultStaffChangeMode={schedulerStaffChangeMode}
         teachers={state.teachers}
         areas={state.areas}
         calendar={state.calendar}

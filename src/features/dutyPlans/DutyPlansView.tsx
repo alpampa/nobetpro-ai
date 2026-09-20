@@ -76,6 +76,7 @@ interface DutyPlansViewProps {
   savedPlans?: DutyPlan[];
   hardRules: HardConstraints;
   onOpenScheduler: () => void;
+  onOpenStaffChangeScheduler?: () => void;
   onUpdatePlan: (plan: DutyPlan) => void;
   onSelectPlanFromArchive?: (planId: string) => void;
   /** Arşivden bir ayı açıp çıktı merkezine (yazdır / PDF) yönlendirir */
@@ -105,6 +106,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   savedPlans = [],
   hardRules,
   onOpenScheduler,
+  onOpenStaffChangeScheduler,
   onUpdatePlan,
   onSelectPlanFromArchive,
   onOpenExportForPlan,
@@ -796,6 +798,42 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   const schoolAdminUser = 'Okul Müdürü';
 
+  // Mevcut çizelge ile arşivdeki önceki planı birleştir (bölünmüş haftaları tek çizelgede toplar)
+  const candidateEarlierPlans = (savedPlans || []).filter(
+    (p) =>
+      p.id !== plan?.id &&
+      p.assignments.some((a) => !plan?.assignments.some((pa) => pa.date === a.date))
+  );
+
+  const handleMergeWithEarlierPlan = (earlierPlan: DutyPlan) => {
+    if (!plan) return;
+    const ok = confirm(
+      `"${earlierPlan.title}" (${formatDateTR(earlierPlan.startDate)} — ${formatDateTR(earlierPlan.endDate)}) çizelgesindeki görevler mevcut çizelgenizle birleştirilecektir.\n\n` +
+        `Böylece geçmiş haftalar ve güncel haftalar tek bir eksiksiz aylık çizelgede toplanacaktır.\n\nOnaylıyor musunuz?`
+    );
+    if (!ok) return;
+
+    const currentDates = new Set(plan.assignments.map((a) => a.date));
+    const earlierUnique = earlierPlan.assignments.filter((a) => !currentDates.has(a.date));
+    const allAssignments = [...earlierUnique, ...plan.assignments].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.areaName.localeCompare(b.areaName)
+    );
+
+    const minDate = allAssignments[0]?.date || plan.startDate;
+    const maxDate = allAssignments[allAssignments.length - 1]?.date || plan.endDate;
+
+    const merged: DutyPlan = {
+      ...plan,
+      startDate: minDate < plan.startDate ? minDate : plan.startDate,
+      endDate: maxDate > plan.endDate ? maxDate : plan.endDate,
+      assignments: allAssignments,
+      updatedAt: new Date().toISOString(),
+    };
+
+    onUpdatePlan(merged);
+    alert('Çizelgeler başarıyla birleştirildi! Artık tüm haftalar tek bir çizelgede eksiksiz yer almaktadır.');
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header Bar */}
@@ -876,6 +914,27 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             icon={<RefreshCw className={`w-4 h-4 text-indigo-600 ${isGeneratingAlternative ? 'animate-spin' : ''}`} />}
           >
             {isGeneratingAlternative ? 'Alternatif Üretiliyor...' : 'Alternatif Çizelge Üret'}
+          </Button>
+          {candidateEarlierPlans.length > 0 && (
+            <Button
+              onClick={() => handleMergeWithEarlierPlan(candidateEarlierPlans[0])}
+              variant="outline"
+              size="sm"
+              icon={<Sparkles className="w-4 h-4 text-emerald-600" />}
+              className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
+              title="Arşivdeki önceki haftaları bu çizelgeye katar ve tek bir tam aylık çizelge yapar"
+            >
+              🔗 Önceki Çizelgeyle Birleştir
+            </Button>
+          )}
+          <Button
+            onClick={onOpenStaffChangeScheduler || onOpenScheduler}
+            variant="outline"
+            size="sm"
+            icon={<RefreshCw className="w-4 h-4 text-indigo-600" />}
+            title="Geçmiş haftaları kilitler, seçilen tarihten itibaren kalan haftaları güncel kadroya göre yeniden dağıtır"
+          >
+            🔄 Kadro Değişimi: Kalanı Planla
           </Button>
           <Button
             onClick={onOpenScheduler}
@@ -2113,6 +2172,20 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                           size="sm"
                         >
                           Görüntüle & Yükle
+                        </Button>
+                      )}
+                      {!isActive && plan && (
+                        <Button
+                          onClick={() => {
+                            handleMergeWithEarlierPlan(p);
+                            setIsArchiveModalOpen(false);
+                          }}
+                          variant="outline"
+                          size="sm"
+                          className="border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                          title="Bu plandaki görevleri mevcut açık çizelgeyle birleştirir"
+                        >
+                          🔗 Mevcut Çizelgeyle Birleştir
                         </Button>
                       )}
                       {p.status === 'draft' && (
