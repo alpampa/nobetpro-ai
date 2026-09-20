@@ -125,7 +125,9 @@ function repairWeeklyCoverage(
   teacherMap: Map<string, Teacher>,
   teacherBlockOf: (id: string) => string,
   canTeacherTake: (id: string, target: DutyAssignment) => boolean,
-  teacherScore: (id: string) => number
+  teacherScore: (id: string) => number,
+  /** Önceki onaylı planın son haftasında çift nöbet tutmuş öğretmen ID'leri (G9 için) */
+  prevPlanDoubleTeachers?: Set<string>
 ): number {
   const staff = teachers.filter(
     (t) => t.active && t.role !== 'Müdür Yardımcısı' && !isSingleAreaBlock(teacherBlockOf(t.id))
@@ -192,10 +194,13 @@ function repairWeeklyCoverage(
           // öğretmen kendi nöbetini devredince ESKİ nöbeti kalkar. Bu yüzden adımlar yalnızca
           // temel kurallarla (müsaitlik/izin/muafiyet/sabit alan/birim) süzülür; ardından
           // zincir bir bütün olarak uygulanıp ihlal puanı kontrol edilir, artarsa geri alınır.
+          const isFirstWeek = wk === weekKeys[0];
+          /** G9 için: önceki planda bu hafta (ilk hafta) çift nöbet tutmuş adaylar son çare */
+          const normalTargets: string[] = [];
+          const fallbackTargets: string[] = [];
           const parent = new Map<string, { from: string; assignment: DutyAssignment }>();
           const visited = new Set<string>([zero.id]);
           const queue: string[] = [zero.id];
-          const targets: string[] = [];
 
           while (queue.length > 0) {
             const cur = queue.shift() as string;
@@ -207,10 +212,20 @@ function repairWeeklyCoverage(
               if (!candidate) continue;
               visited.add(other.id);
               parent.set(other.id, { from: cur, assignment: candidate });
-              if (duties.length >= 2) targets.push(other.id);
-              else queue.push(other.id);
+              if (duties.length >= 2) {
+                // G9: İlk haftada önceki planda çift nöbet tutmuşsa düşük önceliğe al
+                if (isFirstWeek && prevPlanDoubleTeachers?.has(other.id)) {
+                  fallbackTargets.push(other.id);
+                } else {
+                  normalTargets.push(other.id);
+                }
+              } else {
+                queue.push(other.id);
+              }
             }
           }
+          // Önce G9'u ihlal etmeyen adaylar; hiç yoksa fallback kabul edilir
+          const targets = normalTargets.length > 0 ? normalTargets : fallbackTargets;
 
           if (targets.length === 0) continue;
 
@@ -659,7 +674,8 @@ export function repairPlanRotations(
   plan: DutyPlan,
   teachers: Teacher[],
   areas: DutyArea[],
-  _rules: DutyRuleConfig
+  _rules: DutyRuleConfig,
+  savedPlans?: DutyPlan[]
 ): DutyPlan {
   if (!plan || !Array.isArray(plan.assignments) || plan.assignments.length === 0) return plan;
 
@@ -843,6 +859,41 @@ export function repairPlanRotations(
 
   const MAX_ITER = 400;
 
+  // G9: Önceki onaylı planların son haftasında çift nöbet tutmuş öğretmenleri tespit et.
+  // Bu set, repairWeeklyCoverage içinde ilk haftada çift nöbet hedef seçimini kısıtlar.
+  const prevPlanDoubleTeachers = new Set<string>();
+  if (savedPlans && savedPlans.length > 0 && plan.assignments.length > 0) {
+    const planFirstDate = plan.assignments
+      .map((a) => a.date)
+      .filter(Boolean)
+      .sort()[0];
+    if (planFirstDate) {
+      const dayBefore = new Date(planFirstDate + 'T00:00:00');
+      dayBefore.setDate(dayBefore.getDate() - 1);
+      const dayBeforeStr = dayBefore.toISOString().slice(0, 10);
+
+      // Geçmiş planlardan plan başlangıcından önceki atamaları haftaya göre topla
+      const pastWeekCount: Record<string, Record<string, number>> = {};
+      for (const sp of savedPlans) {
+        for (const a of sp.assignments || []) {
+          if (!a.teacherId || a.teacherId === 'unassigned') continue;
+          if (!a.date || a.date > dayBeforeStr) continue;
+          const dt = new Date(a.date + 'T00:00:00');
+          const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+          if (!pastWeekCount[a.teacherId]) pastWeekCount[a.teacherId] = {};
+          pastWeekCount[a.teacherId][wk] = (pastWeekCount[a.teacherId][wk] || 0) + 1;
+        }
+      }
+      // En son haftada 2+ nöbet = çift nöbet
+      for (const [tid, wkCounts] of Object.entries(pastWeekCount)) {
+        const lastWk = Object.keys(wkCounts).sort().pop();
+        if (lastWk && (wkCounts[lastWk] || 0) >= 2) {
+          prevPlanDoubleTeachers.add(tid);
+        }
+      }
+    }
+  }
+
   // 1) HAFTALIK KAPSAMA ADALETİ: "herkese 1 nöbet vermeden çift nöbet yok"
   //    (Burada alan rotasyonu puanı KULLANILMAZ; kapsama her şeyden önce gelir.)
   repairWeeklyCoverage(
@@ -851,7 +902,8 @@ export function repairPlanRotations(
     teacherMap,
     teacherBlockOf,
     canTeacherTake,
-    baseScore
+    baseScore,
+    prevPlanDoubleTeachers
   );
 
   // 1b) DÖNEM & KÜMÜLATİF NÖBET DENGESİ: Geçmiş onaylı nöbetler varsa (totalPastDuties > 0)

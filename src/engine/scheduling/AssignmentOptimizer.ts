@@ -23,7 +23,8 @@ export class AssignmentOptimizer {
     const plan = ConstraintSolver.solve(options, teachers, areas, calendar, rules);
     // Yük-nötr takas onarımı: çok alanlı birimlerde "aynı hafta aynı alan" ve "üst üste gün"
     // ihlallerini, nöbet sayılarını değiştirmeden düzeltir (adalet korunur).
-    return repairPlanRotations(plan, teachers, areas, rules);
+    // savedPlans geçirilerek G9 (üst üste çift nöbet yasağı) plan sınırları arasında da korunur.
+    return repairPlanRotations(plan, teachers, areas, rules, options.savedPlans);
   }
 
   static generateAlternativePlan(
@@ -35,6 +36,6 @@ export class AssignmentOptimizer {
     excludedSignatures?: string[]
   ): DutyPlan {
     const plan = ConstraintSolver.solveAlternative(options, teachers, areas, calendar, rules, excludedSignatures);
-    return repairPlanRotations(plan, teachers, areas, rules);
+    return repairPlanRotations(plan, teachers, areas, rules, options.savedPlans);
   }
 }
