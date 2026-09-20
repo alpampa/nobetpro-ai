@@ -803,6 +803,14 @@ export class ConstraintSolver {
         assign(candidates[0], slot);
       });
 
+      const varSeed = options.variationIndex || 0;
+      const variationTieBreaker = (a: Teacher, b: Teacher) => {
+        if (!varSeed) return a.name.localeCompare(b.name, 'tr');
+        const hA = (a.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (varSeed + 13)) % 997;
+        const hB = (b.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (varSeed + 13)) % 997;
+        return hA - hB || a.name.localeCompare(b.name, 'tr');
+      };
+
       // FAZ 2B — KENDİ BİRİMİ İÇİNDE DESTEK: kotası dolmamış öğretmenler aynı birimdeki
       // (blok içi) taşan yuvaları devralır. Blok dışına çıkılamaz (birim izolasyonu).
       weekSlots
@@ -811,10 +819,16 @@ export class ConstraintSolver {
           const candidates = validTeachers.filter((t) => canAssign(t, slot));
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) =>
-              remainingQuota(b) - remainingQuota(a) ||
-              dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0)
+            (a, b) => {
+              const aTot = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
+              const bTot = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
+              if (aTot !== bTot) return aTot - bTot;
+              return (
+                remainingQuota(b) - remainingQuota(a) ||
+                dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+                variationTieBreaker(a, b)
+              );
+            }
           );
           assign(candidates[0], slot);
         });
@@ -828,12 +842,18 @@ export class ConstraintSolver {
           );
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) =>
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
-              doubleDutyRank(a) - doubleDutyRank(b) ||
-              getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
-              remainingQuota(b) - remainingQuota(a) ||
-              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
+            (a, b) => {
+              const aTot = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
+              const bTot = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
+              if (aTot !== bTot) return aTot - bTot;
+              return (
+                doubleDutyRank(a) - doubleDutyRank(b) ||
+                getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
+                remainingQuota(b) - remainingQuota(a) ||
+                dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+                variationTieBreaker(a, b)
+              );
+            }
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);
@@ -854,11 +874,17 @@ export class ConstraintSolver {
           );
           if (candidates.length === 0) return;
           candidates.sort(
-            (a, b) =>
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
-              doubleDutyRank(a) - doubleDutyRank(b) ||
-              remainingQuota(b) - remainingQuota(a) ||
-              dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
+            (a, b) => {
+              const aTot = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
+              const bTot = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
+              if (aTot !== bTot) return aTot - bTot;
+              return (
+                doubleDutyRank(a) - doubleDutyRank(b) ||
+                remainingQuota(b) - remainingQuota(a) ||
+                dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
+                variationTieBreaker(a, b)
+              );
+            }
           );
           assign(candidates[0], slot);
           forcedSlots.add(slot.key);

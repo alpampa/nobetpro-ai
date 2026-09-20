@@ -10,6 +10,9 @@ import {
   Building2,
   Mail,
   Link,
+  Sparkles,
+  Wand2,
+  RefreshCw,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent } from '../../types';
@@ -135,13 +138,12 @@ interface ExportHubViewProps {
    * Öğretmen ekranında okul idaresi onay kartı (onay kodu) açılır.
    */
   adminRequestId?: string;
-  /**
-   * KİŞİSEL GÖRÜNÜM
-   * ---------------
-   * Paylaşılan bağlantıda `#cizelge=<planId>&t=<teacherId>` varsa dolar.
-   * Öğretmen ekranın en üstünde KENDİ nöbet günlerini özet kartında görür.
-   */
+  /** KİŞİSEL GÖRÜNÜM — Paylaşılan bağlantıda `#cizelge=<planId>&t=<teacherId>` varsa dolar. */
   focusTeacherId?: string;
+  /** Yeniden planlama sihirbazını doğrudan açar */
+  onOpenScheduler?: () => void;
+  /** Çıktı/Rapor ekranındayken anında farklı bir adil senaryo/alternatif çizelge hesaplar */
+  onRegenerateAlternative?: () => void;
 }
 
 /**
@@ -194,6 +196,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
   teacherView = false,
   focusTeacherId,
   adminRequestId,
+  onOpenScheduler,
+  onRegenerateAlternative,
 }) => {
   // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -1026,6 +1030,27 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           >
             {exportingPdf ? 'PDF hazırlanıyor…' : 'PDF İndir (tek dosya)'}
           </Button>
+          {onRegenerateAlternative && (
+            <Button
+              onClick={onRegenerateAlternative}
+              variant="secondary"
+              size="sm"
+              icon={<Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />}
+              className="bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100 font-bold"
+            >
+              ✨ Alternatif Dağıtım Üret
+            </Button>
+          )}
+          {onOpenScheduler && (
+            <Button
+              onClick={onOpenScheduler}
+              variant="outline"
+              size="sm"
+              icon={<Wand2 className="w-4 h-4 text-indigo-600" />}
+            >
+              ⚡ Yeniden Hesapla (Sihirbaz)
+            </Button>
+          )}
           <Button
             onClick={handlePrint}
             variant="outline"
@@ -1531,7 +1556,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                           }
                         });
                       });
-                    const past = earlierDates.size;
+                    const past = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
                     return (
                       <tr key={t.id}>
                         <td className="border border-black py-1 px-1">{idx + 1}</td>

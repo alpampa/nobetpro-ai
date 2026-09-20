@@ -39,6 +39,7 @@ import {
 import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl } from './lib/utils';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from './lib/pdfExport';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile, AuditLog } from './types';
+import { AssignmentOptimizer, computePlanSignature } from './engine/scheduling/AssignmentOptimizer';
 import { ViolationEngine } from './engine/scheduling/ViolationEngine';
 import {
   performYearRollover,
@@ -283,6 +284,53 @@ export const App: React.FC = () => {
     }));
 
     setActiveTab('dutyPlans');
+  };
+
+  const handleRegenerateAlternativeFromExportHub = () => {
+    if (!state.currentPlan) return;
+    const currentPlan = state.currentPlan;
+    const currentSig = currentPlan.signature || computePlanSignature(currentPlan);
+    const earlierPlans = (state.savedPlans || []).filter((p) => p.id !== currentPlan.id);
+    const randomVariation = Math.floor(Math.random() * 25) + 1;
+
+    const syncedTeachers = state.teachers.map((t) => {
+      const earlierDates = new Set<string>();
+      earlierPlans.forEach((p) => {
+        p.assignments?.forEach((a) => {
+          if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
+            earlierDates.add(a.date);
+          }
+        });
+      });
+      const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+      return { ...t, totalPastDuties: pastCount };
+    });
+
+    const alternativePlan = AssignmentOptimizer.generateAlternativePlan(
+      {
+        title: currentPlan.title,
+        startDate: currentPlan.startDate,
+        endDate: currentPlan.endDate,
+        includeWeekends: currentPlan.includeWeekends,
+        selectedAreaIds: state.areas.map((a) => a.id),
+        savedPlans: earlierPlans,
+        variationIndex: randomVariation,
+      },
+      syncedTeachers,
+      state.areas,
+      state.calendar,
+      state.rules,
+      [currentSig]
+    );
+
+    alternativePlan.academicYear = currentPlan.academicYear;
+    alternativePlan.semester = currentPlan.semester;
+    alternativePlan.status = 'draft';
+
+    setState((prev) => ({
+      ...prev,
+      currentPlan: alternativePlan,
+    }));
   };
 
   // Öğretmen Görüldü Onayı
@@ -1047,6 +1095,8 @@ export const App: React.FC = () => {
                 areas={state.areas}
                 calendar={state.calendar}
                 savedPlans={state.savedPlans}
+                onOpenScheduler={() => setIsSchedulerOpen(true)}
+                onRegenerateAlternative={handleRegenerateAlternativeFromExportHub}
               />
             )}
 

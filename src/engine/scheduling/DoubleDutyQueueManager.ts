@@ -1,12 +1,13 @@
 import { Teacher, DoubleDutyState } from '../../types';
 
 export function isFirstGradeTeacher(t: Teacher): boolean {
-  const text = `${t.branch || ''} ${t.fixedBlock || ''} ${t.name || ''}`.toLowerCase();
+  const text = `${t.branch || ''} ${t.sinifSube || ''} ${t.fixedBlock || ''} ${t.name || ''}`.toLowerCase();
   return (
     text.includes('1. sınıf') ||
     text.includes('1.sınıf') ||
     text.includes('1-a') || text.includes('1-b') || text.includes('1-c') || text.includes('1-d') ||
-    text.includes('1/a') || text.includes('1/b') || text.includes('1/c') || text.includes('1/d')
+    text.includes('1/a') || text.includes('1/b') || text.includes('1/c') || text.includes('1/d') ||
+    /\b1[a-d]\b/i.test(text)
   );
 }
 
