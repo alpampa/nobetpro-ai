@@ -13,7 +13,7 @@ import {
   Printer,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { DutyPlan, Teacher, DutyArea, SchoolProfile } from '../../types';
+import { DutyPlan, Teacher, DutyArea, SchoolProfile, DutyAssignment } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -85,19 +85,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
 
     // Yalnızca ONAYLANMIŞ (published) geçmiş çizelgelerden, mevcut planın BAŞLANGICINDAN ÖNCEKİ
-    // gerçek görev yapılan süreler toplanır. Taslaklar veya bu planda zaten bulunan tarihler ASLA eklenmez.
-    const earlierPublishedDuties = (savedPlans || [])
+    // gerçek görev yapılan süreler toplanır.
+    // Tarih bazında tekilleştirme: Arşivde birden fazla onaylı plan olsa bile aynı öğretmene
+    // aynı tarihte mükerrer sayım yapılmasını engeller.
+    const earlierPublishedDates = new Set<string>();
+    (savedPlans || [])
       .filter((p) => p.id !== plan.id && p.status === 'published')
-      .flatMap((p) =>
-        p.assignments.filter(
-          (a) =>
+      .forEach((p) => {
+        p.assignments.forEach((a) => {
+          if (
             a.teacherId === t.id &&
             a.date < plan.startDate &&
             !duties.some((cd) => cd.date === a.date)
-        )
-      );
+          ) {
+            earlierPublishedDates.add(a.date);
+          }
+        });
+      });
 
-    const pastDutyCount = earlierPublishedDuties.length;
+    const pastDutyCount = earlierPublishedDates.size;
     const cumulativeTotal = duties.length + pastDutyCount;
 
     return {
@@ -211,17 +217,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       const currentMonthDuties = plan.assignments.filter(
         (a) => a.teacherId === t.id && a.date.slice(0, 7) === effectiveMonth
       );
-      const otherMonthDuties = (savedPlans || [])
+      // Diğer onaylı planlardan aynı ay içindeki görev yapılan günler (tarihe göre tekil)
+      const otherMonthDates = new Set<string>();
+      const otherMonthDuties: DutyAssignment[] = [];
+      (savedPlans || [])
         .filter((p) => p.id !== plan.id && p.status === 'published')
-        .flatMap((p) =>
-          p.assignments.filter(
-            (a) =>
+        .forEach((p) => {
+          p.assignments.forEach((a) => {
+            if (
               a.teacherId === t.id &&
               a.date.slice(0, 7) === effectiveMonth &&
               a.date < plan.startDate &&
-              !currentMonthDuties.some((cmd) => cmd.date === a.date)
-          )
-        );
+              !currentMonthDuties.some((cmd) => cmd.date === a.date) &&
+              !otherMonthDates.has(a.date)
+            ) {
+              otherMonthDates.add(a.date);
+              otherMonthDuties.push(a);
+            }
+          });
+        });
       const duties = [...currentMonthDuties, ...otherMonthDuties];
       const weeklyDuties: Record<string, number> = {};
       duties.forEach((d) => {
@@ -230,15 +244,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       });
       const dutyWeeks = Object.keys(weeklyDuties).length;
 
-      // Geçmiş aylardaki onaylı nöbetler (seçili aydan önceki onaylı aylar)
-      const pastMonthDuties = (savedPlans || [])
+      // Geçmiş aylardaki onaylı nöbetler (seçili aydan önceki onaylı aylar - tarihe göre tekil)
+      const pastMonthsDates = new Set<string>();
+      (savedPlans || [])
         .filter((p) => p.id !== plan.id && p.status === 'published')
-        .flatMap((p) =>
-          p.assignments.filter(
-            (a) => a.teacherId === t.id && a.date.slice(0, 7) < effectiveMonth
-          )
-        );
-      const pastDuties = pastMonthDuties.length;
+        .forEach((p) => {
+          p.assignments.forEach((a) => {
+            if (a.teacherId === t.id && a.date.slice(0, 7) < effectiveMonth) {
+              pastMonthsDates.add(a.date);
+            }
+          });
+        });
+      const pastDuties = pastMonthsDates.size;
       const semesterTotal = duties.length + pastDuties;
 
       return {

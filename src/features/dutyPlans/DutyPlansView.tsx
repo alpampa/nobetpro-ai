@@ -823,6 +823,12 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     const earlierUnique = earlierPlan.assignments.filter(
       (a) => a.date < plan.startDate && !currentDates.has(a.date)
     );
+
+    if (earlierUnique.length === 0) {
+      alert('Seçilen çizelgede mevcut planınızdan öncesine ait birleştirilecek yeni bir görev bulunamadı.');
+      return;
+    }
+
     const allAssignments = [...earlierUnique, ...plan.assignments].sort(
       (a, b) => a.date.localeCompare(b.date) || a.areaName.localeCompare(b.areaName)
     );
@@ -2182,7 +2188,12 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                           Görüntüle & Yükle
                         </Button>
                       )}
-                      {!isActive && plan && (
+                      {!isActive &&
+                        plan &&
+                        p.status === 'published' &&
+                        p.assignments.some(
+                          (a) => a.date < plan.startDate && !plan.assignments.some((pa) => pa.date === a.date)
+                        ) && (
                         <Button
                           onClick={() => {
                             handleMergeWithEarlierPlan(p);
