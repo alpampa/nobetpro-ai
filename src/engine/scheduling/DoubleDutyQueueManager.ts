@@ -1,14 +1,26 @@
 import { Teacher, DoubleDutyState } from '../../types';
 
+export function getGradeLevel(t: Teacher): number {
+  const branch = (t.branch || '').toLowerCase();
+  const sube = (t.sinifSube || '').toLowerCase();
+  
+  if (t.fixedBlock === 'Okul Öncesi' || branch.includes('anasınıfı') || branch.includes('okul öncesi')) return -1;
+  if (t.fixedBlock === 'Özel Eğitim' || branch.includes('özel eğitim')) return -1;
+
+  // Sınıf öğretmeni veya İlkokul bloğundaysa sınıf seviyesini bulalım
+  const text = `${branch} ${sube}`.toLowerCase();
+  
+  // Önce açıkça 4, 3, 2, 1 arıyoruz
+  if (text.includes('4.') || text.includes('4-') || text.includes('4/') || /\b4[a-z]\b/i.test(text)) return 4;
+  if (text.includes('3.') || text.includes('3-') || text.includes('3/') || /\b3[a-z]\b/i.test(text)) return 3;
+  if (text.includes('2.') || text.includes('2-') || text.includes('2/') || /\b2[a-z]\b/i.test(text)) return 2;
+  if (text.includes('1.') || text.includes('1-') || text.includes('1/') || /\b1[a-z]\b/i.test(text)) return 1;
+
+  return 0; // Branş öğretmenleri veya numarası bulunamayanlar
+}
+
 export function isFirstGradeTeacher(t: Teacher): boolean {
-  const text = `${t.branch || ''} ${t.sinifSube || ''} ${t.fixedBlock || ''} ${t.name || ''}`.toLowerCase();
-  return (
-    text.includes('1. sınıf') ||
-    text.includes('1.sınıf') ||
-    text.includes('1-a') || text.includes('1-b') || text.includes('1-c') || text.includes('1-d') ||
-    text.includes('1/a') || text.includes('1/b') || text.includes('1/c') || text.includes('1/d') ||
-    /\b1[a-d]\b/i.test(text)
-  );
+  return getGradeLevel(t) === 1;
 }
 
 export class DoubleDutyQueueManager {
@@ -37,12 +49,16 @@ export class DoubleDutyQueueManager {
 
     Object.keys(blockGroups).forEach((block) => {
       if (!this.states[block]) {
-        // Sort deterministically: 1st grade teachers go LAST in double duty queue
+        // Sort deterministically: 4 -> 3 -> 2 -> 1, then by past duties, then alphabetical
         const teacherIds = blockGroups[block]
           .sort((a, b) => {
-            const aIs1 = isFirstGradeTeacher(a) ? 1 : 0;
-            const bIs1 = isFirstGradeTeacher(b) ? 1 : 0;
-            if (aIs1 !== bIs1) return aIs1 - bIs1;
+            if (block === 'İlkokul') {
+              const gradeA = getGradeLevel(a);
+              const gradeB = getGradeLevel(b);
+              if (gradeA !== gradeB) {
+                return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
+              }
+            }
             return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
           })
           .map((t) => t.id);

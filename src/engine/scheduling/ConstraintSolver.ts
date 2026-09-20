@@ -8,7 +8,7 @@ import {
 } from '../../types';
 import { generateId, getDayNameTR, getWeekNumber, toLocalDateISO } from '../../lib/utils';
 import { hasFullWeekExemption, isExemptOnDay } from '../../lib/exemption';
-import { DoubleDutyQueueManager, isFirstGradeTeacher } from './DoubleDutyQueueManager';
+import { DoubleDutyQueueManager, getGradeLevel } from './DoubleDutyQueueManager';
 import { FairnessCalculator } from './FairnessCalculator';
 import { ExplanationGenerator } from './ExplanationGenerator';
 import { ScheduleValidator, ValidationReport } from './ScheduleValidator';
@@ -897,11 +897,14 @@ export class ConstraintSolver {
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) => {
-            // 1. sınıf öğretmenleri çift nöbette EN SON kalsın (herkes çift nöbet tamamlayana kadar)
-            const aIs1st = isFirstGradeTeacher(a) ? 1 : 0;
-            const bIs1st = isFirstGradeTeacher(b) ? 1 : 0;
-            if (aIs1st !== bIs1st) return aIs1st - bIs1st;
-
+            // Sınıf hiyerarşisi: İlkokul'da açık yuvalar dolarken 4. sınıflar en önde, 1. sınıflar en sonda çift nöbet alır
+            if (slot.area.block === 'İlkokul' || (!slot.area.block && slot.area.name.toLowerCase().includes('ilkokul'))) {
+              const gradeA = getGradeLevel(a);
+              const gradeB = getGradeLevel(b);
+              if (gradeA !== gradeB) {
+                return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
+              }
+            }
             // Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte az nöbet tutana yüksek öncelik)
             const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
             const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
@@ -1929,11 +1932,15 @@ export class ConstraintSolver {
       const baseShare = Math.floor(slotsForBlock / count);
       const remainder = slotsForBlock % count;
 
-      // Sort by totalPastDuties ASCENDING; 1st grade teachers go LAST so non-1st grade teachers get extra/double duties first
+      // Sort by totalPastDuties ASCENDING; and for İlkokul, double duties go from 4th grade down to 1st grade
       const sortedByPast = [...bTeachers].sort((a, b) => {
-        const aIs1 = isFirstGradeTeacher(a) ? 1 : 0;
-        const bIs1 = isFirstGradeTeacher(b) ? 1 : 0;
-        if (aIs1 !== bIs1) return aIs1 - bIs1; // 1st grade teachers go LAST
+        if (block === 'İlkokul') {
+          const gradeA = getGradeLevel(a);
+          const gradeB = getGradeLevel(b);
+          if (gradeA !== gradeB) {
+            return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
+          }
+        }
         return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
       });
 

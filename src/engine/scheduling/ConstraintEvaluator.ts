@@ -1,5 +1,5 @@
 import { Teacher, DutyArea, HardConstraints, SoftConstraints } from '../../types';
-import { isFirstGradeTeacher } from './DoubleDutyQueueManager';
+import { getGradeLevel } from './DoubleDutyQueueManager';
 import { isExemptOnDay } from '../../lib/exemption';
 
 export interface EvaluatorContext {
@@ -229,13 +229,21 @@ export class ConstraintEvaluator {
           reasons.push('Bu dönem henüz çift nöbet tutmadı (Dönüşümlü çift nöbet önceliği)');
         }
 
-        // 1. SINIF ÖĞRETMENLERİ ÇİFT NÖBET KURALI:
-        // 1. sınıf öğretmenlerine ilk haftadan çift nöbet yazılmaz ve en son çift nöbet verilir.
-        if (isFirstGradeTeacher(teacher)) {
-          if (weekNum === 1) {
-            score -= 500000; // 1. haftada 1. sınıf öğretmenine çift nöbet yazılmasını engeller
-          } else {
-            score -= 100000; // Diğer haftalarda da 1. sınıf öğretmenleri tüm kadro tamamlanana kadar en son çift nöbet alır
+        // SINIF HİYERARŞİSİ (ÇİFT NÖBET KURALI):
+        // 4. sınıflar en önce, 1. sınıflar en son çift nöbet alır.
+        const gradeLevel = getGradeLevel(teacher);
+        if (gradeLevel > 0) {
+          // 4. sınıf = 0 ceza
+          // 3. sınıf = -100,000
+          // 2. sınıf = -200,000
+          // 1. sınıf = -500,000 (ilk hafta çok daha ağır ceza)
+          const penaltyBase = (4 - gradeLevel) * 100000;
+          if (penaltyBase > 0) {
+            if (gradeLevel === 1 && weekNum === 1) {
+              score -= 500000; // 1. sınıflar ilk hafta hiç almasın
+            } else {
+              score -= penaltyBase;
+            }
           }
         }
       } else {
