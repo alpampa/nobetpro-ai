@@ -523,6 +523,9 @@ export class ConstraintSolver {
     // kalır; çift nöbet sayısı az olan öğretmen öne alınır. Böylece aynı kişiye üst üste çift
     // nöbet yazılmaz ve çift nöbet yükü dönem boyunca dengelenir.
     const doubleDutyCount: Record<string, number> = {};
+    for (const t of validTeachers) {
+      doubleDutyCount[t.id] = t.totalPastDoubleDuties || 0;
+    }
     const doubleDutyLastWeek: Record<string, string> = {};
 
     // --- GEÇMİŞ ONAYLI PLANLARDAN ÇİFT NÖBET BİLGİSİNİ YÜKLE (G9 için zorunlu) ---
