@@ -52,6 +52,9 @@ export class DoubleDutyQueueManager {
         // Sort deterministically: 4 -> 3 -> 2 -> 1, then by past duties, then alphabetical
         const teacherIds = blockGroups[block]
           .sort((a, b) => {
+            const diffPast = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+            if (diffPast !== 0) return diffPast;
+            
             if (block === 'İlkokul') {
               const gradeA = getGradeLevel(a);
               const gradeB = getGradeLevel(b);
@@ -59,7 +62,7 @@ export class DoubleDutyQueueManager {
                 return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
               }
             }
-            return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
+            return a.name.localeCompare(b.name, 'tr');
           })
           .map((t) => t.id);
 

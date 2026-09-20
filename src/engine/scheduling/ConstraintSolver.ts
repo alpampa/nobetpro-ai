@@ -1949,6 +1949,9 @@ export class ConstraintSolver {
 
       // Sort by totalPastDuties ASCENDING; and for İlkokul, double duties go from 4th grade down to 1st grade
       const sortedByPast = [...bTeachers].sort((a, b) => {
+        const diffPast = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+        if (diffPast !== 0) return diffPast;
+
         if (block === 'İlkokul') {
           const gradeA = getGradeLevel(a);
           const gradeB = getGradeLevel(b);
@@ -1956,8 +1959,6 @@ export class ConstraintSolver {
             return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
           }
         }
-        const diffPast = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
-        if (diffPast !== 0) return diffPast;
         if (options.variationIndex) {
           const hA = (a.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (options.variationIndex + 23)) % 991;
           const hB = (b.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (options.variationIndex + 23)) % 991;
