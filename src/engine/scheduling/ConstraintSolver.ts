@@ -1941,7 +1941,14 @@ export class ConstraintSolver {
             return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
           }
         }
-        return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
+        const diffPast = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+        if (diffPast !== 0) return diffPast;
+        if (options.variationIndex) {
+          const hA = (a.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (options.variationIndex + 23)) % 991;
+          const hB = (b.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (options.variationIndex + 23)) % 991;
+          return hA - hB || a.name.localeCompare(b.name, 'tr');
+        }
+        return a.name.localeCompare(b.name, 'tr');
       });
 
       sortedByPast.forEach((t, index) => {
@@ -2174,7 +2181,14 @@ export class ConstraintSolver {
           }
 
           // Tier 5: Past Duties / Deterministic Equity
-          return (a.totalPastDuties || 0) - (b.totalPastDuties || 0) || a.name.localeCompare(b.name, 'tr');
+          const diffPast = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+          if (diffPast !== 0) return diffPast;
+          if (options.variationIndex) {
+            const hA = (a.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (options.variationIndex + 17)) % 997;
+            const hB = (b.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (options.variationIndex + 17)) % 997;
+            return hA - hB || a.name.localeCompare(b.name, 'tr');
+          }
+          return a.name.localeCompare(b.name, 'tr');
         });
 
         for (const t of candidateTeachers) {
