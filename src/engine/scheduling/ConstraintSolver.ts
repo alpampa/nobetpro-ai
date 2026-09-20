@@ -238,6 +238,21 @@ export class ConstraintSolver {
       if (t.lastAssignedAreaType) lastAssignedAreaType[t.id] = t.lastAssignedAreaType;
     });
 
+    if (options.savedPlans) {
+      const published = options.savedPlans.filter((p) => p.status === 'published');
+      const allPast: DutyAssignment[] = [];
+      published.forEach((p) => allPast.push(...p.assignments));
+      allPast.sort((a, b) => a.date.localeCompare(b.date));
+      allPast.forEach((a) => {
+        if (a.teacherId && a.date < options.startDate) {
+          lastAssignedAreaId[a.teacherId] = a.areaId;
+          const area = areas.find((ar) => ar.id === a.areaId);
+          if (area) lastAssignedAreaType[a.teacherId] = area.type;
+          lastDutyDate[a.teacherId] = a.date;
+        }
+      });
+    }
+
     const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
 
     const quota: Record<string, number> = {};

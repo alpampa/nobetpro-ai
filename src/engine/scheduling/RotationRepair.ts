@@ -454,7 +454,8 @@ function repairPeriodDutyBalance(
 function realignTwoAreaBlocks(
   assignments: DutyAssignment[],
   teacherMap: Map<string, Teacher>,
-  areas: DutyArea[]
+  areas: DutyArea[],
+  savedPlans?: DutyPlan[]
 ): number {
   const blockAreaList = new Map<string, DutyArea[]>();
   areas.forEach((a) => {
@@ -466,6 +467,22 @@ function realignTwoAreaBlocks(
 
   const byId = new Map(assignments.map((a) => [a.id, a]));
   const areaById = new Map(areas.map((a) => [a.id, a]));
+  
+  const lastPastArea = new Map<string, string>();
+  if (savedPlans) {
+    const published = savedPlans.filter((p) => p.status === 'published');
+    const allPast: DutyAssignment[] = [];
+    published.forEach((p) => allPast.push(...p.assignments));
+    allPast.sort((a, b) => a.date.localeCompare(b.date));
+    
+    // Yalnızca mevcut planın ilk tarihinden öncekileri dikkate al (Geçmiş haftaların son alanı)
+    const firstDate = assignments.length > 0 ? assignments.map(a => a.date).sort()[0] : '9999-99-99';
+    
+    allPast.forEach((a) => {
+      if (a.teacherId && a.date < firstDate) lastPastArea.set(a.teacherId, a.areaId);
+    });
+  }
+
   let realignedBlocks = 0;
 
   blockAreaList.forEach((blockAreas, block) => {
@@ -517,8 +534,20 @@ function realignTwoAreaBlocks(
 
       for (let i = 0; i < teacherIds.length; i += 1) {
         const id = teacherIds[i];
-        const startWithA = (mask & (1 << i)) === 0;
         const s = seq[id];
+        
+        let startWithA = (mask & (1 << i)) === 0;
+        
+        const lastArea = lastPastArea.get(id);
+        if (lastArea && s.length > 0) {
+          const isLastA = (lastArea === areaA.id);
+          const isLastB = (lastArea === areaB.id);
+          if (isLastA || isLastB) {
+            const requiredStartWithA = isLastB; // If last was B, must start with A
+            if (startWithA !== requiredStartWithA) return false; // Budama: geçmiş planın paritesine uymayan varyasyonları doğrudan reddet
+          }
+        }
+
         for (let k = 0; k < s.length; k += 1) {
           const slot = s[k];
           const ar = areaById.get(slot.areaId);
@@ -786,7 +815,7 @@ export function repairPlanRotations(
   ): number => {
     const clone = assignments.map((a) => ({ ...a }));
     mutate(clone);
-    realignTwoAreaBlocks(clone, teacherMap, areas);
+    realignTwoAreaBlocks(clone, teacherMap, areas, savedPlans);
     return blockRotationViolationsOf(clone, block);
   };
 
@@ -797,7 +826,7 @@ export function repairPlanRotations(
   ): boolean => {
     const clone = assignments.map((a) => ({ ...a }));
     mutate(clone);
-    realignTwoAreaBlocks(clone, teacherMap, areas);
+    realignTwoAreaBlocks(clone, teacherMap, areas, savedPlans);
     return blockRotationViolationsOf(clone, block) === 0;
   };
 
@@ -1202,7 +1231,7 @@ export function repairPlanRotations(
     .filter(([b, set]) => set.size === 2 && !isSingleAreaBlock(b))
     .map(([b]) => b);
 
-  realignTwoAreaBlocks(assignments, teacherMap, areas);
+  realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
 
   // 2d-1) PARİTE ONARIMI — çelişki varsa fazı HEDEFLİ devirle çevir
   //       Çelişen günün öğretmenlerinden birinin, o günden ÖNCEKİ nöbet sayısını 1 artırmak
@@ -1450,7 +1479,7 @@ export function repairPlanRotations(
       let changed = false;
       for (const block of twoAreaBlocks) {
         if (tryParityFix(block)) {
-          realignTwoAreaBlocks(assignments, teacherMap, areas);
+          realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
           changed = true;
         }
       }
@@ -1484,7 +1513,7 @@ export function repairPlanRotations(
   };
 
   descend(30);
-  realignTwoAreaBlocks(assignments, teacherMap, areas);
+  realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
 
   let bestSnap = snapshotAll();
   let bestScore = totalRotationViolations();
@@ -1495,7 +1524,7 @@ export function repairPlanRotations(
       restoreAll(bestSnap);
       for (let k = 0; k < 2; k += 1) applyRandomParityMove(rng);
       descend(15);
-      realignTwoAreaBlocks(assignments, teacherMap, areas);
+      realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
       const score = totalRotationViolations();
       if (score < bestScore) {
         bestScore = score;
@@ -1503,7 +1532,7 @@ export function repairPlanRotations(
       }
     }
     restoreAll(bestSnap);
-    realignTwoAreaBlocks(assignments, teacherMap, areas);
+    realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
   }
 
   // 2d-2) SON ÇARE: tek adımlık devir/takas araması (parite dışı kilitler için)
@@ -1537,7 +1566,7 @@ export function repairPlanRotations(
 
             const snap = snapshot(d);
             assignTeacher(uId, d);
-            realignTwoAreaBlocks(assignments, teacherMap, areas);
+            realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
             if (blockRotationViolationsOf(assignments, block) === 0) {
               fixed = true;
               break;
@@ -1571,7 +1600,7 @@ export function repairPlanRotations(
             const snapA = snapshot(a);
             const snapB = snapshot(b);
             swap(a, b);
-            realignTwoAreaBlocks(assignments, teacherMap, areas);
+            realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
             if (blockRotationViolationsOf(assignments, block) === 0) {
               fixed = true;
               break;
@@ -1809,11 +1838,11 @@ export function repairPlanRotations(
     for (const block of twoAreaBlocks) {
       if (tryParityFix(block)) changed = true;
     }
-    realignTwoAreaBlocks(assignments, teacherMap, areas);
+    realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
     if (!changed) break;
   }
 
-  realignTwoAreaBlocks(assignments, teacherMap, areas);
+  realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
 
   return { ...plan, assignments };
 }
