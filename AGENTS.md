@@ -198,17 +198,20 @@ uyarı bandı gösterir.
   yazılır; Okul Öncesi / Özel Eğitim kadrosu ve çizelgesi aynı kalır. Yeni öğretmen yoksa
   kalan yük o birimin aktif kadrosuna yayılır. Kilitli hücreler onarımda “0 nöbet” sayılmaz.
   Sonraki aylar yayınlanmış bu bütünden biriktirir. Bekçi: **G17**, F32.
-- **ÇİFT NÖBET ROTASYONU — KESİN KURAL:** Çift nöbetler **dönerli** dağıtılır.
+- **ÇİFT NÖBET ROTASYONU — KESİN KURAL:** Çift nöbetler **dönerli** ve **hiyerarşik** dağıtılır.
   1. **Aynı öğretmene üst üste iki hafta çift nöbet yazılmaz** (`ConstraintSolver`,
      `consecutiveDoublePenalty` → `doubleDutyRank`).
-  2. Çift nöbet alabilecek öğretmen, fazla nöbeti **yük dengesi** içinde alır — dönem toplamı
+  2. **Herkes sırayla çift nöbet tutmadan (kendi biriminde kuyruk turunu tamamlamadan), aynı öğretmene İKİNCİ TUR çift nöbet sırası gelemez.** Bu kesin kuraldır (`DoubleDutyQueueManager` FIFO kuyruğunu yönetir).
+  3. **İlkokul Çift Nöbet Hiyerarşisi:** İlkokulda çift nöbetler her zaman **4. sınıflardan başlayıp 1. sınıflara doğru (4 -> 3 -> 2 -> 1)** dağıtılır. 4. sınıflar en yüksek önceliğe sahiptir, 1. sınıflar tüm kadro tamamlanana kadar (en son) çift nöbet alır.
+  4. Çift nöbet alabilecek öğretmen, fazla nöbeti **yük dengesi** içinde alır — dönem toplamı
      az olan öne alınır (F21: birim içi fark ≤ 1). Bu yüzden `periodCount` her zaman
      `doubleDutyRank`'ten ÖNCE gelir; aksi hâlde kısa hafta adaleti bozulur.
-  3. `RotationRepair` son katmanda çift nöbetleri yeniden dengeler (üst üste ve aşırı yığılma).
+  5. `RotationRepair` son katmanda çift nöbetleri yeniden dengeler (üst üste ve aşırı yığılma).
   Not: Yalnızca **Çrş+Prş** gibi ardışık iki güne müsait öğretmen **çift nöbet alamaz**
   (ardışık gün yasağı) — 0 çift nöbet alması matematiksel zorunluluktur, ihlal değildir.
   Tek alanlı 2 kişilik birimlerde her hafta iki öğretmen de çift nöbet alır (zorunlu).
   Doğrulama: `npm run test:cift` (İlkokul'da üst üste çift nöbet 0 olmalı).
+- **TEK DOĞRULUK KAYNAĞI (Geçmiş Nöbetler) — KESİN KURAL:** Öğretmen nesnelerinin içindeki `totalPastDuties` veya `totalPastDoubleDuties` alanlarına **ASLA güvenilmez** (çünkü kullanıcı planı sildiğinde bu sayılar eski plandan kalıp şişebilir). Motor ve raporlamalar **HER ZAMAN** arşivdeki onaylanmış çizelgelerden (`savedPlans` içinde `status: 'published'` olanlardan) tarih bazlı filtreleme ile *dinamik* hesaplama yapar. Öğretmen nesnesindeki kalıcı rakamlar sadece taslak/ilk yüklemede 0 kabul edilir.
 - **Kısa hafta (tatil) kuralı:** Bir haftada bir birimin nöbet yuvası sayısı kadrosundan
   **azsa** (ör. 29 Ekim nedeniyle 4 iş günü × 2 alan = 8 yuva ama 9 öğretmen), o hafta
   en az `kadro - yuva` öğretmen nöbet alamaz. Bu bir hata değil, **matematiksel
