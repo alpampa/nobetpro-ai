@@ -145,7 +145,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           ? draftSignatures
           : [...draftSignatures, currentSig];
 
-        const earlierPlans = (savedPlans || []).filter((p) => p.id !== plan.id);
+        const earlierPlans = (savedPlans || []).filter((p) => p.id !== plan.id && p.status === 'published');
         const syncedTeachers = teachers.map((t) => {
           const earlierDates = new Set<string>();
           earlierPlans.forEach((p) => {

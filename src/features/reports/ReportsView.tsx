@@ -89,7 +89,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     // aynı takvim gününde mükerrer sayım yapılmasını kesin olarak engeller.
     const earlierDates = new Set<string>();
     (savedPlans || [])
-      .filter((p) => p.id !== plan.id)
+      .filter((p) => p.id !== plan.id && p.status === 'published')
       .forEach((p) => {
         p.assignments?.forEach((a) => {
           if (a.teacherId === t.id && a.date && a.date < plan.startDate) {

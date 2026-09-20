@@ -457,7 +457,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
       const duties = plan.assignments.filter((a) => a.teacherId === t.id);
       const earlierDates = new Set<string>();
       (savedPlans || [])
-        .filter((p) => p.id !== plan.id)
+        .filter((p) => p.id !== plan.id && p.status === 'published')
         .forEach((p) => {
           p.assignments?.forEach((a) => {
             if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
@@ -1551,7 +1551,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                     const duties = plan.assignments.filter((a) => a.teacherId === t.id);
                     const earlierDates = new Set<string>();
                     (savedPlans || [])
-                      .filter((p) => p.id !== plan.id)
+                      .filter((p) => p.id !== plan.id && p.status === 'published')
                       .forEach((p) => {
                         p.assignments?.forEach((a) => {
                           if (a.teacherId === t.id && a.date && a.date < plan.startDate) {

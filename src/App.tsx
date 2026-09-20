@@ -290,7 +290,7 @@ export const App: React.FC = () => {
     if (!state.currentPlan) return;
     const currentPlan = state.currentPlan;
     const currentSig = currentPlan.signature || computePlanSignature(currentPlan);
-    const earlierPlans = (state.savedPlans || []).filter((p) => p.id !== currentPlan.id);
+    const earlierPlans = (state.savedPlans || []).filter((p) => p.id !== currentPlan.id && p.status === 'published');
     const randomVariation = Math.floor(Math.random() * 25) + 1;
 
     const syncedTeachers = state.teachers.map((t) => {
