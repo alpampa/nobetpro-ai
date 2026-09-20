@@ -1,74 +1,88 @@
-/**
- * GÖMÜLÜ ÖRNEK VERİ (yalnızca "hiç kayıt yokken" ve açık sıfırlama düğmelerinde kullanılır)
- * -------------------------------------------------------------------------------------
- * KESİN KURAL: Bu dosya HİÇBİR gerçek kişi/okul bilgisi içermez. Uygulama paketi (JS)
- * halka açık servis edildiği için gerçek isimler buraya YAZILAMAZ. Yalnızca yapı
- * (kadro sayısı, branş, sınıf/şube, blok, müsaitlik) gerçekçi tutulur.
- *
- * Kullanıcı verisi GÖMÜLÜ VERİYLE EZİLMEZ: kayıtlı veri varsa her zaman o kullanılır
- * (bkz. storageService.getInitialState).
- */
 import { Teacher, DutyArea, SchoolProfile, DayAvailability } from '../types';
 import { generateTeacherEmail } from '../lib/utils';
 
 export const SAMPLE_SCHOOL: SchoolProfile = {
   id: 'school-sample-1',
-  il: 'İl',
-  ilce: 'Merkez',
-  okulAdi: 'Örnek İlkokulu',
+  il: 'İstanbul',
+  ilce: 'Üsküdar',
+  okulAdi: 'Zeynep Kamil İlkokulu',
   okulTuru: 'İlkokul',
   ogretimSekli: 'Normal Öğretim',
-  mudurAdi: 'Murat ŞAHİN',
+  mudurAdi: 'Recep KIZILIRMAK',
   mudurUnvan: 'Okul Müdürü',
-  mudurYrdAdi: 'Figen DOĞAN',
+  mudurYrdAdi: 'Funda FİDAN',
   mudurYrdUnvan: 'Müdür Yardımcısı',
 };
 
 export const SAMPLE_AREAS: DutyArea[] = [
   {
-    id: '1769939639055',
-    block: 'İlkokul',
-    name: 'Bahçe ve Bina Girişi',
-    description: '',
-    requiredTeachers: 1,
-    difficultyWeight: 5,
-    activeDays: [1, 2, 3, 4, 5],
-    slotType: 'full_day',
-    color: '#ef4444',
+    "id": "1769939639055",
+    "block": "İlkokul",
+    "name": "Bahçe ve Bina Girişi",
+    "description": "",
+    "requiredTeachers": 1,
+    "difficultyWeight": 5,
+    "activeDays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "slotType": "full_day",
+    "color": "#ef4444"
   },
   {
-    id: '1769939649675',
-    block: 'İlkokul',
-    name: '1. ve 2. Kat',
-    description: 'Katlar Dönüşümlü',
-    requiredTeachers: 1,
-    difficultyWeight: 3,
-    activeDays: [1, 2, 3, 4, 5],
-    slotType: 'full_day',
-    color: '#3b82f6',
+    "id": "1769939649675",
+    "block": "İlkokul",
+    "name": "1. ve 2. Kat",
+    "description": "Katlar Dönüşümlü",
+    "requiredTeachers": 1,
+    "difficultyWeight": 3,
+    "activeDays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "slotType": "full_day",
+    "color": "#3b82f6"
   },
   {
-    id: '1769939662704',
-    block: 'Okul Öncesi',
-    name: 'Anasınıfı Bölümü',
-    description: 'Anasınıfı Bölümü',
-    requiredTeachers: 1,
-    difficultyWeight: 3,
-    activeDays: [1, 2, 3, 4, 5],
-    slotType: 'full_day',
-    color: '#ec4899',
+    "id": "1769939662704",
+    "block": "Okul Öncesi",
+    "name": "Anasınıfı Bölümü",
+    "description": "Anasınıfı Bölümü",
+    "requiredTeachers": 1,
+    "difficultyWeight": 3,
+    "activeDays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "slotType": "full_day",
+    "color": "#ec4899"
   },
   {
-    id: '1769939672407',
-    block: 'Özel Eğitim',
-    name: 'Özel Eğitim Sınıfı',
-    description: '',
-    requiredTeachers: 1,
-    difficultyWeight: 3,
-    activeDays: [1, 2, 3, 4, 5],
-    slotType: 'full_day',
-    color: '#14b8a6',
-  },
+    "id": "1769939672407",
+    "block": "Özel Eğitim",
+    "name": "Özel Eğitim Sınıfı",
+    "description": "",
+    "requiredTeachers": 1,
+    "difficultyWeight": 3,
+    "activeDays": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "slotType": "full_day",
+    "color": "#14b8a6"
+  }
 ];
 
 const createAvail = (unavailDays: number[] = []): Record<number, DayAvailability> => ({
@@ -84,7 +98,7 @@ const createAvail = (unavailDays: number[] = []): Record<number, DayAvailability
 export const SAMPLE_TEACHERS: Teacher[] = [
   {
     id: '1769939609376.117',
-    name: 'Ferda DEMİR',
+    name: 'Filiz YOKUŞ',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -101,7 +115,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.4624',
-    name: 'Özge KILIÇ',
+    name: 'Özlem ÖZOĞLU BOYRAZ',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -118,7 +132,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.3435',
-    name: 'Çiçek BALCI',
+    name: 'Çiğdem AYDIN',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -135,7 +149,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.4077',
-    name: 'Melis GÜLER',
+    name: 'Mehri ATASOY',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -152,7 +166,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.2275',
-    name: 'Tuğba YILMAZ',
+    name: 'Tülay AKYOL',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -169,7 +183,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.467',
-    name: 'Nazlı KAYA',
+    name: 'Nurseven BALKANCI',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -186,7 +200,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.3042',
-    name: 'Pelin ÖZTÜRK',
+    name: 'Pınar Ece ALPASLAN',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -203,7 +217,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.898',
-    name: 'Gülay ERGÜN',
+    name: 'Gül AY',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -220,7 +234,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.923',
-    name: 'Banu AKSOY',
+    name: 'Belma ALOĞLU',
     branch: 'İngilizce',
     role: 'Öğretmen' as const,
     active: true,
@@ -237,7 +251,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.268',
-    name: 'Berrin ARSLAN',
+    name: 'Büşra KARACA',
     branch: 'Özel Eğitim',
     role: 'Öğretmen' as const,
     active: true,
@@ -254,7 +268,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.018',
-    name: 'Ebru ÇETİN',
+    name: 'Esengül PİŞİREN',
     branch: 'Özel Eğitim',
     role: 'Öğretmen' as const,
     active: true,
@@ -271,7 +285,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.161',
-    name: 'Gaye ERDEM',
+    name: 'Gamze YUMAK',
     branch: 'Anasınıfı',
     role: 'Öğretmen' as const,
     active: true,
@@ -288,7 +302,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.759',
-    name: 'Selma ŞEN',
+    name: 'Sevda HALİL',
     branch: 'Anasınıfı',
     role: 'Öğretmen' as const,
     active: true,
@@ -305,12 +319,12 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.6719',
-    name: 'Figen DOĞAN',
+    name: 'Funda FİDAN',
     branch: 'Müdür Yardımcısı',
     role: 'Müdür Yardımcısı' as const,
     active: true,
     fixedBlock: '',
-    weeklyLimit: 2,
+    weeklyLimit: 5,
     availability: createAvail(),
     leaves: [],
     exemptions: [],
