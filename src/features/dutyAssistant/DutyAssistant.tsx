@@ -45,7 +45,7 @@ interface DutyAssistantProps {
   state: AppState;
 }
 
-type NotificationType = 'morning' | 'recess' | 'end';
+type NotificationType = 'morning' | 'recess' | 'end' | 'tomorrow';
 
 interface ActiveNotification {
   id: string;
@@ -76,6 +76,11 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
       // Find today's duty for the teacher
       const plan = state.savedPlans.find((p: DutyPlan) => p.status === 'published' && p.startDate <= todayIso && p.endDate >= todayIso);
       if (!plan || !plan.assignments) return;
+
+      const tomorrow = new Date(now);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowIso = toLocalDateISO(tomorrow);
+      const tomorrowDuties = plan.assignments.filter((a: DutyAssignment) => a.teacherId === teacherId && a.date === tomorrowIso);
 
       const myDuties = plan.assignments.filter((a: DutyAssignment) => a.teacherId === teacherId && a.date === todayIso);
       if (myDuties.length === 0) return; // No duty today
@@ -149,6 +154,31 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
         }
       }
 
+      // 4. Check Tomorrow Reminder (After 15:00 on the day before)
+      if (tomorrowDuties.length > 0) {
+        const tomorrowKey = `${todayIso}-tomorrow-alert`;
+        // Trigger after 15:00 (900 minutes)
+        if (!notifiedEventsRef.current.has(tomorrowKey) && currentMinutes >= 900) {
+          const tArea = state.areas.find(a => a.id === tomorrowDuties[0].areaId);
+          setActiveNotification({
+            id: tomorrowKey,
+            type: 'tomorrow',
+            title: '📅 Yarın Nöbetiniz Var',
+            message: 'Şimdiden iyi nöbetler dileriz.',
+            areaName: tArea ? tArea.name : 'Nöbet Alanı',
+            timestamp: tomorrow // Shows tomorrow's date
+          });
+          notifiedEventsRef.current.add(tomorrowKey);
+          
+          if (settings.morningMusicEnabled && !isChimeMuted()) {
+            playDutyChime();
+          }
+
+          setTimeout(() => setActiveNotification(null), (settings.notificationDurationSeconds || 8) * 1000);
+          return;
+        }
+      }
+
       // 3. Check End of Duty (15 mins after last period)
       const lastPeriod = timetable.periods.length > 0 ? timetable.periods[timetable.periods.length - 1] : null;
       if (lastPeriod) {
@@ -189,6 +219,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
         <div className={`h-1.5 w-full ${
           activeNotification.type === 'morning' ? 'bg-gradient-to-r from-sky-400 to-indigo-500' :
           activeNotification.type === 'end' ? 'bg-gradient-to-r from-emerald-400 to-teal-500' :
+          activeNotification.type === 'tomorrow' ? 'bg-gradient-to-r from-purple-400 to-pink-500' :
           'bg-gradient-to-r from-amber-400 to-orange-500'
         }`} />
         
@@ -221,7 +252,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
               </div>
             </div>
 
-            {activeNotification.type !== 'end' && (
+            {(activeNotification.type === 'morning' || activeNotification.type === 'recess') && (
               <div className="flex items-center gap-3 bg-amber-50/50 p-3 rounded-xl border border-amber-100/50">
                 <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
                   <BadgeCheck className="w-4 h-4 text-amber-600" />
