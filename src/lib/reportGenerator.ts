@@ -142,7 +142,16 @@ export function generateSmartMarkdownReport(
   let allEqual = true;
   
   sortedTeachers.forEach((t: Teacher) => {
-    const past = t.totalPastDuties || 0;
+    let past = 0;
+    if (savedPlans) {
+      savedPlans.filter((p: any) => p.status === 'published').forEach((p: any) => {
+        p.assignments.forEach((a: any) => {
+          if (a.teacherId === t.id && a.date < dates[0]) {
+            past++;
+          }
+        });
+      });
+    }
     
     const weekCounts = weeks.map(w => {
       const wEnd = new Date(w);

@@ -226,6 +226,11 @@ function normalizeState(parsed: unknown): AppState {
     teachers: teachers.map((t: Teacher) => ({
       ...t,
       email: t.email || generateTeacherEmail(t.name),
+      // ACİL DÜZELTME: Kullanıcının onaylayıp silmesiyle şişen (24, 12 gibi) geçmiş verileri sıfırlıyoruz.
+      // İlk nöbet haftası olduğu için herkes eşit başlamalı. 
+      // Sistem zaten geçmişi onaylı "savedPlans" üzerinden dinamik hesaplıyor.
+      totalPastDuties: 0,
+      totalPastDoubleDuties: 0,
     })),
     areas,
     calendar: Array.isArray(src.calendar) ? src.calendar : MEB_2026_HOLIDAYS,
