@@ -11,10 +11,10 @@ export function getGradeLevel(t: Teacher): number {
   const text = `${branch} ${sube}`.toLowerCase();
   
   // Önce açıkça 4, 3, 2, 1 arıyoruz
-  if (text.includes('4.') || text.includes('4-') || text.includes('4/') || /\b4[a-z]\b/i.test(text)) return 4;
-  if (text.includes('3.') || text.includes('3-') || text.includes('3/') || /\b3[a-z]\b/i.test(text)) return 3;
-  if (text.includes('2.') || text.includes('2-') || text.includes('2/') || /\b2[a-z]\b/i.test(text)) return 2;
-  if (text.includes('1.') || text.includes('1-') || text.includes('1/') || /\b1[a-z]\b/i.test(text)) return 1;
+  if (text.includes('4.') || text.includes('4-') || text.includes('4/') || /\b4\s*[a-z]\b/i.test(text) || /\b4\b/.test(text)) return 4;
+  if (text.includes('3.') || text.includes('3-') || text.includes('3/') || /\b3\s*[a-z]\b/i.test(text) || /\b3\b/.test(text)) return 3;
+  if (text.includes('2.') || text.includes('2-') || text.includes('2/') || /\b2\s*[a-z]\b/i.test(text) || /\b2\b/.test(text)) return 2;
+  if (text.includes('1.') || text.includes('1-') || text.includes('1/') || /\b1\s*[a-z]\b/i.test(text) || /\b1\b/.test(text)) return 1;
 
   return 0; // Branş öğretmenleri veya numarası bulunamayanlar
 }
