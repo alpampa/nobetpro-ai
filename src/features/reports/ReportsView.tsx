@@ -198,6 +198,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     weeklyDuties: Record<string, number>;
     dutyWeeks: number;
     totalDuties: number;
+    pastDuties: number;
+    semesterTotal: number;
     ekDersHours: number;
   }
 
@@ -205,7 +207,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const puantajRows: PuantajRow[] = sortTeachersForReport(teachers.filter((t) => t.active)).map(
     (t) => {
       // Sadece seçili ay içindeki nöbetler puantaja girer:
-      // Hem aktif plandaki, hem de diğer kaydedilmiş planlardaki o aya ait nöbetler birleştirilir!
+      // Hem aktif plandaki, hem de diğer onaylanmış planlardaki o aya ait görev yapılan nöbetler birleştirilir!
       const currentMonthDuties = plan.assignments.filter(
         (a) => a.teacherId === t.id && a.date.slice(0, 7) === effectiveMonth
       );
@@ -227,11 +229,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         weeklyDuties[wk] = (weeklyDuties[wk] || 0) + 1;
       });
       const dutyWeeks = Object.keys(weeklyDuties).length;
+
+      // Geçmiş aylardaki onaylı nöbetler (seçili aydan önceki onaylı aylar)
+      const pastMonthDuties = (savedPlans || [])
+        .filter((p) => p.id !== plan.id && p.status === 'published')
+        .flatMap((p) =>
+          p.assignments.filter(
+            (a) => a.teacherId === t.id && a.date.slice(0, 7) < effectiveMonth
+          )
+        );
+      const pastDuties = pastMonthDuties.length;
+      const semesterTotal = duties.length + pastDuties;
+
       return {
         teacher: t,
         weeklyDuties,
         dutyWeeks,
         totalDuties: duties.length,
+        pastDuties,
+        semesterTotal,
         ekDersHours: dutyWeeks * puantajHours,
       };
     }
@@ -264,7 +280,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       'Ad Soyad',
       'Branş',
       'Rol',
-      'Toplam Nöbet Günü',
+      'Bu Ay Nöbet Günü',
+      'Geçmiş Aylar Nöbet',
+      'Dönem Toplam Nöbet',
       'Nöbetli Hafta',
       'Hafta Başı Ek Ders (Saat)',
       'Toplam Ek Ders (Saat)',
@@ -277,6 +295,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       r.teacher.branch,
       r.teacher.role,
       r.totalDuties,
+      r.pastDuties,
+      r.semesterTotal,
       r.dutyWeeks,
       puantajHours,
       r.ekDersHours,
@@ -289,6 +309,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       r.teacher.branch,
       r.teacher.role,
       r.totalDuties,
+      r.pastDuties,
+      r.semesterTotal,
       r.dutyWeeks,
       '',
       '',
@@ -829,8 +851,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <th className="p-3">Rol</th>
                       <th className="p-3">Branş</th>
                       <th className="p-3">Sınıf / Şube</th>
+                      <th className="p-3 text-center">Bu Ay Nöbet</th>
+                      <th className="p-3 text-center">Geçmiş Aylar</th>
+                      <th className="p-3 text-center bg-indigo-50/70 text-indigo-950 font-black">Dönem Toplamı</th>
                       <th className="p-3 text-center">Nöbetli Hafta</th>
-                      <th className="p-3 text-center">Toplam Nöbet Günü</th>
                       <th className="p-3 text-center">Hafta Başı (Saat)</th>
                       <th className="p-3 text-center">Toplam Ek Ders (Saat)</th>
                       <th className="p-3">Öğretmen İmza</th>
@@ -854,8 +878,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           <td className="p-3 font-mono text-slate-600">{r.teacher.nationalId || '-'}</td>
                           <td className="p-3 text-slate-500">{r.teacher.branch}</td>
                           <td className="p-3 font-medium text-slate-700">{r.teacher.sinifSube || '-'}</td>
+                          <td className="p-3 text-center font-bold text-slate-800">{r.totalDuties}</td>
+                          <td className="p-3 text-center text-slate-500">{r.pastDuties > 0 ? r.pastDuties : '-'}</td>
+                          <td className="p-3 text-center font-black text-indigo-700 bg-indigo-50/40">{r.semesterTotal}</td>
                           <td className="p-3 text-center font-black text-slate-900">{r.dutyWeeks}</td>
-                          <td className="p-3 text-center font-semibold">{r.totalDuties}</td>
                           <td className="p-3 text-center text-slate-500">{puantajHours}</td>
                           <td className="p-3 text-center font-black text-emerald-700">{r.ekDersHours}</td>
                           <td className="p-3" />
@@ -864,7 +890,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     })}
                     {paidRows.length === 0 && (
                       <tr>
-                        <td colSpan={11} className="p-6 text-center text-slate-400 italic">
+                        <td colSpan={13} className="p-6 text-center text-slate-400 italic">
                           Bu dönem için ücrete esas nöbeti olan öğretmen bulunmuyor.
                         </td>
                       </tr>
