@@ -798,23 +798,31 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   const schoolAdminUser = 'Okul Müdürü';
 
-  // Mevcut çizelge ile arşivdeki önceki planı birleştir (bölünmüş haftaları tek çizelgede toplar)
+  // Mevcut çizelge ile arşivdeki önceki ONAYLI planı birleştir (yalnızca bu plandan önceki görev yapılan süreyi alır)
   const candidateEarlierPlans = (savedPlans || []).filter(
     (p) =>
       p.id !== plan?.id &&
-      p.assignments.some((a) => !plan?.assignments.some((pa) => pa.date === a.date))
+      p.status === 'published' &&
+      p.assignments.some(
+        (a) =>
+          a.date < (plan?.startDate || '') &&
+          !plan?.assignments.some((pa) => pa.date === a.date)
+      )
   );
 
   const handleMergeWithEarlierPlan = (earlierPlan: DutyPlan) => {
     if (!plan) return;
     const ok = confirm(
-      `"${earlierPlan.title}" (${formatDateTR(earlierPlan.startDate)} — ${formatDateTR(earlierPlan.endDate)}) çizelgesindeki görevler mevcut çizelgenizle birleştirilecektir.\n\n` +
+      `"${earlierPlan.title}" onaylı çizelgesindeki görev yapılan geçmiş günler (${formatDateTR(plan.startDate)} öncesi) mevcut çizelgenizle birleştirilecektir.\n\n` +
         `Böylece geçmiş haftalar ve güncel haftalar tek bir eksiksiz aylık çizelgede toplanacaktır.\n\nOnaylıyor musunuz?`
     );
     if (!ok) return;
 
     const currentDates = new Set(plan.assignments.map((a) => a.date));
-    const earlierUnique = earlierPlan.assignments.filter((a) => !currentDates.has(a.date));
+    // SADECE mevcut plandan önceki (görev yapılmış olan) günleri aktar
+    const earlierUnique = earlierPlan.assignments.filter(
+      (a) => a.date < plan.startDate && !currentDates.has(a.date)
+    );
     const allAssignments = [...earlierUnique, ...plan.assignments].sort(
       (a, b) => a.date.localeCompare(b.date) || a.areaName.localeCompare(b.areaName)
     );

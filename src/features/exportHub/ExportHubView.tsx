@@ -448,14 +448,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
 
     // 2. İstatistik Sayfası — sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
-    const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Bu Plandaki Nöbet', 'Geçmiş Dönem Nöbetleri', 'Dönem Toplam Nöbet'];
+    const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Toplam Nöbet'];
     const statRows = sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
       const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-      const otherSaved = (savedPlans || [])
-        .filter((p) => p.id !== plan.id)
-        .flatMap((p) => p.assignments.filter((a) => a.teacherId === t.id && !plan.assignments.some((pa) => pa.date === a.date && pa.areaId === a.areaId)));
-      const past = Math.max(t.totalPastDuties || 0, otherSaved.length);
-      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past, duties.length + past];
+      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length];
     });
 
     const ws2 = XLSX.utils.aoa_to_sheet([
@@ -1490,101 +1486,56 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
             </div>
 
             {/* Stats Table */}
-            {(() => {
-              const hasAnyPastDuties = teachers.some((t) => {
-                const otherSaved = (savedPlans || [])
-                  .filter((p) => p.id !== plan.id)
-                  .flatMap((p) =>
-                    p.assignments.filter(
-                      (a) =>
-                        a.teacherId === t.id &&
-                        !plan.assignments.some((pa) => pa.date === a.date && pa.areaId === a.areaId)
-                    )
-                  );
-                return (t.totalPastDuties || 0) > 0 || otherSaved.length > 0;
-              });
-
-              return (
-                <table className="w-full text-[8.5pt] border-collapse border border-black font-serif text-center">
-                  <thead>
-                    <tr className="bg-slate-100 font-bold">
-                      <th className="border border-black py-1.5 px-1 w-8">No</th>
-                      <th className="border border-black py-1.5 px-2 text-left">Ad Soyad</th>
-                      <th className="border border-black py-1.5 px-1 text-left">Sınıf / Şube</th>
-                      <th className="border border-black py-1.5 px-1 text-left">Branş / Rol</th>
-                      <th className="border border-black py-1.5 px-1">Sabit Konum</th>
-                      {areas.map((area) => (
-                        <th key={area.id} className="border border-black py-1 px-1 text-[7.5pt] leading-tight break-words">
-                          {area.name}
-                        </th>
-                      ))}
-                      {hasAnyPastDuties ? (
-                        <>
-                          <th className="border border-black py-1.5 px-1 w-12 font-bold">Bu Plan</th>
-                          <th className="border border-black py-1.5 px-1 w-12 font-bold">Geçmiş</th>
-                          <th className="border border-black py-1.5 px-1 w-14 font-extrabold bg-slate-200">Dönem Toplamı</th>
-                        </>
-                      ) : (
-                        <th className="border border-black py-1.5 px-1 w-16 font-extrabold">Toplam</th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
-                      const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-                      const otherSaved = (savedPlans || [])
-                        .filter((p) => p.id !== plan.id)
-                        .flatMap((p) =>
-                          p.assignments.filter(
-                            (a) =>
-                              a.teacherId === t.id &&
-                              !plan.assignments.some((pa) => pa.date === a.date && pa.areaId === a.areaId)
-                          )
+            <table className="w-full text-[8.5pt] border-collapse border border-black font-serif text-center">
+              <thead>
+                <tr className="bg-slate-100 font-bold">
+                  <th className="border border-black py-1.5 px-1 w-8">No</th>
+                  <th className="border border-black py-1.5 px-2 text-left">Ad Soyad</th>
+                  <th className="border border-black py-1.5 px-1 text-left">Sınıf / Şube</th>
+                  <th className="border border-black py-1.5 px-1 text-left">Branş / Rol</th>
+                  <th className="border border-black py-1.5 px-1">Sabit Konum</th>
+                  {areas.map((area) => (
+                    <th key={area.id} className="border border-black py-1 px-1 text-[7.5pt] leading-tight break-words">
+                      {area.name}
+                    </th>
+                  ))}
+                  <th className="border border-black py-1.5 px-1 w-16 font-extrabold">Toplam</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
+                  const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+                  return (
+                    <tr key={t.id}>
+                      <td className="border border-black py-1 px-1">{idx + 1}</td>
+                      <td className="border border-black py-1 px-2 text-left font-bold">
+                        {t.name}
+                      </td>
+                      <td className="border border-black py-1 px-1 text-left whitespace-nowrap">
+                        {t.sinifSube || '-'}
+                      </td>
+                      <td className="border border-black py-1 px-1 text-left">
+                        {t.branch}
+                      </td>
+                      <td className="border border-black py-1 px-1">
+                        {t.fixedBlock || '-'}
+                      </td>
+                      {areas.map((area) => {
+                        const count = duties.filter((d) => d.areaId === area.id).length;
+                        return (
+                          <td key={area.id} className="border border-black py-1 px-1">
+                            {count > 0 ? <b>{count}</b> : '-'}
+                          </td>
                         );
-                      const past = Math.max(t.totalPastDuties || 0, otherSaved.length);
-                      const total = duties.length + past;
-
-                      return (
-                        <tr key={t.id}>
-                          <td className="border border-black py-1 px-1">{idx + 1}</td>
-                          <td className="border border-black py-1 px-2 text-left font-bold">
-                            {t.name}
-                          </td>
-                          <td className="border border-black py-1 px-1 text-left whitespace-nowrap">
-                            {t.sinifSube || '-'}
-                          </td>
-                          <td className="border border-black py-1 px-1 text-left">
-                            {t.branch}
-                          </td>
-                          <td className="border border-black py-1 px-1">
-                            {t.fixedBlock || '-'}
-                          </td>
-                          {areas.map((area) => {
-                            const count = duties.filter((d) => d.areaId === area.id).length;
-                            return (
-                              <td key={area.id} className="border border-black py-1 px-1">
-                                {count > 0 ? <b>{count}</b> : '-'}
-                              </td>
-                            );
-                          })}
-                          {hasAnyPastDuties ? (
-                            <>
-                              <td className="border border-black py-1 px-1 font-semibold">{duties.length}</td>
-                              <td className="border border-black py-1 px-1 text-slate-700">{past > 0 ? past : '-'}</td>
-                              <td className="border border-black py-1 px-1 font-black bg-slate-100">{total}</td>
-                            </>
-                          ) : (
-                            <td className="border border-black py-1 px-1 font-black bg-slate-50">
-                              {duties.length}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              );
-            })()}
+                      })}
+                      <td className="border border-black py-1 px-1 font-black bg-slate-50">
+                        {duties.length}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           {/* Signature Block (Sayfa 2 Altı) */}

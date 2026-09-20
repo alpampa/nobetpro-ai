@@ -84,18 +84,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       areaCounts[d.areaName] = (areaCounts[d.areaName] || 0) + 1;
     });
 
-    // Kaydedilmiş diğer çizelgelerdeki (mevcut çizelgeyle çakışmayan) nöbetler
-    const otherSavedDuties = (savedPlans || [])
-      .filter((p) => p.id !== plan.id)
+    // Yalnızca ONAYLANMIŞ (published) geçmiş çizelgelerden, mevcut planın BAŞLANGICINDAN ÖNCEKİ
+    // gerçek görev yapılan süreler toplanır. Taslaklar veya bu planda zaten bulunan tarihler ASLA eklenmez.
+    const earlierPublishedDuties = (savedPlans || [])
+      .filter((p) => p.id !== plan.id && p.status === 'published')
       .flatMap((p) =>
         p.assignments.filter(
           (a) =>
             a.teacherId === t.id &&
-            !duties.some((cd) => cd.date === a.date && cd.areaId === a.areaId)
+            a.date < plan.startDate &&
+            !duties.some((cd) => cd.date === a.date)
         )
       );
 
-    const pastDutyCount = Math.max(t.totalPastDuties || 0, otherSavedDuties.length);
+    const pastDutyCount = earlierPublishedDuties.length;
     const cumulativeTotal = duties.length + pastDutyCount;
 
     return {
@@ -208,12 +210,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         (a) => a.teacherId === t.id && a.date.slice(0, 7) === effectiveMonth
       );
       const otherMonthDuties = (savedPlans || [])
-        .filter((p) => p.id !== plan.id)
+        .filter((p) => p.id !== plan.id && p.status === 'published')
         .flatMap((p) =>
           p.assignments.filter(
             (a) =>
               a.teacherId === t.id &&
               a.date.slice(0, 7) === effectiveMonth &&
+              a.date < plan.startDate &&
               !currentMonthDuties.some((cmd) => cmd.date === a.date)
           )
         );
@@ -645,57 +648,76 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                    <tr>
-                      <th className="p-3">No</th>
-                      <th className="p-3">Öğretmen Adı</th>
-                      <th className="p-3">Rol</th>
-                      <th className="p-3">Branş</th>
-                      <th className="p-3">Sınıf / Şube</th>
-                      <th className="p-3 text-center">Bu Planda Nöbet</th>
-                      <th className="p-3 text-center">Geçmiş / Arşiv</th>
-                      <th className="p-3 text-center bg-indigo-50/70 text-indigo-950 font-black">DÖNEM TOPLAMI</th>
-                      <th className="p-3 text-center">Cuma Nöbeti</th>
-                      <th className="p-3">En Çok Görev Aldığı Alan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                    {teacherStats.map((st, idx) => {
-                      const topArea = Object.entries(st.areaCounts).sort((a, b) => b[1] - a[1])[0];
-                      const isVp = st.teacher.role === 'Müdür Yardımcısı';
-                      return (
-                        <tr key={st.teacher.id} className={`hover:bg-slate-50 transition-colors ${isVp ? 'bg-indigo-50/40 font-semibold' : ''}`}>
-                          <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
-                          <td className="p-3 font-bold text-slate-900 flex items-center gap-1.5">
-                            {isVp && <span>👔</span>}
-                            <span>{st.teacher.name}</span>
-                          </td>
-                          <td className="p-3">
-                            <Badge variant={isVp ? 'brand' : 'neutral'} size="sm">
-                              {st.teacher.role}
-                            </Badge>
-                          </td>
-                          <td className="p-3 text-slate-500">{st.teacher.branch}</td>
-                          <td className="p-3 font-medium text-slate-700">{st.teacher.sinifSube || '-'}</td>
-                          <td className="p-3 text-center font-semibold text-slate-700">
-                            {st.dutyCount}
-                          </td>
-                          <td className="p-3 text-center text-slate-500">
-                            {st.pastDutyCount > 0 ? st.pastDutyCount : '-'}
-                          </td>
-                          <td className="p-3 text-center font-black text-indigo-700 bg-indigo-50/40">
-                            {st.cumulativeTotal}
-                          </td>
-                          <td className="p-3 text-center">{st.fridayCount}</td>
-                          <td className="p-3 text-slate-600">
-                            {topArea ? `${topArea[0]} (${topArea[1]})` : '-'}
-                          </td>
+                {(() => {
+                  const hasAnyPastDuty = teacherStats.some((st) => st.pastDutyCount > 0);
+                  return (
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
+                        <tr>
+                          <th className="p-3">No</th>
+                          <th className="p-3">Öğretmen Adı</th>
+                          <th className="p-3">Rol</th>
+                          <th className="p-3">Branş</th>
+                          <th className="p-3">Sınıf / Şube</th>
+                          {hasAnyPastDuty ? (
+                            <>
+                              <th className="p-3 text-center">Bu Planda Nöbet</th>
+                              <th className="p-3 text-center">Geçmiş (Onaylı)</th>
+                              <th className="p-3 text-center bg-indigo-50/70 text-indigo-950 font-black">DÖNEM TOPLAMI</th>
+                            </>
+                          ) : (
+                            <th className="p-3 text-center font-black text-indigo-950 bg-indigo-50/50">Toplam Nöbet</th>
+                          )}
+                          <th className="p-3 text-center">Cuma Nöbeti</th>
+                          <th className="p-3">En Çok Görev Aldığı Alan</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                        {teacherStats.map((st, idx) => {
+                          const topArea = Object.entries(st.areaCounts).sort((a, b) => b[1] - a[1])[0];
+                          const isVp = st.teacher.role === 'Müdür Yardımcısı';
+                          return (
+                            <tr key={st.teacher.id} className={`hover:bg-slate-50 transition-colors ${isVp ? 'bg-indigo-50/40 font-semibold' : ''}`}>
+                              <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
+                              <td className="p-3 font-bold text-slate-900 flex items-center gap-1.5">
+                                {isVp && <span>👔</span>}
+                                <span>{st.teacher.name}</span>
+                              </td>
+                              <td className="p-3">
+                                <Badge variant={isVp ? 'brand' : 'neutral'} size="sm">
+                                  {st.teacher.role}
+                                </Badge>
+                              </td>
+                              <td className="p-3 text-slate-500">{st.teacher.branch}</td>
+                              <td className="p-3 font-medium text-slate-700">{st.teacher.sinifSube || '-'}</td>
+                              {hasAnyPastDuty ? (
+                                <>
+                                  <td className="p-3 text-center font-semibold text-slate-700">
+                                    {st.dutyCount}
+                                  </td>
+                                  <td className="p-3 text-center text-slate-500">
+                                    {st.pastDutyCount > 0 ? st.pastDutyCount : '-'}
+                                  </td>
+                                  <td className="p-3 text-center font-black text-indigo-700 bg-indigo-50/40">
+                                    {st.cumulativeTotal}
+                                  </td>
+                                </>
+                              ) : (
+                                <td className="p-3 text-center font-black text-indigo-700 bg-indigo-50/30">
+                                  {st.dutyCount}
+                                </td>
+                              )}
+                              <td className="p-3 text-center">{st.fridayCount}</td>
+                              <td className="p-3 text-slate-600">
+                                {topArea ? `${topArea[0]} (${topArea[1]})` : '-'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  );
+                })()}
               </div>
             </CardContent>
           </Card>
