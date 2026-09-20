@@ -242,19 +242,26 @@ export class ConstraintSolver {
 
     const quota: Record<string, number> = {};
     {
-      const denom = Math.max(1, validTeachers.length);
-      const per = Math.floor(slots.length / denom);
-      let rem = slots.length % denom;
-      [...validTeachers]
-        .sort(
-          (a, b) =>
-            (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
-            a.name.localeCompare(b.name, 'tr')
-        )
-        .forEach((t) => {
-          quota[t.id] = per + (rem > 0 ? 1 : 0);
-          if (rem > 0) rem--;
-        });
+      const blocks = Array.from(new Set(validTeachers.map((t) => blockKeyOfTeacher(t))));
+      blocks.forEach((blk) => {
+        const blkTeachers = validTeachers.filter((t) => blockKeyOfTeacher(t) === blk);
+        const blkSlots = slots.filter((s) => blockKeyOfArea(s.area) === blk);
+        if (blkTeachers.length === 0) return;
+
+        const per = Math.floor(blkSlots.length / blkTeachers.length);
+        let rem = blkSlots.length % blkTeachers.length;
+
+        [...blkTeachers]
+          .sort(
+            (a, b) =>
+              (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
+              a.name.localeCompare(b.name, 'tr')
+          )
+          .forEach((t) => {
+            quota[t.id] = per + (rem > 0 ? 1 : 0);
+            if (rem > 0) rem--;
+          });
+      });
     }
     const remainingQuota = (t: Teacher) => (quota[t.id] || 0) - (periodCount[t.id] || 0);
     const forcedSlots = new Set<string>();
