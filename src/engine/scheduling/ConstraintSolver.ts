@@ -434,6 +434,52 @@ export class ConstraintSolver {
     const doubleDutyCount: Record<string, number> = {};
     const doubleDutyLastWeek: Record<string, string> = {};
 
+    // --- GEÇMİŞ ONAYLI PLANLARDAN ÇİFT NÖBET BİLGİSİNİ YÜKLE (G9 için zorunlu) ---
+    // Yeni plan üretilirken, daha önce onaylanmış planlardaki çift nöbet bilgisi bilinmezse
+    // motor kör başlar ve aynı öğretmene iki hafta üst üste çift nöbet yazabilir (G9 ihlali).
+    // Bu blok, savedPlans içindeki onaylı planları tarayarak yeni planın başlangıcından hemen
+    // önceki hafta çift nöbet alan öğretmenleri doubleDutyLastWeek'e başlangıç değeri olarak yükler.
+    if (options.savedPlans && options.savedPlans.length > 0) {
+      const planStart = options.startDate; // YYYY-MM-DD
+      // Yeni planın hemen öncesindeki günü bul (planStart - 1 gün)
+      const dayBeforeStart = new Date(planStart + 'T00:00:00');
+      dayBeforeStart.setDate(dayBeforeStart.getDate() - 1);
+      const dayBeforeStr = toLocalDateISO(dayBeforeStart);
+
+      // Tüm onaylı planlardan planStart öncesi atamaları topla
+      // Her öğretmen için hafta → kaç nöbet aldığını say
+      const pastWeekDutyCount: Record<string, Record<string, number>> = {}; // teacherId → weekKey → count
+
+      for (const sp of options.savedPlans) {
+        if (!sp.assignments) continue;
+        // Sadece bu planın başlangıcından önceki atamaları al
+        const relevantAssignments = sp.assignments.filter(
+          (a) => a.date <= dayBeforeStr && a.teacherId && a.teacherId !== 'unassigned'
+        );
+        for (const a of relevantAssignments) {
+          // Hafta anahtarı hesapla (YYYY-Wnn)
+          const tid = a.teacherId as string;
+          const d = new Date(a.date + 'T00:00:00');
+          const wkKey = `${d.getFullYear()}-${getWeekNumber(d)}`;
+          if (!pastWeekDutyCount[tid]) pastWeekDutyCount[tid] = {};
+          pastWeekDutyCount[tid][wkKey] =
+            (pastWeekDutyCount[tid][wkKey] || 0) + 1;
+        }
+      }
+
+      // En son haftayı bul ve o haftada 2+ nöbet alan öğretmenleri doubleDutyLastWeek'e yaz
+      for (const [teacherId, weekCounts] of Object.entries(pastWeekDutyCount)) {
+        // Öğretmenin geçmiş haftalarını sırala, en son haftayı al
+        const sortedWeeks = Object.keys(weekCounts).sort();
+        if (sortedWeeks.length === 0) continue;
+        const lastWeek = sortedWeeks[sortedWeeks.length - 1];
+        // O haftada 2 veya daha fazla nöbet = çift nöbet
+        if ((weekCounts[lastWeek] || 0) >= 2) {
+          doubleDutyLastWeek[teacherId] = lastWeek;
+        }
+      }
+    }
+
     // --- Hafta hafta ata ---
     const weekKeys = Array.from(new Set(slots.map((s) => s.weekKey))).sort();
     weekKeys.forEach((wk) => {
@@ -445,9 +491,21 @@ export class ConstraintSolver {
       /** Bu hafta öğretmen → alan → kaç kez (aynı alana ikinci nöbet yasağı için) */
       const weekAreaCount: Record<string, Record<string, number>> = {};
 
-      // Çift nöbet rotasyonu: bu haftanın bir önceki haftası
+      // Çift nöbet rotasyonu: bu haftanın bir önceki haftası.
+      // Plan ilk haftasındaysa (wkIdx === 0), savedPlans'tan yüklenen geçmiş hafta anahtarını
+      // "sanal önceki hafta" olarak kullan → G9 kuralı (üst üste çift nöbet yasağı) geçmiş
+      // onaylı planları da kapsayacak şekilde çalışır.
       const wkIdx = weekKeys.indexOf(wk);
-      const prevWeekKey = wkIdx > 0 ? weekKeys[wkIdx - 1] : undefined;
+      let prevWeekKey: string | undefined =
+        wkIdx > 0 ? weekKeys[wkIdx - 1] : undefined;
+      if (!prevWeekKey && wkIdx === 0) {
+        // Geçmiş planlardan yüklenen en son çift nöbet haftasını sanal önceki hafta olarak kullan
+        const pastLastWeeks = Object.values(doubleDutyLastWeek);
+        if (pastLastWeeks.length > 0) {
+          // Hepsinin aynı (geçmiş planın son haftası) olması beklenir; herhangi birini al
+          prevWeekKey = pastLastWeeks[0];
+        }
+      }
       /**
        * ÇİFT NÖBET DÖNERLİ SIRA (ADALET 2. KURAL)
        * -----------------------------------------
