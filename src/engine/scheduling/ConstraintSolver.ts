@@ -247,7 +247,7 @@ export class ConstraintSolver {
         if (a.teacherId && a.date < options.startDate) {
           lastAssignedAreaId[a.teacherId] = a.areaId;
           const area = areas.find((ar) => ar.id === a.areaId);
-          if (area) lastAssignedAreaType[a.teacherId] = area.type;
+          if (area) lastAssignedAreaType[a.teacherId] = area.areaType || '';
           lastDutyDate[a.teacherId] = a.date;
         }
       });
