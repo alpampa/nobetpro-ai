@@ -21,6 +21,7 @@ interface SchedulingWizardModalProps {
   areas: DutyArea[];
   calendar: CalendarEvent[];
   rules: DutyRuleConfig;
+  savedPlans?: DutyPlan[];
   existingAssignments?: DutyAssignment[];
   /** Mevcut çizelgede elle/otomatik belirlenmiş jokerler (yeniden planlamada korunur) */
   existingJokerByWeek?: Record<string, string>;
@@ -36,6 +37,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   areas,
   calendar,
   rules,
+  savedPlans = [],
   existingAssignments,
   existingJokerByWeek,
   defaultStaffChangeMode = false,
@@ -237,6 +239,31 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             : undefined;
         }
 
+        // Geçmiş nöbet sayılarını (totalPastDuties) onaylanmış/kayıtlı çizelgelerden
+        // plan başlangıç tarihinden (effectiveStart) öncesi için dinamik senkronize et.
+        // Bu sayede motor, kimin geçmişte kaç nöbet tuttuğunu, kimin çift nöbet borcu/hakkı olduğunu kesin bilir.
+        const currentPlanDates = new Set(existingAssignments?.map((a) => a.date).filter(Boolean) || []);
+        const teachersWithSyncedPast = teachers.map((t) => {
+          const earlierDates = new Set<string>();
+          (savedPlans || []).forEach((p) => {
+            p.assignments?.forEach((a) => {
+              if (
+                a.teacherId === t.id &&
+                a.date &&
+                a.date < effectiveStart &&
+                !currentPlanDates.has(a.date)
+              ) {
+                earlierDates.add(a.date);
+              }
+            });
+          });
+          const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+          return {
+            ...t,
+            totalPastDuties: pastCount,
+          };
+        });
+
         const newPlan = AssignmentOptimizer.generatePlan(
           {
             title,
@@ -247,8 +274,9 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             selectedAreaIds,
             preserveLockedAssignments: lockedToPreserve,
             preserveJokerByWeek: applyJoker ? existingJokerByWeek : undefined,
+            savedPlans,
           },
-          teachers,
+          teachersWithSyncedPast,
           areas,
           calendar,
           effectiveRules

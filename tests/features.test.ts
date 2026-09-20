@@ -1302,6 +1302,79 @@ console.log('================================================================');
   ]);
 }
 
+// ---------------------------------------------------------------- F31
+{
+  // Kümülatif Adalet: Kullanıcının gerçek senaryosu:
+  // 7 İlkokul öğretmeni, 2 hafta (20 yuva).
+  // Geçmiş nöbetler: Çiğdem (3), Filiz (2), Özlem (2), Tülay (2), Mehri (1), Pınar Ece (1), Nurseven (1).
+  // 20 yuva / 7 öğretmen = 6 kişi 3 nöbet, 1 kişi 2 nöbet alacak.
+  // Çift nöbet hakkı KESİNLİKLE geçmişi az olanlara (Mehri, Pınar Ece, Nurseven vb.) verilmeli;
+  // Çiğdem AYDIN (geçmişi 3) KESİNLİKLE 2 nöbet almalıdır (3 + 2 = 5).
+  // Mehri ATASOY (geçmişi 1) KESİNLİKLE 3 nöbet almalıdır (1 + 3 = 4).
+  // Sonuçta tüm öğretmenlerin kümülatif toplamları 4 veya 5 olmalı, fark ≤ 1 olmalıdır!
+  const customTeachers: Teacher[] = [
+    { id: 't1', name: 'Pınar Ece ALPASLAN', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 1 },
+    { id: 't2', name: 'Filiz YOKUŞ', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 2 },
+    { id: 't3', name: 'Özlem ÖZOĞLU BOYRAZ', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 2 },
+    { id: 't4', name: 'Çiğdem AYDIN', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 3 },
+    { id: 't5', name: 'Mehri ATASOY', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 1 },
+    { id: 't6', name: 'Tülay AKYOL', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 2 },
+    { id: 't7', name: 'Nurseven BALKANCI', branch: 'Sınıf Öğretmeni', role: 'Öğretmen', fixedBlock: 'İlkokul', weeklyLimit: 1, active: true, totalPastDuties: 1 },
+  ];
+
+  const ilkokulAreas: DutyArea[] = [
+    { id: 'a1', name: 'Bahçe ve Bina Girişi', block: 'İlkokul', requiredTeachers: 1, activeDays: [1, 2, 3, 4, 5], areaType: 'bahce' },
+    { id: 'a2', name: '1. ve 2. Kat', block: 'İlkokul', requiredTeachers: 1, activeDays: [1, 2, 3, 4, 5], areaType: 'kat' },
+  ];
+
+  const plan = AssignmentOptimizer.generatePlan(
+    { title: 'kumulatif-adalet', startDate: '2026-09-14', endDate: '2026-09-25', includeWeekends: false },
+    customTeachers,
+    ilkokulAreas,
+    MEB_2026_HOLIDAYS,
+    DEFAULT_RULES
+  );
+
+  const countsInPlan: Record<string, number> = {};
+  const cumulativeTotals: Record<string, number> = {};
+
+  customTeachers.forEach((t) => {
+    const n = plan.assignments.filter((a) => a.teacherId === t.id).length;
+    countsInPlan[t.name] = n;
+    cumulativeTotals[t.name] = (t.totalPastDuties || 0) + n;
+  });
+
+  const totals = Object.values(cumulativeTotals);
+  const spread = Math.max(...totals) - Math.min(...totals);
+  const empty = plan.assignments.filter((a) => !a.teacherId).length;
+
+  const cigdemCount = countsInPlan['Çiğdem AYDIN'];
+  const mehriCount = countsInPlan['Mehri ATASOY'];
+
+  const cigdemOk = cigdemCount === 2; // Geçmişi 3 olan Çiğdem tam 2 almalı (toplam 5)
+  const mehriOk = mehriCount === 3;   // Geçmişi 1 olan Mehri tam 3 almalı (toplam 4)
+  const spreadOk = spread <= 1;
+
+  const byTeacherDays: Record<string, string[]> = {};
+  customTeachers.forEach((t) => {
+    byTeacherDays[t.name] = plan.assignments.filter((a) => a.teacherId === t.id).map((a) => `${a.date}(${a.dayName})`);
+  });
+  console.log('F31 Assignments by teacher:', JSON.stringify(byTeacherDays, null, 2));
+
+  record(
+    'F31',
+    'Kümülatif çift nöbet adaleti: geçmişi az olan öne alınır, dönem toplamı farkı ≤ 1',
+    spreadOk && cigdemOk && mehriOk && empty === 0,
+    [
+      `Birim içi dönem toplamları: ${JSON.stringify(cumulativeTotals)}`,
+      `Dönem toplamı farkı (maks-min): ${spread} (≤ 1 olmalı)`,
+      `Çiğdem AYDIN yeni nöbet: ${cigdemCount} (tam 2 olmalı — geçmiş 3 + yeni 2 = 5)`,
+      `Mehri ATASOY yeni nöbet: ${mehriCount} (tam 3 olmalı — geçmiş 1 + yeni 3 = 4)`,
+      `Boş yuva: ${empty} (0 olmalı)`,
+    ]
+  );
+}
+
 const failed = checks.filter((c) => !c.pass);
 console.log('\n================================================================');
 console.log(` ÖZET: ${checks.length - failed.length}/${checks.length} PASS`);

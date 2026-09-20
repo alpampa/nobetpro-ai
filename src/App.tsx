@@ -1126,6 +1126,7 @@ export const App: React.FC = () => {
         areas={state.areas}
         calendar={state.calendar}
         rules={state.rules}
+        savedPlans={state.savedPlans}
         existingAssignments={state.currentPlan?.assignments}
         existingJokerByWeek={state.currentPlan?.jokerByWeek}
         onPlanGenerated={handlePlanGenerated}

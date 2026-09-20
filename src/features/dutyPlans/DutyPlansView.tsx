@@ -145,6 +145,29 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           ? draftSignatures
           : [...draftSignatures, currentSig];
 
+        const earlierPlans = (savedPlans || []).filter((p) => p.id !== plan.id);
+        const currentPlanDates = new Set(plan.assignments?.map((a) => a.date).filter(Boolean) || []);
+        const syncedTeachers = teachers.map((t) => {
+          const earlierDates = new Set<string>();
+          earlierPlans.forEach((p) => {
+            p.assignments?.forEach((a) => {
+              if (
+                a.teacherId === t.id &&
+                a.date &&
+                a.date < plan.startDate &&
+                !currentPlanDates.has(a.date)
+              ) {
+                earlierDates.add(a.date);
+              }
+            });
+          });
+          const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+          return {
+            ...t,
+            totalPastDuties: pastCount,
+          };
+        });
+
         const alternativePlan = AssignmentOptimizer.generateAlternativePlan(
           {
             title: plan.title,
@@ -152,8 +175,9 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             endDate: plan.endDate,
             includeWeekends: plan.includeWeekends,
             selectedAreaIds: areas.map((a) => a.id),
+            savedPlans: earlierPlans,
           },
-          teachers,
+          syncedTeachers,
           areas,
           calendar,
           { hard: hardRules, soft: { balanceTotalDutiesWeight: 9, balanceDifficultyWeight: 8, balanceAreaRotationWeight: 7, balanceDayDistributionWeight: 7, balanceFridayFairnessWeight: 8, balanceMondayFairnessWeight: 6, prioritizeLongestRest: true } },

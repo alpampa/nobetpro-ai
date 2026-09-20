@@ -256,6 +256,183 @@ function repairWeeklyCoverage(
 }
 
 /**
+ * DÖNEM VE KÜMÜLATİF NÖBET DENGESİ (ADALET 1. KURAL)
+ * ---------------------------------------------------
+ * Bir birimde öğretmenlerin kümülatif nöbet sayıları (geçmiş + mevcut plan) arasında
+ * fark > 1 ise, fazla nöbet tutan öğretmenden az nöbet tutan öğretmene aynı hafta içinde
+ * zincirleme devir (augmenting path) yaparak kümülatif adaleti (fark ≤ 1) sağlar.
+ */
+function repairPeriodDutyBalance(
+  assignments: DutyAssignment[],
+  teachers: Teacher[],
+  teacherMap: Map<string, Teacher>,
+  teacherBlockOf: (id: string) => string,
+  canTeacherTake: (id: string, target: DutyAssignment) => boolean,
+  teacherScore: (id: string) => number
+): number {
+  const staff = teachers.filter(
+    (t) => t.active && t.role !== 'Müdür Yardımcısı' && !isSingleAreaBlock(teacherBlockOf(t.id))
+  );
+  if (staff.length === 0) return 0;
+
+  const movable = (a: DutyAssignment) => !!a.teacherId && !a.isLocked && !a.manuallyCleared;
+
+  const snapshotOf = (x: DutyAssignment) => ({
+    teacherId: x.teacherId,
+    teacherName: x.teacherName,
+    teacherRole: x.teacherRole,
+    explanation: x.explanation,
+  });
+  const restoreOf = (x: DutyAssignment, s: ReturnType<typeof snapshotOf>) => {
+    x.teacherId = s.teacherId;
+    x.teacherName = s.teacherName;
+    x.teacherRole = s.teacherRole;
+    x.explanation = s.explanation;
+  };
+  const assignTo = (id: string, a: DutyAssignment) => {
+    const t = teacherMap.get(id);
+    if (!t) return;
+    a.teacherId = id;
+    a.teacherName = t.name;
+    a.teacherRole = t.role;
+    a.explanation = undefined;
+  };
+
+  const cumulativeOf = (id: string): number => {
+    const t = teacherMap.get(id);
+    const past = t?.totalPastDuties || 0;
+    const current = assignments.filter((a) => a.teacherId === id).length;
+    return past + current;
+  };
+
+  const weekKeys = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();
+  const blocks = Array.from(new Set(staff.map((t) => teacherBlockOf(t.id))));
+  let transfers = 0;
+
+  for (const block of blocks) {
+    const blockStaff = staff.filter((t) => teacherBlockOf(t.id) === block);
+    if (blockStaff.length < 2) continue;
+
+    let guard = 0;
+    while (guard < 100) {
+      guard += 1;
+
+      const totals = blockStaff.map((t) => cumulativeOf(t.id));
+      const maxTotal = Math.max(...totals);
+      const minTotal = Math.min(...totals);
+
+      // Fark zaten ≤ 1 ise bu birimde kümülatif denge tamdır
+      if (maxTotal - minTotal <= 1) break;
+
+      const underTeachers = blockStaff.filter((t) => cumulativeOf(t.id) === minTotal);
+
+      let moved = false;
+
+      // Hafta bazında devir ara
+      for (const wk of weekKeys) {
+        if (moved) break;
+
+        const weekOf = (id: string) =>
+          assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === wk && movable(a));
+
+        const blockAssignments = assignments.filter((a) => teacherBlockOf(a.teacherId || '') === block);
+        const maxAllowedInPlan = Math.ceil(blockAssignments.length / blockStaff.length);
+
+        // Bu hafta 1 nöbeti olan, çift nöbetten muaf olmayan ve planda kotası dolmamış öğretmenler
+        const needyInWeek = underTeachers
+          .filter((t) => weekOf(t.id).length === 1 && !t.doubleDutyExempt)
+          .filter((t) => assignments.filter((a) => a.teacherId === t.id).length < maxAllowedInPlan)
+          .sort((a, b) => {
+            const cntA = assignments.filter((x) => x.teacherId === a.id).length;
+            const cntB = assignments.filter((x) => x.teacherId === b.id).length;
+            return cntA - cntB;
+          });
+
+        for (const needy of needyInWeek) {
+          if (moved) break;
+
+          // Zincir arama: needy'den başlayıp bu hafta 2+ nöbeti olan bir overTeacher'a ulaş
+          const parent = new Map<string, { from: string; assignment: DutyAssignment }>();
+          const visited = new Set<string>([needy.id]);
+          const queue: string[] = [needy.id];
+          const targets: string[] = [];
+
+          const canTakeWithoutHardViolation = (curId: string, d: DutyAssignment): boolean => {
+            if (!canTeacherTake(curId, d)) return false;
+            const givenAwayId = parent.get(curId)?.assignment.id;
+            const mine = assignments.filter((x) => x.teacherId === curId && x.id !== givenAwayId);
+            for (const m of mine) {
+              if (m.id === d.id) continue;
+              if (m.date === d.date) return false;
+              const diff = Math.round(Math.abs(dateMs(d.date) - dateMs(m.date)) / DAY_MS);
+              if (diff <= 1) return false;
+              if (
+                diff <= 3 &&
+                ((dayOfWeekOf(d.date) === 1 && dayOfWeekOf(m.date) === 5) ||
+                  (dayOfWeekOf(d.date) === 5 && dayOfWeekOf(m.date) === 1))
+              ) {
+                return false;
+              }
+              if (weekKeyOf(m.date) === weekKeyOf(d.date)) {
+                const minD = Math.min(dayOfWeekOf(m.date), dayOfWeekOf(d.date));
+                const maxD = Math.max(dayOfWeekOf(m.date), dayOfWeekOf(d.date));
+                if (minD === 1 && maxD === 5 && !isSingleAreaBlock(teacherBlockOf(curId))) {
+                  return false;
+                }
+              }
+            }
+            return true;
+          };
+
+          while (queue.length > 0) {
+            const cur = queue.shift() as string;
+            for (const other of blockStaff) {
+              if (visited.has(other.id)) continue;
+              const duties = weekOf(other.id);
+              if (duties.length === 0) continue;
+              const candidate = duties.find((d) => canTakeWithoutHardViolation(cur, d));
+              if (!candidate) continue;
+              visited.add(other.id);
+              parent.set(other.id, { from: cur, assignment: candidate });
+              if (duties.length >= 2 && cumulativeOf(other.id) > minTotal + 1) {
+                targets.push(other.id);
+              } else {
+                queue.push(other.id);
+              }
+            }
+          }
+
+          // Hedefleri en yüksek kümülatif toplama göre sırala
+          targets.sort((a, b) => cumulativeOf(b) - cumulativeOf(a));
+
+          for (const targetId of targets) {
+            const chain: { from: string; assignment: DutyAssignment }[] = [];
+            let node: string | undefined = targetId;
+            while (node && parent.has(node)) {
+              const p = parent.get(node) as { from: string; assignment: DutyAssignment };
+              chain.push(p);
+              node = p.from;
+            }
+            if (node !== needy.id) continue;
+
+            const snaps = chain.map((c) => ({ a: c.assignment, s: snapshotOf(c.assignment) }));
+            chain.forEach((c) => assignTo(c.from, c.assignment));
+
+            moved = true;
+            transfers += 1;
+            break;
+          }
+        }
+      }
+
+      if (!moved) break;
+    }
+  }
+
+  return transfers;
+}
+
+/**
  * ALAN YENİDEN YERLEŞTİRME — 2 ALANLI BİRİMLERDE KESİN A-B-A-B GARANTİSİ
  * ----------------------------------------------------------------------
  * Bir birimde TAM 2 nöbet yeri varsa her öğretmenin nöbet yerleri ZORUNLU olarak sırayla
@@ -521,6 +698,12 @@ export function repairPlanRotations(
     !!a.teacherId && !a.isLocked && !a.manuallyCleared && teacherMap.has(a.teacherId);
 
   const ofTeacher = (id: string) => assignments.filter((x) => x.teacherId === id);
+  const cumulativeOf = (id: string): number => {
+    const t = teacherMap.get(id);
+    const past = t?.totalPastDuties || 0;
+    const current = assignments.filter((a) => a.teacherId === id).length;
+    return past + current;
+  };
   const teacherBlockOf = (id: string) => {
     const t = teacherMap.get(id);
     return t ? teacherBlock(t) : 'İlkokul';
@@ -688,6 +871,16 @@ export function repairPlanRotations(
   // 1) HAFTALIK KAPSAMA ADALETİ: "herkese 1 nöbet vermeden çift nöbet yok"
   //    (Burada alan rotasyonu puanı KULLANILMAZ; kapsama her şeyden önce gelir.)
   repairWeeklyCoverage(
+    assignments,
+    teachers,
+    teacherMap,
+    teacherBlockOf,
+    canTeacherTake,
+    baseScore
+  );
+
+  // 1b) DÖNEM & KÜMÜLATİF NÖBET DENGESİ: Geçmiş + bu plan toplamı farkı ≤ 1 olmalı
+  repairPeriodDutyBalance(
     assignments,
     teachers,
     teacherMap,
@@ -1414,10 +1607,18 @@ export function repairPlanRotations(
           const block = teacherBlock(tBad);
           if ((areasPerBlock.get(block)?.size || 0) < 2) continue; // tek alanlı birim: zorunlu
 
+          const blockStaff = teachers.filter(
+            (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === block
+          );
+          const blockMinCum = blockStaff.length
+            ? Math.min(...blockStaff.map((t) => cumulativeOf(t.id)))
+            : 0;
+
           const badCount = doubleTotal.get(badId) || 0;
           const isConsecutive = prevDoubled.has(badId) || nextDoubled.has(badId);
           const tooMany = badCount >= blockMinDouble(block) + 2;
-          if (!isConsecutive && !tooMany) continue; // sırası gelmiş, sorun yok
+          const isOverCumulative = cumulativeOf(badId) > blockMinCum + 1;
+          if (!isConsecutive && !tooMany && !isOverCumulative) continue; // sırası gelmiş, sorun yok
 
           const badDuties = assignments.filter(
             (a) => a.teacherId === badId && weekKeyOf(a.date) === wk && movable(a)
@@ -1437,12 +1638,17 @@ export function repairPlanRotations(
               const t = teacherMap.get(id);
               if (!t || teacherBlock(t) !== block) return false;
               if (prevDoubled.has(id) || nextDoubled.has(id)) return false;
+              if (cumulativeOf(id) + 1 > blockMinCum + 1) return false;
               const cnt = assignments.filter(
                 (a) => a.teacherId === id && weekKeyOf(a.date) === wk
               ).length;
               return cnt === 1;
             })
-            .sort((a, b) => (doubleTotal.get(a) || 0) - (doubleTotal.get(b) || 0));
+            .sort((a, b) => {
+              const cDiff = cumulativeOf(a) - cumulativeOf(b);
+              if (cDiff !== 0) return cDiff;
+              return (doubleTotal.get(a) || 0) - (doubleTotal.get(b) || 0);
+            });
 
           // Aday devirler arasında en iyisini seç:
           //  - öncelik: alan rotasyonunu BOZMAYAN (newV <= curBlockV)
@@ -1568,6 +1774,16 @@ export function repairPlanRotations(
 
     if (!applied) break;
   }
+
+  // 3b) DÖNEM VE KÜMÜLATİF NÖBET DENGESİ: Rotasyon takasları sonrası kümülatif adaleti (fark ≤ 1) kesinleştir
+  repairPeriodDutyBalance(
+    assignments,
+    teachers,
+    teacherMap,
+    teacherBlockOf,
+    canTeacherTake,
+    baseScore
+  );
 
   // 4) SON TEMİZLİK: çift nöbet devirleri yeni bir parite çelişkisi doğurmuşsa alan
   //    rotasyonu yeniden onarılır. Bu onarımda çift nöbet rotasyonunu bozan devirler
