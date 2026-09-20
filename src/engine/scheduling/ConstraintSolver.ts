@@ -519,9 +519,15 @@ export class ConstraintSolver {
 
       const doubleDutyRank = (t: Teacher): number => {
         const consecutive = consecutiveDoublePenalty(t) * 1_000_000;
-        const count = (doubleDutyCount[t.id] || 0) * 100;
-        return consecutive + count;
+        // KÜMÜLATİF NÖBET SIRASI: geçmiş + bu plan toplamı az olan öğretmen çift nöbet önce alır.
+        // Bu sayede Çiğdem gibi geçmişte çok nöbet tutmuş öğretmen, Mehri gibi az tutmuşa
+        // göre çift nöbet için en sona bırakılır. AGENTS.md: periodCount her zaman
+        // doubleDutyRank'ten önce gelir → kümülatif toplamı burada da kullanıyoruz.
+        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 10_000;
+        const doubleCount = (doubleDutyCount[t.id] || 0) * 100;
+        return consecutive + cumulative + doubleCount;
       };
+
 
       const canAssign = (
         t: Teacher,
