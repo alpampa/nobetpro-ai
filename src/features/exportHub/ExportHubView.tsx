@@ -448,10 +448,22 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
     XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
 
     // 2. İstatistik Sayfası — sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
-    const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Toplam Nöbet'];
+    const currentPlanDates = new Set(plan.assignments.map((a) => a.date));
+    const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Bu Plandaki Nöbet', 'Geçmiş Nöbetler', 'Dönem Toplam Nöbet'];
     const statRows = sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
       const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length];
+      const earlierDates = new Set<string>();
+      (savedPlans || [])
+        .filter((p) => p.id !== plan.id)
+        .forEach((p) => {
+          p.assignments.forEach((a) => {
+            if (a.teacherId === t.id && a.date < plan.startDate && !currentPlanDates.has(a.date)) {
+              earlierDates.add(a.date);
+            }
+          });
+        });
+      const past = earlierDates.size;
+      return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past > 0 ? past : 0, duties.length + past];
     });
 
     const ws2 = XLSX.utils.aoa_to_sheet([
@@ -1499,41 +1511,63 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
                       {area.name}
                     </th>
                   ))}
-                  <th className="border border-black py-1.5 px-1 w-16 font-extrabold">Toplam</th>
+                  <th className="border border-black py-1.5 px-1 w-14 font-bold">Bu Plan</th>
+                  <th className="border border-black py-1.5 px-1 w-14 font-bold">Geçmiş</th>
+                  <th className="border border-black py-1.5 px-1 w-16 font-extrabold bg-slate-100">Dönem Toplamı</th>
                 </tr>
               </thead>
               <tbody>
-                {sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
-                  const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-                  return (
-                    <tr key={t.id}>
-                      <td className="border border-black py-1 px-1">{idx + 1}</td>
-                      <td className="border border-black py-1 px-2 text-left font-bold">
-                        {t.name}
-                      </td>
-                      <td className="border border-black py-1 px-1 text-left whitespace-nowrap">
-                        {t.sinifSube || '-'}
-                      </td>
-                      <td className="border border-black py-1 px-1 text-left">
-                        {t.branch}
-                      </td>
-                      <td className="border border-black py-1 px-1">
-                        {t.fixedBlock || '-'}
-                      </td>
-                      {areas.map((area) => {
-                        const count = duties.filter((d) => d.areaId === area.id).length;
-                        return (
-                          <td key={area.id} className="border border-black py-1 px-1">
-                            {count > 0 ? <b>{count}</b> : '-'}
-                          </td>
-                        );
-                      })}
-                      <td className="border border-black py-1 px-1 font-black bg-slate-50">
-                        {duties.length}
-                      </td>
-                    </tr>
-                  );
-                })}
+                {(() => {
+                  const currentPlanDates = new Set(plan.assignments.map((a) => a.date));
+                  return sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
+                    const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+                    const earlierDates = new Set<string>();
+                    (savedPlans || [])
+                      .filter((p) => p.id !== plan.id)
+                      .forEach((p) => {
+                        p.assignments.forEach((a) => {
+                          if (a.teacherId === t.id && a.date < plan.startDate && !currentPlanDates.has(a.date)) {
+                            earlierDates.add(a.date);
+                          }
+                        });
+                      });
+                    const past = earlierDates.size;
+                    return (
+                      <tr key={t.id}>
+                        <td className="border border-black py-1 px-1">{idx + 1}</td>
+                        <td className="border border-black py-1 px-2 text-left font-bold">
+                          {t.name}
+                        </td>
+                        <td className="border border-black py-1 px-1 text-left whitespace-nowrap">
+                          {t.sinifSube || '-'}
+                        </td>
+                        <td className="border border-black py-1 px-1 text-left">
+                          {t.branch}
+                        </td>
+                        <td className="border border-black py-1 px-1">
+                          {t.fixedBlock || '-'}
+                        </td>
+                        {areas.map((area) => {
+                          const count = duties.filter((d) => d.areaId === area.id).length;
+                          return (
+                            <td key={area.id} className="border border-black py-1 px-1">
+                              {count > 0 ? <b>{count}</b> : '-'}
+                            </td>
+                          );
+                        })}
+                        <td className="border border-black py-1 px-1 font-semibold">
+                          {duties.length}
+                        </td>
+                        <td className="border border-black py-1 px-1 text-slate-600">
+                          {past > 0 ? past : '-'}
+                        </td>
+                        <td className="border border-black py-1 px-1 font-black bg-slate-100">
+                          {duties.length + past}
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
               </tbody>
             </table>
           </div>
