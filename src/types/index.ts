@@ -293,3 +293,25 @@ export interface AppNotification {
   read: boolean;
   linkTab?: string;
 }
+
+export interface BellTime {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  isRecess: boolean;
+}
+
+export interface SchoolTimetable {
+  periods: BellTime[];
+}
+
+export interface DutyAssistantSettings {
+  morningNotificationEnabled: boolean;
+  morningMusicEnabled: boolean;
+  recessReminderEnabled: boolean;
+  recessSoundEnabled: boolean;
+  reminderMinutesBefore: number;
+  notificationDurationSeconds: number;
+}
+

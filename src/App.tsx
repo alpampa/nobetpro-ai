@@ -16,6 +16,7 @@ import { SettingsView } from './features/settings/SettingsView';
 import { NotificationCenterView } from './features/notifications/NotificationCenterView';
 import { SchedulingWizardModal } from './features/dutyPlans/SchedulingWizardModal';
 import { DataMismatchModal } from './features/settings/DataMismatchModal';
+import { DutyAssistant } from './features/dutyAssistant/DutyAssistant';
 import {
   getInitialState,
   saveState,
@@ -857,6 +858,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
+      <DutyAssistant state={state} />
       {/* Sol Collapsible Sidebar (Baskıda gizlenir) */}
       <div className="no-print h-full shrink-0">
         <Sidebar

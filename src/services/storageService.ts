@@ -9,6 +9,8 @@ import {
   AppNotification,
   PlanAcknowledgment,
   UserRole,
+  SchoolTimetable,
+  DutyAssistantSettings,
 } from '../types';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from './demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../lib/constants';
@@ -79,6 +81,8 @@ export interface AppState {
   currentTeacherId?: string; // used when role is teacher
   /** Sene sonu devir arşivi: kapanan eğitim-öğretim yılları */
   academicYearArchives?: AcademicYearArchive[];
+  timetable?: SchoolTimetable;
+  dutyAssistantSettings?: DutyAssistantSettings;
 }
 
 export function buildDefaultPlan(teachers: Teacher[], areas: DutyArea[]): DutyPlan {
@@ -173,6 +177,32 @@ tamamlar ama **kullanıcının kadrosunu, alanlarını ve okulunu asla gömülü
 değiştirmez** (yalnızca o alan hiç yoksa varsayılana düşer). Hata fırlatması beklenmez;
 bu yüzden çağıran taraf gömülü veriye düşmek zorunda kalmaz.
  */
+
+const DEFAULT_TIMETABLE: SchoolTimetable = {
+  periods: [
+    { id: 'p1', name: '1. Ders', startTime: '09:00', endTime: '09:40', isRecess: false },
+    { id: 'r1', name: '1. Teneffüs', startTime: '09:40', endTime: '09:55', isRecess: true },
+    { id: 'p2', name: '2. Ders', startTime: '09:55', endTime: '10:35', isRecess: false },
+    { id: 'r2', name: '2. Teneffüs', startTime: '10:35', endTime: '10:50', isRecess: true },
+    { id: 'p3', name: '3. Ders', startTime: '10:50', endTime: '11:30', isRecess: false },
+    { id: 'r3', name: '3. Teneffüs', startTime: '11:30', endTime: '11:45', isRecess: true },
+    { id: 'p4', name: '4. Ders', startTime: '11:45', endTime: '12:25', isRecess: false },
+    { id: 'r4', name: 'Öğle Arası', startTime: '12:25', endTime: '13:05', isRecess: true },
+    { id: 'p5', name: '5. Ders', startTime: '13:05', endTime: '13:45', isRecess: false },
+    { id: 'r5', name: '5. Teneffüs', startTime: '13:45', endTime: '14:00', isRecess: true },
+    { id: 'p6', name: '6. Ders', startTime: '14:00', endTime: '14:40', isRecess: false },
+  ]
+};
+
+const DEFAULT_ASSISTANT_SETTINGS: DutyAssistantSettings = {
+  morningNotificationEnabled: true,
+  morningMusicEnabled: true,
+  recessReminderEnabled: true,
+  recessSoundEnabled: false,
+  reminderMinutesBefore: 2,
+  notificationDurationSeconds: 8,
+};
+
 function normalizeState(parsed: unknown): AppState {
   const baseline = getFactoryBaseline();
   const src: any = parsed && typeof parsed === 'object' ? parsed : {};
@@ -433,6 +463,8 @@ function buildEmbeddedDefaultState(auditNote?: string): AppState {
 
   return {
     school: baseSchool,
+    timetable: DEFAULT_TIMETABLE,
+    dutyAssistantSettings: DEFAULT_ASSISTANT_SETTINGS,
     teachers: baseTeachers,
     areas: baseAreas,
     calendar: baseCalendar,
