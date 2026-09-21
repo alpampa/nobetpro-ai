@@ -213,6 +213,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             timestamp: now
           });
           notifiedEventsRef.current.add(endKey);
+          if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
           setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
           return;
         }
@@ -242,7 +243,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
     checkSchedule();
     const intervalId = setInterval(checkSchedule, 20000);
     return () => clearInterval(intervalId);
-  }, [teacherId, settings, timetable, plan, areas, myDuties.length, tomorrowDuties.length, dutyAreaName]);
+  }, [teacherId, teacherName, settings, timetable, plan, areas, myDuties.length, tomorrowDuties.length, dutyAreaName]);
 
   const toggleMute = () => {
     const next = !muted;
