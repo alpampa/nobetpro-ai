@@ -49,9 +49,8 @@ export const ADMIN_NAV_GROUPS: NavGroupMeta[] = [
   {
     title: 'Planlama',
     items: [
-      { id: 'dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard },
+      { id: 'dashboard', label: 'Ana Ekran', icon: LayoutDashboard },
       { id: 'dutyPlans', label: 'Nöbet Çizelgesi', icon: CalendarDays },
-      { id: 'substitutions', label: 'Yedek & Değişim', icon: UserCheck },
     ],
   },
   {
@@ -59,21 +58,20 @@ export const ADMIN_NAV_GROUPS: NavGroupMeta[] = [
     items: [
       { id: 'teachers', label: 'Öğretmenler', icon: Users },
       { id: 'dutyAreas', label: 'Nöbet Alanları', icon: MapPin },
-      { id: 'calendar', label: 'Takvim & Tatil', icon: CalendarCheck },
+      { id: 'calendar', label: 'Takvim', icon: CalendarCheck },
     ],
   },
   {
-    title: 'Çıktı',
+    title: 'Çıktı & Rapor',
     items: [
-      { id: 'reports', label: 'Adalet & Puantaj', icon: BarChart3 },
-      { id: 'exportHub', label: 'Baskı & Çıktı', icon: Printer },
+      { id: 'exportHub', label: 'Baskı & İlan', icon: Printer },
+      { id: 'reports', label: 'İstatistik', icon: BarChart3 },
     ],
   },
   {
     title: 'Sistem',
     items: [
-      { id: 'rules', label: 'Kural & Kısıtlar', icon: Scale },
-      { id: 'settings', label: 'Okul Ayarları', icon: Settings },
+      { id: 'settings', label: 'Ayarlar', icon: Settings },
     ],
   },
 ];
