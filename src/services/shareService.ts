@@ -317,30 +317,34 @@ export async function publishSharedPlan(
 export async function fetchSharedPlan(id: string): Promise<SharedPlanPayload | null> {
   if (!id) return null;
 
+  // Network-first approach: Her zaman en güncel veriyi çekmeye çalışıyoruz.
+  try {
+    const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}`, { method: 'GET', cache: 'no-store' });
+    if (res.ok) {
+      const body = (await res.json().catch(() => null)) as
+        | { ok?: boolean; data?: string; okul?: string; baslik?: string; updatedAt?: string }
+        | null;
+      if (body?.ok && body.data) {
+        writeSessionCache(id, {
+          id,
+          okul: body.okul || '',
+          baslik: body.baslik || '',
+          updatedAt: body.updatedAt || '',
+          data: body.data,
+        });
+        return decodeSharedPayload(body.data);
+      }
+    }
+  } catch (e) {
+    console.error('Paylaşılan çizelge ağdan indirilemedi:', e);
+  }
+
+  // Eğer ağ başarısız olursa veya çevrimdışıysa, ancak o zaman cache'i kullan (Offline support)
   const cached = readSessionCache()[id];
   if (cached?.data) {
     const decoded = decodeSharedPayload(cached.data);
     if (decoded) return decoded;
   }
 
-  try {
-    const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}`, { method: 'GET' });
-    if (!res.ok) return null;
-    const body = (await res.json().catch(() => null)) as
-      | { ok?: boolean; data?: string; okul?: string; baslik?: string; updatedAt?: string }
-      | null;
-    if (!body?.ok || !body.data) return null;
-
-    writeSessionCache(id, {
-      id,
-      okul: body.okul || '',
-      baslik: body.baslik || '',
-      updatedAt: body.updatedAt || '',
-      data: body.data,
-    });
-
-    return decodeSharedPayload(body.data);
-  } catch {
-    return null;
-  }
+  return null;
 }
