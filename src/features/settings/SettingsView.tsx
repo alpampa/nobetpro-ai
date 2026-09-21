@@ -28,9 +28,13 @@ import { SwapApprovalCard } from './SwapApprovalCard';
 import { GoogleAuthCard } from './GoogleAuthCard';
 import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
+import { TimetableEditorCard } from './TimetableEditorCard';
+import { SchoolTimetable } from '../../types';
 
 interface SettingsViewProps {
   school: SchoolProfile;
+  timetable?: SchoolTimetable;
+  onUpdateTimetable?: (timetable: SchoolTimetable) => void;
   auditLogs: AuditLog[];
   teachers?: Teacher[];
   savedPlans?: DutyPlan[];
@@ -58,6 +62,8 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   school,
+  timetable,
+  onUpdateTimetable,
   auditLogs,
   teachers = [],
   savedPlans = [],
@@ -345,8 +351,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
           </CardContent>
-        </Card>
-      </div>
+            </Card>
+
+            {/* TIMETABLE EDITOR */}
+            {onUpdateTimetable && (
+              <TimetableEditorCard 
+                timetable={timetable} 
+                onUpdate={onUpdateTimetable} 
+              />
+            )}
+          </div>
 
       {/* Veri & Yedekleme */}
       <SwapApprovalCard />

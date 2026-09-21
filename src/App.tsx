@@ -1137,7 +1137,13 @@ export const App: React.FC = () => {
 
             {activeTab === 'settings' && (
               <SettingsView
-                school={state.school}
+                  school={state.school}
+                  timetable={state.timetable}
+                  onUpdateTimetable={(updated) => {
+                    const newState = { ...state, timetable: updated };
+                    setState(newState);
+                    saveState(newState);
+                  }}
                 auditLogs={state.auditLogs}
                 teachers={state.teachers}
                 savedPlans={state.savedPlans}
