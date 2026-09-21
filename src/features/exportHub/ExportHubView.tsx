@@ -195,11 +195,14 @@ const SignatureBlock: React.FC<{
 
 export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   const { school, plan, focusTeacherId, adminRequestId, onOpenScheduler, onRegenerateAlternative } = props;
-  const teacherView = props.teacherView || false;
+    const teacherView = props.teacherView || false;
   const teachers = Array.isArray(props.teachers) ? props.teachers : [];
   const areas = Array.isArray(props.areas) ? props.areas : [];
   const calendar = Array.isArray(props.calendar) ? props.calendar : [];
   const savedPlans = Array.isArray(props.savedPlans) ? props.savedPlans : [];
+  if (plan && !Array.isArray(plan.assignments)) {
+    plan.assignments = [];
+  }
   // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);

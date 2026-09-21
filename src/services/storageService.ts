@@ -322,7 +322,12 @@ function recoverFromBackups(): AppState | null {
 }
 
 export function getInitialState(): AppState {
-  const saved = localStorage.getItem(STORAGE_KEY);
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(STORAGE_KEY);
+  } catch (e) {
+    console.error('localStorage.getItem engellendi:', e);
+  }
 
   if (saved) {
     let parsed: unknown = null;
