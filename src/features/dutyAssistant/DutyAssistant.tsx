@@ -150,7 +150,12 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
       const todayStr = toLocalDateISO(now);
 
       // Play morning chime at 15 mins before if enabled (we don't popup, just chime)
-      const firstPeriod = timetable.periods.length > 0 ? timetable.periods[0] : null;
+      const isPreschool = dutyAreaName.toLowerCase().includes('anasınıfı') || dutyAreaName.toLowerCase().includes('okul öncesi');
+      const activePeriods = isPreschool && timetable.preschoolPeriods && timetable.preschoolPeriods.length > 0 
+        ? timetable.preschoolPeriods 
+        : timetable.periods;
+      
+      const firstPeriod = activePeriods.length > 0 ? activePeriods[0] : null;
       if (myDuties.length > 0 && settings.morningNotificationEnabled && firstPeriod) {
         const morningKey = `${todayStr}-morning-chime`;
         const startParts = firstPeriod.startTime.split(':').map(Number);
@@ -164,7 +169,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
 
       // Check Recess Reminders
       if (myDuties.length > 0 && settings.recessReminderEnabled) {
-        for (const period of timetable.periods) {
+        for (const period of activePeriods) {
           if (period.isRecess) {
             const recessKey = `${todayStr}-recess-${period.id}`;
             const pStart = period.startTime.split(':').map(Number);
@@ -190,7 +195,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
       }
 
       // Check End of Duty
-      const lastPeriod = timetable.periods.length > 0 ? timetable.periods[timetable.periods.length - 1] : null;
+      const lastPeriod = activePeriods.length > 0 ? activePeriods[activePeriods.length - 1] : null;
       if (myDuties.length > 0 && lastPeriod) {
         const endKey = `${todayStr}-end`;
         const endParts = lastPeriod.endTime.split(':').map(Number);
@@ -256,10 +261,18 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
       {/* INLINE BANNERS */}
       {(() => {
         let dutyEndMins = 9999;
-        if (timetable && timetable.periods && timetable.periods.length > 0) {
-          const lastPeriod = timetable.periods[timetable.periods.length - 1];
+        if (timetable) {
+          const dutyNames = myDuties.map(d => d.areaName.toLowerCase()).join(' ');
+          const isPreschool = dutyNames.includes('anasınıfı') || dutyNames.includes('okul öncesi');
+          const activePeriods = isPreschool && timetable.preschoolPeriods && timetable.preschoolPeriods.length > 0 
+            ? timetable.preschoolPeriods 
+            : (timetable.periods || []);
+            
+          if (activePeriods.length > 0) {
+            const lastPeriod = activePeriods[activePeriods.length - 1];
           const endParts = lastPeriod.endTime.split(':').map(Number);
           dutyEndMins = (endParts[0] * 60 + endParts[1]) + 15;
+          }
         }
 
         const isDutyEnded = myDuties.length > 0 && currentMins >= dutyEndMins;

@@ -10,14 +10,19 @@ interface TimetableEditorCardProps {
 }
 
 export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timetable, onUpdate }) => {
-  const [periods, setPeriods] = useState<BellTime[]>(timetable?.periods || []);
+  const [activeTab, setActiveTab] = useState<'primary' | 'preschool'>('primary');
+  
+  const currentPeriods = activeTab === 'primary' 
+    ? (timetable?.periods || []) 
+    : (timetable?.preschoolPeriods || []);
+    
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<BellTime>>({});
 
   const handleSavePeriod = () => {
     if (!editForm.name || !editForm.startTime || !editForm.endTime) return;
     
-    let newPeriods = [...periods];
+    let newPeriods = [...currentPeriods];
     if (editingId === 'new') {
       newPeriods.push({
         id: Math.random().toString(36).substr(2, 9),
@@ -30,19 +35,27 @@ export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timeta
       newPeriods = newPeriods.map(p => p.id === editingId ? { ...p, ...editForm } as BellTime : p);
     }
     
-    // Sort by start time
     newPeriods.sort((a, b) => a.startTime.localeCompare(b.startTime));
     
-    setPeriods(newPeriods);
-    onUpdate({ periods: newPeriods });
+    const updatedTimetable = {
+      ...(timetable || { periods: [] }),
+      [activeTab === 'primary' ? 'periods' : 'preschoolPeriods']: newPeriods
+    };
+    
+    onUpdate(updatedTimetable);
     setEditingId(null);
   };
 
   const deletePeriod = (id: string) => {
-    if (!confirm('Bu ders/teneffüs saatini silmek istediğinize emin misiniz?')) return;
-    const newPeriods = periods.filter(p => p.id !== id);
-    setPeriods(newPeriods);
-    onUpdate({ periods: newPeriods });
+    if (!confirm('Bu saati silmek istediğinize emin misiniz?')) return;
+    const newPeriods = currentPeriods.filter(p => p.id !== id);
+    
+    const updatedTimetable = {
+      ...(timetable || { periods: [] }),
+      [activeTab === 'primary' ? 'periods' : 'preschoolPeriods']: newPeriods
+    };
+    
+    onUpdate(updatedTimetable);
   };
 
   return (
@@ -65,6 +78,22 @@ export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timeta
           Yeni Ekle
         </Button>
       </CardHeader>
+
+      <div className="flex border-b border-slate-200 px-4 pt-3 bg-white">
+        <button 
+          onClick={() => setActiveTab('primary')}
+          className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors \${activeTab === 'primary' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+        >
+          İlkokul / Ortaokul
+        </button>
+        <button 
+          onClick={() => setActiveTab('preschool')}
+          className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors \${activeTab === 'preschool' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+        >
+          Anasınıfı / Okul Öncesi
+        </button>
+      </div>
+
       <CardContent className="p-0">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -78,7 +107,7 @@ export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timeta
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {periods.map(period => (
+              {currentPeriods.map(period => (
                 <tr key={period.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-4 py-3">
                     {period.isRecess ? (
@@ -100,9 +129,11 @@ export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timeta
                   </td>
                 </tr>
               ))}
-              {periods.length === 0 && (
+              {currentPeriods.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">Henüz saat eklenmemiş.</td>
+                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                    Henüz {activeTab === 'primary' ? 'ilkokul' : 'anasınıfı'} için saat eklenmemiş.
+                  </td>
                 </tr>
               )}
             </tbody>

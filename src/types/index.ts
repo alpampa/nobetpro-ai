@@ -304,6 +304,7 @@ export interface BellTime {
 
 export interface SchoolTimetable {
   periods: BellTime[];
+  preschoolPeriods?: BellTime[];
 }
 
 export interface DutyAssistantSettings {
