@@ -253,6 +253,8 @@ function normalizeState(parsed: unknown): AppState {
 
   return {
     school,
+    timetable: src.timetable || DEFAULT_TIMETABLE,
+    dutyAssistantSettings: src.dutyAssistantSettings || DEFAULT_ASSISTANT_SETTINGS,
     teachers: teachers.map((t: Teacher) => ({
       ...t,
       email: t.email || generateTeacherEmail(t.name),
