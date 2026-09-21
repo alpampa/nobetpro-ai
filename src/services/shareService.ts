@@ -17,7 +17,7 @@
 
 import { gzipSync, gunzipSync, strToU8, strFromU8 } from 'fflate';
 import type { CalendarEvent, DutyArea, DutyPlan, SchoolProfile, Teacher } from '../types';
-import { shareHeadingForPlan } from '../lib/utils';
+import { shareHeadingForPlan, generatePermanentShareId } from '../lib/utils';
 
 /** Paylaşım için gereken kaynak veri (yönetici state'inin ilgili kısmı). */
 export interface ShareableSource {
@@ -282,7 +282,7 @@ export async function publishSharedPlan(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
       body: JSON.stringify({
-        id: source.school.id || plan.id,
+        id: generatePermanentShareId(source.school.okulAdi),
         okul: payload.okul,
         baslik: payload.baslik,
         updatedAt: payload.updatedAt,

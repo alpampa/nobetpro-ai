@@ -38,6 +38,7 @@ import {
   copyShareMessage,
   buildShareMessage,
   getShareUrl,
+    generatePermanentShareId,
   getShortShareUrl,
   shareTitleForPlan,
   formatDistrictLine,
@@ -938,7 +939,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
     setSharePublishing(false);
 
-    const url = getShareUrl(school.id || plan.id, linkTeacherId || undefined);
+    const url = getShareUrl(generatePermanentShareId(school.okulAdi), linkTeacherId || undefined);
     const message = buildShareMessage(fullTitle, url);
     copyShareMessage(fullTitle, url);
 
@@ -948,7 +949,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           'Bu bağlantı HER CİHAZDA açılır: öğretmen yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.'
       );
     } else {
-      const fallback = getShortShareUrl(school.id || plan.id, school.okulAdi, plan.startDate, linkTeacherId || undefined);
+      const fallback = getShortShareUrl(generatePermanentShareId(school.okulAdi), school.okulAdi, plan.startDate, linkTeacherId || undefined);
       const fallbackMessage = buildShareMessage(fullTitle, fallback);
       copyShareMessage(fullTitle, fallback);
       alert(
@@ -1144,10 +1145,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               );
             })}
           </div>
-          <div className="flex items-center gap-2">
-            <label className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              👤 Ben kimim?
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-1 items-center gap-2">
+              <label className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                👤 Ben kimim?
+              </label>
             <select
               value={myTeacherId}
               onChange={(e) => {
@@ -1167,22 +1169,15 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                 </option>
               ))}
             </select>
+            </div>
+            <span className="shrink-0 text-[9px] font-bold text-slate-400 uppercase tracking-wider" title={`Resmî evrak: ${documentTitle}`}>
+              YAYINDA: {lastUpdatedLabel}
+            </span>
           </div>
         </div>
       )}
 
-      {/* GÜNCELLİK ŞERİDİ — paylaşılan bağlantının hangi sürümü gösterdiğini bildirir */}
-      {teacherView && (
-        <div className="no-print w-full rounded-2xl border border-slate-200 bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-sans">
-          <span className="font-bold text-slate-600 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            Bu çizelge {lastUpdatedLabel} tarihinde yayımlandı
-          </span>
-          <span className="text-slate-400">
-            Resmî evrak: <b className="text-slate-600">{documentTitle}</b>
-          </span>
-        </div>
-      )}
+      
 
       {/* YENİ NÖBET ASİSTANI — Hem satıriçi (inline) afiş hem de popup uyarılar üretir */}
       {teacherView && (
