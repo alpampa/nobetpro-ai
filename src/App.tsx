@@ -37,7 +37,7 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl } from './lib/utils';
+import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO } from './lib/utils';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from './lib/pdfExport';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile, AuditLog } from './types';
 import { AssignmentOptimizer, computePlanSignature } from './engine/scheduling/AssignmentOptimizer';
@@ -858,7 +858,13 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
-      <DutyAssistant state={state} />
+      <DutyAssistant 
+        teacherId={state.currentUserRole === 'teacher' ? (state.currentTeacherId || null) : null}
+        settings={state.dutyAssistantSettings}
+        timetable={state.timetable}
+        plan={state.savedPlans.find(p => p.status === 'published' && p.startDate <= toLocalDateISO(new Date()) && p.endDate >= toLocalDateISO(new Date())) || null}
+        areas={state.areas}
+      />
       {/* Sol Collapsible Sidebar (Baskıda gizlenir) */}
       <div className="no-print h-full shrink-0">
         <Sidebar

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { DutyAssignment, DutyPlan } from '../../types';
+import { DutyAssignment, DutyPlan, DutyAssistantSettings, SchoolTimetable, DutyArea } from '../../types';
 import { AppState } from '../../services/storageService';
 import { playChimeOncePerDay, isChimeMuted, playDutyChime } from '../../lib/chime';
 import { Clock, MapPin, BadgeCheck, X, Sparkles, CheckCircle2 } from 'lucide-react';
@@ -42,7 +42,11 @@ async function playRecessChime(): Promise<boolean> {
 }
 
 interface DutyAssistantProps {
-  state: AppState;
+  teacherId: string | null;
+  settings: DutyAssistantSettings | undefined;
+  timetable: SchoolTimetable | undefined;
+  plan: DutyPlan | null;
+  areas: DutyArea[];
 }
 
 type NotificationType = 'morning' | 'recess' | 'end' | 'tomorrow';
@@ -56,26 +60,16 @@ interface ActiveNotification {
   timestamp: Date;
 }
 
-export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
+export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, settings, timetable, plan, areas }) => {
   const [activeNotification, setActiveNotification] = useState<ActiveNotification | null>(null);
   const notifiedEventsRef = useRef<Set<string>>(new Set());
 
-  // Only run if teacher mode and settings allow it
-  const isTeacher = state.currentUserRole === 'teacher' && state.currentTeacherId;
-  const teacherId = state.currentTeacherId;
-  const settings = state.dutyAssistantSettings;
-  const timetable = state.timetable;
-
   useEffect(() => {
-    if (!isTeacher || !teacherId || !settings || !timetable) return;
+    if (!teacherId || !settings || !timetable || !plan || !plan.assignments) return;
 
     const checkSchedule = () => {
       const now = new Date();
       const todayIso = toLocalDateISO(now);
-      
-      // Find today's duty for the teacher
-      const plan = state.savedPlans.find((p: DutyPlan) => p.status === 'published' && p.startDate <= todayIso && p.endDate >= todayIso);
-      if (!plan || !plan.assignments) return;
 
       const tomorrow = new Date(now);
       tomorrow.setDate(tomorrow.getDate() + 1);
@@ -86,7 +80,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
       if (myDuties.length === 0) return; // No duty today
 
       const primaryDuty = myDuties[0]; // Take the first one if multiple (e.g. double duty)
-      const area = state.areas.find(a => a.id === primaryDuty.areaId);
+      const area = areas.find(a => a.id === primaryDuty.areaId);
       const areaName = area ? area.name : 'Nöbet Alanı';
 
       const currentTimeStr = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -159,7 +153,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
         const tomorrowKey = `${todayIso}-tomorrow-alert`;
         // Trigger after 15:00 (900 minutes)
         if (!notifiedEventsRef.current.has(tomorrowKey) && currentMinutes >= 900) {
-          const tArea = state.areas.find(a => a.id === tomorrowDuties[0].areaId);
+          const tArea = areas.find(a => a.id === tomorrowDuties[0].areaId);
           setActiveNotification({
             id: tomorrowKey,
             type: 'tomorrow',
@@ -208,7 +202,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ state }) => {
     checkSchedule();
     const intervalId = setInterval(checkSchedule, 20000);
     return () => clearInterval(intervalId);
-  }, [isTeacher, teacherId, settings, timetable, state.savedPlans]);
+  }, [teacherId, settings, timetable, plan, areas]);
 
   if (!activeNotification) return null;
 

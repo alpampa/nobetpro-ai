@@ -1,3 +1,5 @@
+import { DutyAssistant } from '../dutyAssistant/DutyAssistant';
+import { getInitialState } from '../../services/storageService';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Printer,
@@ -1152,40 +1154,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
         </div>
       )}
 
-      {/*
-        BUGÜN NÖBETÇİ Mİ? — öğretmen kendini seçtiğinde (veya kişisel linkte) bugün nöbeti
-        varsa belirgin uyarı çıkar. Nöbeti YOKSA hiçbir şey gösterilmez (sessiz kalır).
-        Yazdırma/PDF çıktısına ASLA yansımaz (no-print).
-      */}
-      {teacherView && focusTeacher && todayDuties.length > 0 && (
-        <div className="no-print w-full rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 font-sans flex items-start gap-3 shadow-sm">
-          <span className="text-2xl leading-none">🔔</span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-black uppercase tracking-wider text-amber-800">
-              Bugün nöbet göreviniz var
-            </p>
-            <p className="mt-0.5 text-sm font-extrabold text-slate-900">
-              {todayDuties.map((d) => d.areaName).join(' • ')}
-            </p>
-            <p className="text-[11px] font-semibold text-slate-600">
-              {getDayNameTR(todayIso)} {formatDateTR(todayIso)}
-              {todayDuties[0]?.areaBlock ? ` • ${todayDuties[0].areaBlock}` : ''}
-            </p>
-            <p className="mt-1 text-[11px] font-black text-emerald-700">İyi nöbetler! 🤝</p>
-          </div>
-          <button
-            onClick={() => {
-              const next = !chimeMuted;
-              setChimeMuted(next);
-              setChimeMutedState(next);
-            }}
-            title={chimeMuted ? 'Bildirim sesini aç' : 'Bildirim sesini kapat'}
-            className="shrink-0 rounded-lg border border-amber-300 bg-white px-2 py-1 text-[13px] leading-none text-slate-600 hover:bg-amber-100"
-          >
-            {chimeMuted ? '🔔' : '🔕'}
-          </button>
-        </div>
-      )}
+      
 
       {/* ÖĞRETMEN GÖRÜNÜMLERİ: Haftalık / Aylık / Benim (yönetici görünümünü etkilemez) */}
       {teacherView && teacherViewMode === 'weekly' && renderWeeklyView()}
@@ -1709,6 +1678,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = ({
           </div>
         </div>
       )}
+
+      <DutyAssistant 
+        teacherId={myTeacherId || null}
+        settings={getInitialState().dutyAssistantSettings}
+        timetable={getInitialState().timetable}
+        plan={plan}
+        areas={areas}
+      />
     </div>
   );
 };
