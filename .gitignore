@@ -100,3 +100,4 @@ tests/views.test.cjs
 
 # giriş (Google) bekçi testi çıktısı
 tests/auth.test.cjs
+.env*

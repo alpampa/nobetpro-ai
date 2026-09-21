@@ -1178,6 +1178,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       {teacherView && (
         <DutyAssistant 
           teacherId={myTeacherId || null}
+          teacherName={focusTeacher?.name}
           settings={getInitialState().dutyAssistantSettings}
           timetable={getInitialState().timetable}
           plan={plan}
