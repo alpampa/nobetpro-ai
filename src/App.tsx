@@ -865,6 +865,7 @@ export const App: React.FC = () => {
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
       <DutyAssistant 
         teacherId={state.currentUserRole === 'teacher' ? (state.currentTeacherId || null) : null}
+          teacherName={state.currentUserRole === 'teacher' && state.currentTeacherId ? state.teachers.find(t => t.id === state.currentTeacherId)?.name : undefined}
         settings={state.dutyAssistantSettings}
         timetable={state.timetable}
         plan={state.savedPlans.find(p => p.status === 'published' && p.startDate <= toLocalDateISO(new Date()) && p.endDate >= toLocalDateISO(new Date())) || null}

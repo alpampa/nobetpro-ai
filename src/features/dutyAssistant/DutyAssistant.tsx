@@ -6,6 +6,7 @@ import { playDutyChime, isChimeMuted, setChimeMuted } from '../../lib/chime';
 
 interface DutyAssistantProps {
   teacherId: string | null;
+  teacherName?: string;
   settings: DutyAssistantSettings | undefined;
   timetable: SchoolTimetable | undefined;
   plan: DutyPlan | null;
@@ -53,7 +54,7 @@ async function playRecessChime(): Promise<boolean> {
   }
 }
 
-export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, settings, timetable, plan, areas }) => {
+export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacherName, settings, timetable, plan, areas }) => {
   const [activePopup, setActivePopup] = useState<ActiveNotification | null>(null);
   const notifiedEventsRef = useRef<Set<string>>(new Set());
   
@@ -148,6 +149,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
         setCurrentMins(currentMinutes);
       const todayStr = toLocalDateISO(now);
+      const namePrefix = teacherName ? `Sayın ${teacherName}, ` : '';
 
       // Play morning chime at 15 mins before if enabled (we don't popup, just chime)
       const isPreschool = dutyAreaName.toLowerCase().includes('anasınıfı') || dutyAreaName.toLowerCase().includes('okul öncesi');
@@ -182,7 +184,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
               setActivePopup({
                 id: recessKey,
                 type: 'recess',
-                title: '🔔 Birazdan Teneffüs Başlıyor',
+                title: `✨ ${namePrefix}Birazdan Teneffüs Başlıyor`,
                 areaName: dutyAreaName,
                 timestamp: now
               });
@@ -205,7 +207,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
           setActivePopup({
             id: endKey,
             type: 'end',
-            title: '🏁 Nöbet Göreviniz Tamamlandı',
+            title: `🏁 ${namePrefix}Nöbet Göreviniz Tamamlandı` ,
             message: 'Tüm gün gösterdiğiniz özveri için teşekkür ederiz.',
             areaName: dutyAreaName,
             timestamp: now
@@ -224,7 +226,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
           setActivePopup({
             id: tomorrowKey,
             type: 'tomorrow',
-            title: '📅 Yarın Nöbetiniz Var',
+            title: `📅 ${namePrefix}Yarın Nöbetiniz Var` ,
             message: 'Şimdiden iyi nöbetler dileriz.',
             areaName: tArea ? tArea.name : 'Nöbet Alanı',
             timestamp: tomorrow
@@ -290,7 +292,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-black uppercase tracking-wider text-indigo-600">
-                      Bugün Nöbetçi Öğretmenimiz Sizsiniz
+                      Bugün Nöbetçi Öğretmenimiz Sizsiniz{teacherName ? ` (${teacherName})` : ''}
                     </p>
                     <p className="mt-0.5 text-sm font-extrabold text-slate-900">
                       {myDuties.map((d) => d.areaName).join(' • ')}
@@ -328,7 +330,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600">
-                      Nöbet Göreviniz Tamamlandı
+                      Nöbet Göreviniz Tamamlandı{teacherName ? ` (${teacherName})` : ''}
                     </p>
                     <p className="mt-0.5 text-sm font-extrabold text-slate-900">
                       {myDuties.map((d) => d.areaName).join(' • ')}
