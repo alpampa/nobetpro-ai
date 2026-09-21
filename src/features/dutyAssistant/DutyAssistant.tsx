@@ -74,6 +74,34 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
   const dutyArea = primaryDuty ? areas.find(a => a.id === primaryDuty.areaId) : null;
   const dutyAreaName = dutyArea ? dutyArea.name : 'Nöbet Alanı';
 
+  // Sesin her açılışta çalmasını (autoplay engellense bile ilk dokunuşta çalmasını) sağlayan efekt
+  useEffect(() => {
+    if (myDuties.length > 0 && settings?.morningMusicEnabled && !muted) {
+      const playOnInteraction = () => {
+        playDutyChime();
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('pointerdown', playOnInteraction);
+          document.removeEventListener('keydown', playOnInteraction);
+        }
+      };
+      
+      playDutyChime().then(success => {
+        if (!success && typeof document !== 'undefined') {
+          // Tarayıcı otomatik çalmayı engellediyse, öğretmenin ekrana ilk dokunuşunu bekle
+          document.addEventListener('pointerdown', playOnInteraction);
+          document.addEventListener('keydown', playOnInteraction);
+        }
+      });
+
+      return () => {
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('pointerdown', playOnInteraction);
+          document.removeEventListener('keydown', playOnInteraction);
+        }
+      };
+    }
+  }, [myDuties.length, settings?.morningMusicEnabled, muted]);
+
   useEffect(() => {
     if (!teacherId || !settings || !timetable || !plan || !plan.assignments) return;
 

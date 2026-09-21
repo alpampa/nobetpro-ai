@@ -220,9 +220,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
    * Öğretmenler çizelgeyi GÜNLÜK / HAFTALIK / AYLIK / BENİM olarak görebilir.
    * Varsayılan: telefonda Haftalık (en okunur), bilgisayarda Aylık.
    */
-  const [teacherViewMode, setTeacherViewMode] = useState<TeacherViewMode>(() => {
+    const [teacherViewMode, setTeacherViewMode] = useState<TeacherViewMode>(() => {
     if (typeof window === 'undefined') return 'monthly';
-    return window.matchMedia?.('(max-width: 767px)').matches ? 'weekly' : 'monthly';
+    return 'mine';
   });
   /** "Ben kimim?" seçimi — genel bağlantıda da kişisel nöbetleri vurgular.
       CİHAZDA KALICI saklanır (localStorage); öğretmen istediği an değiştirebilir. */
@@ -959,6 +959,39 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   };
 
   let globalDayCounter = 0;
+
+  if (teacherView && !myTeacherId) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[70vh] p-4 text-center font-sans">
+        <div className="bg-white rounded-[24px] shadow-2xl p-8 max-w-md w-full border border-slate-100 flex flex-col items-center animate-in zoom-in-95 duration-500">
+           <div className="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center text-3xl mb-5 shadow-inner">👋</div>
+           <h2 className="text-2xl font-extrabold text-slate-800 mb-2">Hoş Geldiniz</h2>
+           <p className="text-sm font-medium text-slate-500 mb-8 px-4">Size özel nöbet programınızı ve bildirimlerinizi ayarlayabilmemiz için lütfen listeden isminizi seçiniz.</p>
+           
+           <div className="w-full text-left relative">
+             <label className="block text-[11px] font-black uppercase tracking-wider text-slate-400 mb-2 pl-1">Adınız Soyadınız</label>
+             <select
+               className="w-full rounded-xl border-2 border-slate-200 bg-slate-50 py-3.5 px-4 text-base font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20 transition-all cursor-pointer appearance-none"
+               value=""
+               onChange={(e) => {
+                 setSelfTeacherId(e.target.value);
+                 try { localStorage.setItem(VIEWER_TEACHER_KEY, e.target.value); } catch {}
+               }}
+             >
+               <option value="" disabled>-- Tıklayıp Seçiniz --</option>
+               {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+               ))}
+             </select>
+             {/* Custom arrow for select */}
+             <div className="pointer-events-none absolute right-4 top-[38px] text-slate-400">
+               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+             </div>
+           </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
