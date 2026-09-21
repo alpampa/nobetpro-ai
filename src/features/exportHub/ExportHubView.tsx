@@ -1145,8 +1145,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               );
             })}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-1 items-center gap-2">
+          <div className="flex items-center gap-2">
               <label className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 👤 Ben kimim?
               </label>
@@ -1169,10 +1168,6 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                 </option>
               ))}
             </select>
-            </div>
-            <span className="shrink-0 text-[9px] font-bold text-slate-400 uppercase tracking-wider" title={`Resmî evrak: ${documentTitle}`}>
-              YAYINDA: {lastUpdatedLabel}
-            </span>
           </div>
         </div>
       )}

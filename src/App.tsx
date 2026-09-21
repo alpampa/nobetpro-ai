@@ -37,7 +37,7 @@ import {
   getLastSaveError,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO } from './lib/utils';
+import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO, formatDateTimeTR } from './lib/utils';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from './lib/pdfExport';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile, AuditLog } from './types';
 import { AssignmentOptimizer, computePlanSignature } from './engine/scheduling/AssignmentOptimizer';
@@ -730,10 +730,15 @@ export const App: React.FC = () => {
               🏫 {view.school.okulAdi}
             </span>
             <h2 className="text-sm font-extrabold text-slate-900">{shareTitle}</h2>
-            <span className="text-[10px] font-semibold text-slate-400">
+            {view.plan && (
+              <span className="text-[10.5px] font-bold text-emerald-600 block mt-0.5">
+                YAYINDA: {formatDateTimeTR(view.plan.updatedAt || view.plan.createdAt)}
+              </span>
+            )}
+            <span className="text-[10px] font-semibold text-slate-400 block mt-1">
               {focusTeacher
                 ? `👤 Kişisel görünüm: ${focusTeacher.name}`
-                : 'Öğretmen Görünümü • Yalnızca çizelge ve özet rapor'}
+                : 'Öğretmen Görünümü'}
             </span>
           </div>
           {/* Masaüstü: üst şeritte eylemler (telefonda alt sabit çubuk kullanılır) */}
