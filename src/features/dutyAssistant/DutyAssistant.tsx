@@ -1,27 +1,39 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { DutyAssignment, DutyPlan, DutyAssistantSettings, SchoolTimetable, DutyArea } from '../../types';
-import { AppState } from '../../services/storageService';
-import { playChimeOncePerDay, isChimeMuted, playDutyChime } from '../../lib/chime';
-import { Clock, MapPin, BadgeCheck, X, Sparkles, CheckCircle2 } from 'lucide-react';
 import { toLocalDateISO } from '../../lib/utils';
+import { playDutyChime, isChimeMuted, setChimeMuted } from '../../lib/chime';
 
-// Helper for soft recess chime
+interface DutyAssistantProps {
+  teacherId: string | null;
+  settings: DutyAssistantSettings | undefined;
+  timetable: SchoolTimetable | undefined;
+  plan: DutyPlan | null;
+  areas: DutyArea[];
+}
+
+type NotificationType = 'recess' | 'end' | 'tomorrow';
+
+interface ActiveNotification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message?: string;
+  areaName: string;
+  timestamp: Date;
+}
+
+
 async function playRecessChime(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || !window.AudioContext && !(window as any).webkitAudioContext) return false;
   try {
-    const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-    if (!Ctor) return false;
-    const ctx = new Ctor();
-    if (ctx.state !== 'running') await ctx.resume();
-    if (ctx.state !== 'running') return false;
-
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new AudioContextClass();
     const now = ctx.currentTime;
     const master = ctx.createGain();
-    master.gain.value = 0.05; // very soft
+    master.gain.value = 0.5;
     master.connect(ctx.destination);
 
-    // Single high pitch soft chime (E6)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -41,245 +53,191 @@ async function playRecessChime(): Promise<boolean> {
   }
 }
 
-interface DutyAssistantProps {
-  teacherId: string | null;
-  settings: DutyAssistantSettings | undefined;
-  timetable: SchoolTimetable | undefined;
-  plan: DutyPlan | null;
-  areas: DutyArea[];
-}
-
-type NotificationType = 'morning' | 'recess' | 'end' | 'tomorrow';
-
-interface ActiveNotification {
-  id: string;
-  type: NotificationType;
-  title: string;
-  message?: string;
-  areaName: string;
-  timestamp: Date;
-}
-
 export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, settings, timetable, plan, areas }) => {
-  const [activeNotification, setActiveNotification] = useState<ActiveNotification | null>(null);
+  const [activePopup, setActivePopup] = useState<ActiveNotification | null>(null);
   const notifiedEventsRef = useRef<Set<string>>(new Set());
+  
+  // Local state for the inline sound toggle
+  const [muted, setMutedLocal] = useState<boolean>(() => isChimeMuted());
+
+  // Check if we have duty today or tomorrow
+  const now = new Date();
+  const todayIso = toLocalDateISO(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowIso = toLocalDateISO(tomorrow);
+
+  const myDuties = plan?.assignments?.filter((a: DutyAssignment) => a.teacherId === teacherId && a.date === todayIso) || [];
+  const tomorrowDuties = plan?.assignments?.filter((a: DutyAssignment) => a.teacherId === teacherId && a.date === tomorrowIso) || [];
+
+  const primaryDuty = myDuties.length > 0 ? myDuties[0] : null;
+  const dutyArea = primaryDuty ? areas.find(a => a.id === primaryDuty.areaId) : null;
+  const dutyAreaName = dutyArea ? dutyArea.name : 'Nöbet Alanı';
 
   useEffect(() => {
     if (!teacherId || !settings || !timetable || !plan || !plan.assignments) return;
 
     const checkSchedule = () => {
       const now = new Date();
-      const todayIso = toLocalDateISO(now);
-
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const tomorrowIso = toLocalDateISO(tomorrow);
-      const tomorrowDuties = plan.assignments.filter((a: DutyAssignment) => a.teacherId === teacherId && a.date === tomorrowIso);
-
-      const myDuties = plan.assignments.filter((a: DutyAssignment) => a.teacherId === teacherId && a.date === todayIso);
-      if (myDuties.length === 0) return; // No duty today
-
-      const primaryDuty = myDuties[0]; // Take the first one if multiple (e.g. double duty)
-      const area = areas.find(a => a.id === primaryDuty.areaId);
-      const areaName = area ? area.name : 'Nöbet Alanı';
-
-      const currentTimeStr = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      const todayStr = toLocalDateISO(now);
 
-      // 1. Check Morning Notification (15 mins before first period, or at load if already past but not notified)
+      // Play morning chime at 15 mins before if enabled (we don't popup, just chime)
       const firstPeriod = timetable.periods.length > 0 ? timetable.periods[0] : null;
-      if (settings.morningNotificationEnabled && firstPeriod) {
-        const morningKey = `${todayIso}-morning`;
+      if (myDuties.length > 0 && settings.morningNotificationEnabled && firstPeriod) {
+        const morningKey = `${todayStr}-morning-chime`;
         const startParts = firstPeriod.startTime.split(':').map(Number);
-        const startMins = startParts[0] * 60 + startParts[1];
-        const dutyStartMins = startMins - 15; // 15 mins before first class
+        const dutyStartMins = (startParts[0] * 60 + startParts[1]) - 15;
 
-        // If we haven't notified today, and time is >= duty start time (but not too late, say before noon)
-        if (!notifiedEventsRef.current.has(morningKey) && currentMinutes >= dutyStartMins && currentMinutes < 12 * 60) {
-          // Play morning chime
-          if (settings.morningMusicEnabled && !isChimeMuted()) {
-            playDutyChime();
-          }
-
-          setActiveNotification({
-            id: morningKey,
-            type: 'morning',
-            title: '🌟 Bugün Nöbetçi Öğretmenimiz Sizsiniz',
-            areaName: areaName,
-            timestamp: now
-          });
+        if (!notifiedEventsRef.current.has(morningKey) && currentMinutes === dutyStartMins) {
+          if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
           notifiedEventsRef.current.add(morningKey);
-          
-          // Auto close
-          setTimeout(() => setActiveNotification(null), (settings.notificationDurationSeconds || 8) * 1000);
-          return; // Don't show multiple at once
         }
       }
 
-      // 2. Check Recess Reminders
-      if (settings.recessReminderEnabled) {
+      // Check Recess Reminders
+      if (myDuties.length > 0 && settings.recessReminderEnabled) {
         for (const period of timetable.periods) {
           if (period.isRecess) {
-            const recessKey = `${todayIso}-recess-${period.id}`;
+            const recessKey = `${todayStr}-recess-${period.id}`;
             const pStart = period.startTime.split(':').map(Number);
             const recessStartMins = pStart[0] * 60 + pStart[1];
-            
             const reminderTimeMins = recessStartMins - (settings.reminderMinutesBefore || 2);
 
             if (!notifiedEventsRef.current.has(recessKey) && currentMinutes === reminderTimeMins) {
-              if (settings.recessSoundEnabled && !isChimeMuted()) {
-                playRecessChime();
-              }
-
-              setActiveNotification({
+              if (settings.recessSoundEnabled && !isChimeMuted()) playRecessChime();
+              
+              setActivePopup({
                 id: recessKey,
                 type: 'recess',
                 title: '🔔 Birazdan Teneffüs Başlıyor',
-                areaName: areaName,
+                areaName: dutyAreaName,
                 timestamp: now
               });
               notifiedEventsRef.current.add(recessKey);
-
-              // Auto close
-              setTimeout(() => setActiveNotification(null), (settings.notificationDurationSeconds || 8) * 1000);
+              setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
               return;
             }
           }
         }
       }
 
-      // 4. Check Tomorrow Reminder (After 15:00 on the day before)
+      // Check End of Duty
+      const lastPeriod = timetable.periods.length > 0 ? timetable.periods[timetable.periods.length - 1] : null;
+      if (myDuties.length > 0 && lastPeriod) {
+        const endKey = `${todayStr}-end`;
+        const endParts = lastPeriod.endTime.split(':').map(Number);
+        const dutyEndMins = (endParts[0] * 60 + endParts[1]) + 15;
+
+        if (!notifiedEventsRef.current.has(endKey) && currentMinutes === dutyEndMins) {
+          setActivePopup({
+            id: endKey,
+            type: 'end',
+            title: '🏁 Nöbet Göreviniz Tamamlandı',
+            message: 'Tüm gün gösterdiğiniz özveri için teşekkür ederiz.',
+            areaName: dutyAreaName,
+            timestamp: now
+          });
+          notifiedEventsRef.current.add(endKey);
+          setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
+          return;
+        }
+      }
+
+      // Check Tomorrow Reminder
       if (tomorrowDuties.length > 0) {
-        const tomorrowKey = `${todayIso}-tomorrow-alert`;
-        // Trigger after 15:00 (900 minutes)
+        const tomorrowKey = `${todayStr}-tomorrow-alert`;
         if (!notifiedEventsRef.current.has(tomorrowKey) && currentMinutes >= 900) {
           const tArea = areas.find(a => a.id === tomorrowDuties[0].areaId);
-          setActiveNotification({
+          setActivePopup({
             id: tomorrowKey,
             type: 'tomorrow',
             title: '📅 Yarın Nöbetiniz Var',
             message: 'Şimdiden iyi nöbetler dileriz.',
             areaName: tArea ? tArea.name : 'Nöbet Alanı',
-            timestamp: tomorrow // Shows tomorrow's date
+            timestamp: tomorrow
           });
           notifiedEventsRef.current.add(tomorrowKey);
-          
-          if (settings.morningMusicEnabled && !isChimeMuted()) {
-            playDutyChime();
-          }
-
-          setTimeout(() => setActiveNotification(null), (settings.notificationDurationSeconds || 8) * 1000);
-          return;
-        }
-      }
-
-      // 3. Check End of Duty (15 mins after last period)
-      const lastPeriod = timetable.periods.length > 0 ? timetable.periods[timetable.periods.length - 1] : null;
-      if (lastPeriod) {
-        const endKey = `${todayIso}-end`;
-        const endParts = lastPeriod.endTime.split(':').map(Number);
-        const endMins = endParts[0] * 60 + endParts[1];
-        const dutyEndMins = endMins + 15; // 15 mins after last class
-
-        if (!notifiedEventsRef.current.has(endKey) && currentMinutes === dutyEndMins) {
-          setActiveNotification({
-            id: endKey,
-            type: 'end',
-            title: '✅ Nöbet Göreviniz Tamamlandı',
-            message: 'Tüm gün gösterdiğiniz özveri için teşekkür ederiz.',
-            areaName: areaName,
-            timestamp: now
-          });
-          notifiedEventsRef.current.add(endKey);
-
-          setTimeout(() => setActiveNotification(null), (settings.notificationDurationSeconds || 8) * 1000);
+          if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
+          setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
           return;
         }
       }
     };
 
-    // Check immediately and then every 20 seconds
     checkSchedule();
     const intervalId = setInterval(checkSchedule, 20000);
     return () => clearInterval(intervalId);
-  }, [teacherId, settings, timetable, plan, areas]);
+  }, [teacherId, settings, timetable, plan, areas, myDuties.length, tomorrowDuties.length, dutyAreaName]);
 
-  if (!activeNotification) return null;
+  const toggleMute = () => {
+    const next = !muted;
+    setMutedLocal(next);
+    setChimeMuted(next);
+  };
 
-  return createPortal(
-    <div className="fixed bottom-6 right-6 z-[9999] animate-in slide-in-from-bottom-8 fade-in duration-500">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden w-[360px] pointer-events-auto flex flex-col">
-        {/* Header stripe based on type */}
-        <div className={`h-1.5 w-full ${
-          activeNotification.type === 'morning' ? 'bg-gradient-to-r from-sky-400 to-indigo-500' :
-          activeNotification.type === 'end' ? 'bg-gradient-to-r from-emerald-400 to-teal-500' :
-          activeNotification.type === 'tomorrow' ? 'bg-gradient-to-r from-purple-400 to-pink-500' :
-          'bg-gradient-to-r from-amber-400 to-orange-500'
-        }`} />
-        
-        <div className="p-5 relative">
-          <button 
-            onClick={() => setActiveNotification(null)}
-            className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-full transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+  // If no duties today or tomorrow, render nothing inline.
+  if (myDuties.length === 0 && tomorrowDuties.length === 0) return null;
 
-          <h3 className="text-base font-bold text-slate-800 pr-8 mb-4 leading-tight">
-            {activeNotification.title}
-          </h3>
-
-          <div className="space-y-4">
-            {activeNotification.type === 'morning' && (
-              <p className="text-sm text-slate-500 mb-2 font-medium">
-                {activeNotification.timestamp.toLocaleDateString('tr-TR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-              </p>
-            )}
-
-            <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100/50">
-              <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4 text-indigo-600" />
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Görev Alanınız</p>
-                <p className="text-sm font-bold text-slate-700">{activeNotification.areaName}</p>
-              </div>
+  return (
+    <>
+      {/* INLINE BANNER - Replaces the old yellow banner, but elegant and always visible */}
+      {myDuties.length > 0 && (
+        <div className="no-print w-full rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 p-0.5 shadow-sm font-sans mb-3">
+          <div className="rounded-[14px] bg-white px-4 py-3 flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-xl shadow-inner">
+              🌟
             </div>
-
-            {(activeNotification.type === 'morning' || activeNotification.type === 'recess') && (
-              <div className="flex items-center gap-3 bg-amber-50/50 p-3 rounded-xl border border-amber-100/50">
-                <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-                  <BadgeCheck className="w-4 h-4 text-amber-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-amber-800">
-                    Yaka kartınızı takmayı unutmayınız.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {activeNotification.message && (
-              <p className="text-sm text-slate-600 mt-2">{activeNotification.message}</p>
-            )}
-
-            {activeNotification.type === 'morning' && (
-              <p className="text-[13px] text-slate-500 leading-relaxed pt-2 border-t border-slate-100">
-                Öğrencilerimizin güvenli ve düzenli bir okul günü geçirmesine katkınız için teşekkür ederiz.
-                <br /><br />
-                <span className="font-semibold text-slate-700">İyi nöbetler dileriz. 🌸</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-black uppercase tracking-wider text-indigo-600">
+                Bugün Nöbetçi Öğretmenimiz Sizsiniz
               </p>
-            )}
-            
-            {activeNotification.type === 'recess' && (
-              <p className="text-[13px] font-semibold text-slate-700 mt-2">
-                İyi nöbetler öğretmenim. 🌸
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {myDuties.map((d) => d.areaName).join(' • ')}
               </p>
-            )}
+              <p className="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1.5">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                Nöbetçi Yaka Kartınızı takmayı unutmayınız. İyi nöbetler!
+              </p>
+            </div>
+            <button
+              onClick={toggleMute}
+              title={muted ? 'Bildirim sesini aç' : 'Bildirim sesini kapat'}
+              className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[14px] leading-none text-slate-600 hover:bg-slate-100 transition-colors"
+            >
+              {muted ? '🔕' : '🔔'}
+            </button>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+      )}
+
+      {/* POPUP TOAST FOR EVENTS (Recess, End, Tomorrow) */}
+      {activePopup && typeof document !== 'undefined' && createPortal(
+        <div className="fixed bottom-6 right-6 z-[9999] animate-in slide-in-from-bottom-8 fade-in duration-500">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden w-[360px] pointer-events-auto flex flex-col">
+            <div className={`h-1.5 w-full ${
+              activePopup.type === 'end' ? 'bg-gradient-to-r from-emerald-400 to-teal-500' :
+              activePopup.type === 'tomorrow' ? 'bg-gradient-to-r from-purple-400 to-pink-500' :
+              'bg-gradient-to-r from-amber-400 to-orange-500'
+            }`} />
+            <div className="p-5 relative">
+              <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">NÖBET ASİSTANI</p>
+              <h3 className="text-base font-extrabold text-slate-900 leading-tight mb-2">
+                {activePopup.title}
+              </h3>
+              <p className="text-sm font-bold text-indigo-700 bg-indigo-50 inline-block px-2.5 py-1 rounded-md mb-2">
+                📍 {activePopup.areaName}
+              </p>
+              {activePopup.message && (
+                <p className="text-xs font-medium text-slate-500 leading-relaxed">
+                  {activePopup.message}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
   );
 };

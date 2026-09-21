@@ -1151,6 +1151,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
       )}
 
+      {/* YENİ NÖBET ASİSTANI — Hem satıriçi (inline) afiş hem de popup uyarılar üretir */}
+      {teacherView && (
+        <DutyAssistant 
+          teacherId={myTeacherId || null}
+          settings={getInitialState().dutyAssistantSettings}
+          timetable={getInitialState().timetable}
+          plan={plan}
+          areas={areas}
+        />
+      )}
+
       
 
       {/* ÖĞRETMEN GÖRÜNÜMLERİ: Haftalık / Aylık / Benim (yönetici görünümünü etkilemez) */}
@@ -1676,13 +1687,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
       )}
 
-      <DutyAssistant 
-        teacherId={myTeacherId || null}
-        settings={getInitialState().dutyAssistantSettings}
-        timetable={getInitialState().timetable}
-        plan={plan}
-        areas={areas}
-      />
+      
     </div>
   );
 };
