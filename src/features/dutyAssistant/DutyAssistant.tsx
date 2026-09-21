@@ -174,6 +174,11 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, setting
     const next = !muted;
     setMutedLocal(next);
     setChimeMuted(next);
+    // Sesi açtıklarında hemen küçük bir test sesi çal
+    // (Bu işlem mobil tarayıcıların 'sessizlik kilidini' kırar ve gün boyu seslerin çalışmasını garanti eder)
+    if (!next) {
+      playDutyChime();
+    }
   };
 
   // If no duties today or tomorrow, render nothing inline.
