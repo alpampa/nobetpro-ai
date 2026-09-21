@@ -282,7 +282,7 @@ export async function publishSharedPlan(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
       body: JSON.stringify({
-        id: plan.id,
+        id: source.school.id || plan.id,
         okul: payload.okul,
         baslik: payload.baslik,
         updatedAt: payload.updatedAt,
@@ -319,7 +319,7 @@ export async function fetchSharedPlan(id: string): Promise<SharedPlanPayload | n
 
   // Network-first approach: Her zaman en güncel veriyi çekmeye çalışıyoruz.
   try {
-    const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}`, { method: 'GET', cache: 'no-store' });
+    const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}&_t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
     if (res.ok) {
       const body = (await res.json().catch(() => null)) as
         | { ok?: boolean; data?: string; okul?: string; baslik?: string; updatedAt?: string }
