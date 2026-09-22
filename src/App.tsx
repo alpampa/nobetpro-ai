@@ -1,5 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import {
+  fetchCloudState,
+  pushCloudState,
+  scheduleCloudSync,
+  subscribeCloudSync,
+  getCloudSyncStatus,
+  type SyncStatus,
+} from './services/cloudSyncService';
 import { Sidebar, NavTabId } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -46,7 +54,11 @@ import {
   performYearRollover,
   YearRolloverSummary,
 } from './services/yearRolloverService';
-import { fetchSharedPlan, SharedPlanPayload, publishSharedPlan } from './services/shareService';
+import {
+  SharedPlanPayload,
+  publishSharedPlan,
+  fetchSharedPlan,
+} from './services/shareService';
 import type { SwapRequest } from './lib/swapRequests';
 import { AdminGate } from './components/auth/AdminGate';
 import { AdminSession, clearAdminSession, readAdminSession } from './lib/adminAuth';
@@ -156,9 +168,30 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Otomatik State Kaydetme
+  // Bulut Senkronizasyon Durumu Takibi (Tüm cihazlar ve tarayıcılar arası)
+  const [cloudSyncInfo, setCloudSyncInfo] = useState<{
+    status: SyncStatus;
+    lastTime: string | null;
+    error: string | null;
+  }>(() => getCloudSyncStatus());
+  const isCloudHydratedRef = useRef(false);
+
+  useEffect(() => {
+    return subscribeCloudSync((status, lastTime, error) => {
+      setCloudSyncInfo({ status, lastTime, error });
+    });
+  }, []);
+
+  // Otomatik State Kaydetme (Yerel + Bulut)
   useEffect(() => {
     saveState(state);
+
+    // Açılış eşitlemesi yapıldıktan sonra yerelde yapılan her değişikliği (öğretmen, e-posta, alan vb.)
+    // 1.5 saniye sonra otomatik olarak merkezi sunucu deposuna aktar
+    if (isCloudHydratedRef.current && state.teachers && state.teachers.length > 0) {
+      scheduleCloudSync(state, 1500);
+    }
+
     // Kayıt başarısız olduysa (depo doldu) kullanıcı sessizce veri kaybetmesin.
     const err = getLastSaveError();
     setSaveError(err);
@@ -169,7 +202,65 @@ export const App: React.FC = () => {
     }
   }, [state]);
 
+  // Bulut Senkronu Kontrolü (Açılışta + Sekme Aktifleştiğinde)
+  const performCloudCheck = useCallback(async (isInitial = false) => {
+    try {
+      const res = await fetchCloudState();
+      if (res.ok && res.exists && res.state) {
+        const cloudDate = res.updatedAt ? new Date(res.updatedAt).getTime() : 0;
+        const localDate = state.lastCloudSyncAt ? new Date(state.lastCloudSyncAt).getTime() : 0;
+
+        // Kural 0: Buluttaki kadro boş değilse
+        if (res.state.teachers && res.state.teachers.length > 0) {
+          // Açılışta veya buluttaki veri yerelden yeniyse güncelle
+          if (isInitial || cloudDate > localDate + 1000) {
+            isCloudHydratedRef.current = true;
+            setState(res.state);
+            if (!isInitial) {
+              setState((prev) => ({
+                ...prev,
+                notifications: [
+                  {
+                    id: generateId(),
+                    title: '☁️ Bulut Senkronizasyonu',
+                    message: `Verileriniz diğer cihazınızdaki son güncelleme ile eşitlendi.`,
+                    timestamp: new Date().toISOString(),
+                    type: 'success' as const,
+                    read: false,
+                  },
+                  ...prev.notifications,
+                ].slice(0, MAX_NOTIFICATIONS),
+              }));
+            }
+            return;
+          }
+        }
+      } else if (res.ok && !res.exists) {
+        // Sunucu henüz boşsa ve yerelde veri varsa bulutu başlat
+        if (state.teachers && state.teachers.length > 0) {
+          pushCloudState(state, true).catch(() => {});
+        }
+      }
+    } catch (err) {
+      console.warn('Initial cloud sync check failed:', err);
+    } finally {
+      isCloudHydratedRef.current = true;
+    }
+  }, [state.lastCloudSyncAt, state.teachers]);
+
+  useEffect(() => {
+    performCloudCheck(true);
+
+    // Kullanıcı başka bir cihazdan/tarayıcıdan düzenleme yapıp bu sekmeye döndüğünde otomatik kontrol et
+    const handleFocus = () => {
+      performCloudCheck(false);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [performCloudCheck]);
+
   /**
+   * DEPO ONARIMI:
    * DEPO ONARIMI: Eski sürümlerde imza TAM ÇÖZÜNÜRLÜKTE kaydediliyordu ve tarayıcı
    * deposunu (~5 MB) doldurup TÜM kayıtları başarısız kılıyordu. Bu yüzden kullanıcının
    * öğretmen/alan/şube düzenlemeleri kalıcı olmuyordu. Açılışta aşırı büyük imzalar
@@ -910,6 +1001,8 @@ export const App: React.FC = () => {
             onClearAllNotifications={handleClearAllNotifications}
             onNotificationClick={handleNotificationClick}
             onOpenNotificationCenter={() => setActiveTab('notifications')}
+            cloudSync={cloudSyncInfo}
+            onManualSync={() => performCloudCheck(false)}
           />
         </div>
 

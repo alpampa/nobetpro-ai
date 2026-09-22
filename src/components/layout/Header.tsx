@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, User, CheckCircle2, Sparkles, ChevronDown, X, LogOut } from 'lucide-react';
+import { Bell, User, CheckCircle2, Sparkles, ChevronDown, X, LogOut, CloudUpload, CloudOff, RefreshCw } from 'lucide-react';
 import { SchoolProfile, UserRole, Teacher, AppNotification } from '../../types';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -26,6 +26,8 @@ interface HeaderProps {
   adminTitle?: string;
   adminEmail?: string;
   onSignOut?: () => void;
+  cloudSync?: { status: 'idle' | 'syncing' | 'synced' | 'error' | 'offline'; lastTime: string | null; error: string | null };
+  onManualSync?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -47,6 +49,8 @@ export const Header: React.FC<HeaderProps> = ({
   adminTitle,
   adminEmail,
   onSignOut,
+  cloudSync,
+  onManualSync,
 }) => {
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
@@ -90,6 +94,52 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Eylemler */}
       <div className="flex items-center gap-2.5 shrink-0">
+        {/* Bulut Senkronizasyon Durumu (Telefon ve Tüm Tarayıcılar Arası Ortak) */}
+        {cloudSync && (
+          <button
+            type="button"
+            onClick={onManualSync}
+            className={cn(
+              "hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer select-none",
+              cloudSync.status === 'syncing' && "bg-amber-50 border-amber-200 text-amber-700",
+              cloudSync.status === 'synced' && "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100",
+              cloudSync.status === 'offline' && "bg-slate-100 border-slate-200 text-slate-500",
+              cloudSync.status === 'error' && "bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100",
+              cloudSync.status === 'idle' && "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+            )}
+            title={
+              cloudSync.status === 'syncing'
+                ? 'Bulut ile senkronize ediliyor...'
+                : cloudSync.status === 'synced'
+                ? 'Tüm cihazlar ve tarayıcılar eşitlendi. Tıklayarak tekrar kontrol edin.'
+                : cloudSync.status === 'offline'
+                ? 'İnternet yok. Değişiklikler yerel hafızada güvende.'
+                : cloudSync.status === 'error'
+                ? `Senkronizasyon: ${cloudSync.error || 'Hata'}. Tıklayarak tekrar deneyin.`
+                : 'Bulut Senkronize. Tıklayarak eşitleyin.'
+            }
+          >
+            {cloudSync.status === 'syncing' ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600" />
+            ) : cloudSync.status === 'synced' ? (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            ) : cloudSync.status === 'offline' ? (
+              <CloudOff className="w-3.5 h-3.5 text-slate-400" />
+            ) : cloudSync.status === 'error' ? (
+              <RefreshCw className="w-3.5 h-3.5 text-rose-600" />
+            ) : (
+              <CloudUpload className="w-3.5 h-3.5 text-slate-500" />
+            )}
+            <span>
+              {cloudSync.status === 'syncing' && 'Eşitleniyor...'}
+              {cloudSync.status === 'synced' && 'Bulut Güncel'}
+              {cloudSync.status === 'offline' && 'Çevrimdışı'}
+              {cloudSync.status === 'error' && 'Tekrar Dene'}
+              {cloudSync.status === 'idle' && 'Bulut Senkron'}
+            </span>
+          </button>
+        )}
+
         {currentUserRole !== 'teacher' && (
           <Button
             onClick={onOpenScheduler}

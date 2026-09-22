@@ -83,6 +83,9 @@ export interface AppState {
   academicYearArchives?: AcademicYearArchive[];
   timetable?: SchoolTimetable;
   dutyAssistantSettings?: DutyAssistantSettings;
+  /** Bulut Senkronizasyonu (GitHub üzerinden otomatik) */
+  cloudSyncEnabled?: boolean;
+  lastCloudSyncAt?: string;
 }
 
 export function buildDefaultPlan(teachers: Teacher[], areas: DutyArea[]): DutyPlan {
@@ -203,7 +206,7 @@ const DEFAULT_ASSISTANT_SETTINGS: DutyAssistantSettings = {
   notificationDurationSeconds: 8,
 };
 
-function normalizeState(parsed: unknown): AppState {
+export function normalizeState(parsed: unknown): AppState {
   const baseline = getFactoryBaseline();
   const src: any = parsed && typeof parsed === 'object' ? parsed : {};
 
@@ -495,6 +498,7 @@ function buildEmbeddedDefaultState(auditNote?: string): AppState {
     acknowledgments: [],
     currentUserRole: 'principal',
     currentTeacherId: baseTeachers.length > 0 ? baseTeachers[0].id : undefined,
+    cloudSyncEnabled: false,
   };
 }
 

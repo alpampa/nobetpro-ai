@@ -234,3 +234,80 @@ export async function fetchGithubBackup(
     return { ok: false, error: `Ağ hatası: ${(e as Error).message}` };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Bulut Senkronizasyonu (Otomatik)
+// ---------------------------------------------------------------------------
+
+const SYNC_FILE_NAME = 'nobetpro-cloud-sync.json';
+
+/** Bulut senkronizasyon dosyasını (nobetpro-cloud-sync.json) GitHub'a yükler (üzerine yazar). */
+export async function syncAppStateWithGithub(
+  state: AppState
+): Promise<{ ok: boolean; error?: string }> {
+  const cfg = getGithubBackupConfig();
+  if (!cfg) return { ok: false, error: 'GitHub yapılandırması eksik.' };
+
+  try {
+    const fullPath = `${cfg.dir}/${SYNC_FILE_NAME}`;
+    
+    // Önce varsa mevcut dosyanın SHA'sını al (güncelleme için şart)
+    let sha: string | undefined;
+    const checkRes = await fetch(apiUrl(cfg, fullPath), { headers: headers(cfg) });
+    if (checkRes.ok) {
+      const info = await checkRes.json();
+      sha = info.sha;
+    }
+
+    const payload = JSON.stringify({
+      ...state,
+      lastCloudSyncAt: new Date().toISOString()
+    }, null, 2);
+
+    const body = {
+      message: 'cloud-sync: update latest state',
+      content: toBase64(payload),
+      branch: cfg.branch,
+      sha, // varsa ekle (update), yoksa yeni oluşturur (create)
+    };
+
+    const res = await fetch(apiUrl(cfg, fullPath), {
+      method: 'PUT',
+      headers: headers(cfg),
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) return { ok: false, error: await readError(res) };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+/** GitHub'daki en güncel senkron dosyasını indirir. */
+export async function getLatestSyncFromGithub(): Promise<{
+  ok: boolean;
+  state?: AppState;
+  error?: string;
+}> {
+  const cfg = getGithubBackupConfig();
+  if (!cfg) return { ok: false, error: 'GitHub yapılandırması eksik.' };
+
+  try {
+    const fullPath = `${cfg.dir}/${SYNC_FILE_NAME}`;
+    const res = await fetch(`${apiUrl(cfg, fullPath)}?ref=${encodeURIComponent(cfg.branch)}`, {
+      headers: headers(cfg),
+    });
+    
+    if (res.status === 404) return { ok: false, error: 'Senkronizasyon dosyası henüz yok.' };
+    if (!res.ok) return { ok: false, error: await readError(res) };
+
+    const body = await res.json();
+    const content = fromBase64(String(body.content));
+    const parsed = JSON.parse(content);
+
+    return { ok: true, state: parsed };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
