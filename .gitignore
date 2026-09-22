@@ -100,4 +100,7 @@ tests/views.test.cjs
 
 # giriş (Google) bekçi testi çıktısı
 tests/auth.test.cjs
+
+# Zed editör yerel ayarları (ajan izinleri)
+.zed/
 .env*
