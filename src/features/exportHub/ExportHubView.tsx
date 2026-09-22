@@ -20,13 +20,13 @@ import {
   X,
   Copy,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { generateSmartMarkdownReport } from '../../lib/reportGenerator';
+import { downloadExcel } from '../../lib/excelExport';
 import {
   formatDateTR,
   formatDateTimeTR,
@@ -387,7 +387,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   const todayDuties = dutiesOnDateFor(plan.assignments, focusTeacher?.id, todayIso);
 
   // Excel Dışa Aktarımı
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     // 1. Çizelge Sayfası
     const headerRow = [
       'Tarih',
@@ -447,16 +447,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       });
     });
 
-    const wb = XLSX.utils.book_new();
-    const ws1 = XLSX.utils.aoa_to_sheet([
+    const sheet1Data = [
       [`T.C. ${formatDistrictLine(school.ilce)}`],
       [`${school.okulAdi}`],
       [`${documentTitle}`],
       [],
       headerRow,
       ...dataRows,
-    ]);
-    XLSX.utils.book_append_sheet(wb, ws1, 'Nöbet Çizelgesi');
+    ];
 
     // 2. İstatistik Sayfası — sıra: İlkokul (sınıf/şube, branş en altta) → Okul Öncesi → Özel Eğitim → İdare
     const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Bu Plandaki Nöbet', 'Geçmiş Nöbetler', 'Dönem Toplam Nöbet'];
@@ -481,16 +479,18 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past, duties.length + past];
     });
 
-    const ws2 = XLSX.utils.aoa_to_sheet([
+    const sheet2Data = [
       [`${school.okulAdi} Nöbet Dağılım İstatistikleri`],
       [],
       statHeaders,
       ...statRows,
-    ]);
-    XLSX.utils.book_append_sheet(wb, ws2, 'İstatistikler');
+    ];
 
-    XLSX.writeFile(
-      wb,
+    await downloadExcel(
+      [
+        { name: 'Nöbet Çizelgesi', data: sheet1Data },
+        { name: 'İstatistikler', data: sheet2Data },
+      ],
       `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_Cizelgesi_${plan.startDate}.xlsx`
     );
   };

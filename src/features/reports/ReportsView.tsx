@@ -12,7 +12,6 @@ import {
   Landmark,
   Printer,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { DutyPlan, Teacher, DutyArea, SchoolProfile, DutyAssignment } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -22,6 +21,7 @@ import { BarChart } from '../../components/ui/BarChart';
 import { DonutChart } from '../../components/ui/DonutChart';
 import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport, teacherBlock } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
+import { downloadExcel } from '../../lib/excelExport';
 
 interface ReportsViewProps {
   school?: SchoolProfile;
@@ -290,7 +290,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   // Puantajı Excel'e aktar (KBS uyumlu resmi başlık + imza bloğu)
-  const handleExportPuantaj = () => {
+  const handleExportPuantaj = async () => {
     const header = [
       'Sıra No',
       'TC Kimlik No',
@@ -334,7 +334,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       unpaidReason(r),
     ]);
 
-    const ws = XLSX.utils.aoa_to_sheet([
+    const kbsData = [
       [`T.C. ${formatDistrictLine(school.ilce)}`],
       [`${school.okulAdi}`],
       [`Kurum Kodu: ${school.kurumKodu || '-'}`],
@@ -353,8 +353,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       [],
       [`Hazırlayan: ${school.mudurYrdAdi} (${school.mudurYrdUnvan})`],
       [`Onaylayan: ${school.mudurAdi} (${school.mudurUnvan})`],
-    ]);
-    ws['!cols'] = header.map(() => ({ wch: 22 }));
+    ];
 
     // --- Haftalık Döküm (KBS tarzı: hafta × öğretmen nöbet günleri) ---
     const monthWeekKeys = Array.from(
@@ -379,20 +378,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       weekRangeOf(wk),
       ...paidRows.map((r) => r.weeklyDuties[wk] || ''),
     ]);
-    const wsWeekly = XLSX.utils.aoa_to_sheet([
+
+    const weeklyData = [
       [`${school.okulAdi} — ${ayAdi.toUpperCase()} NÖBET HAFTALIK DÖKÜM`],
       [`Hafta başı ek ders: ${puantajHours} saat • Nöbet tutulan her hafta ücrete esas alınır`],
       [],
       weeklyHeader,
       ...weeklyBody,
-    ]);
-    wsWeekly['!cols'] = weeklyHeader.map(() => ({ wch: 20 }));
+    ];
 
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Ek Ders Puantajı');
-    XLSX.utils.book_append_sheet(wb, wsWeekly, 'Haftalık Döküm');
-    XLSX.writeFile(
-      wb,
+    await downloadExcel(
+      [
+        {
+          name: 'Ek Ders Puantajı',
+          data: kbsData,
+          cols: header.map(() => ({ wch: 22 })),
+        },
+        {
+          name: 'Haftalık Döküm',
+          data: weeklyData,
+          cols: weeklyHeader.map(() => ({ wch: 20 })),
+        },
+      ],
       `${school.okulAdi.replace(/\s+/g, '_')}_Nobet_EkDers_Puantaj_${effectiveMonth}.xlsx`
     );
   };

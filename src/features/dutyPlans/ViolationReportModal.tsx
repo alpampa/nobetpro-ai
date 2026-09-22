@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 import { AlertTriangle, X, ShieldCheck, ShieldAlert, Info, FileSpreadsheet, Lightbulb } from 'lucide-react';
 import { DutyPlan, Teacher, DutyArea, HardConstraints, CalendarEvent } from '../../types';
 import { ViolationEngine, ViolationSeverity, PlanViolation } from '../../engine/scheduling/ViolationEngine';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { downloadExcel } from '../../lib/excelExport';
 
 interface ViolationReportModalProps {
   plan: DutyPlan;
@@ -59,7 +59,7 @@ export const ViolationReportModal: React.FC<ViolationReportModalProps> = ({
 
   const visible = filter === 'all' ? report.violations : report.violations.filter((v) => v.severity === filter);
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const header = ['Önem', 'Kategori', 'Bulgu', 'Ayrıntı', 'Çözüm Önerisi', 'Öğretmen', 'Hafta', 'Tarih', 'Alan'];
     const rows = report.violations.map((v) => [
       SEVERITY_META[v.severity].label,
@@ -73,48 +73,53 @@ export const ViolationReportModal: React.FC<ViolationReportModalProps> = ({
       v.scope.areaName || '',
     ]);
 
-    const wsMain = XLSX.utils.aoa_to_sheet([
-      ['NÖBET ÇİZELGESİ İHLAL & UYARI RAPORU'],
-      [`${plan.title} • ${plan.startDate} — ${plan.endDate}`],
+    await downloadExcel(
       [
-        `Rapor: ${report.generatedAt} • Uyumluluk skoru: %${report.complianceScore} • Kritik: ${report.criticalCount} • Uyarı: ${report.warningCount} • Bilgi: ${report.infoCount}`,
+        {
+          name: 'İhlal Raporu',
+          data: [
+            ['NÖBET ÇİZELGESİ İHLAL & UYARI RAPORU'],
+            [`${plan.title} • ${plan.startDate} — ${plan.endDate}`],
+            [
+              `Rapor: ${report.generatedAt} • Uyumluluk skoru: %${report.complianceScore} • Kritik: ${report.criticalCount} • Uyarı: ${report.warningCount} • Bilgi: ${report.infoCount}`,
+            ],
+            [],
+            header,
+            ...rows,
+          ],
+          cols: [
+            { wch: 10 },
+            { wch: 16 },
+            { wch: 34 },
+            { wch: 70 },
+            { wch: 70 },
+            { wch: 26 },
+            { wch: 16 },
+            { wch: 12 },
+            { wch: 30 },
+          ],
+        },
+        {
+          name: 'Özet',
+          data: [
+            ['UYUMLULUK ÖZETİ'],
+            [],
+            ['Başlık', 'Değer', 'Durum'],
+            ...report.summary.map((s) => [s.label, s.value, s.ok ? 'UYGUN' : 'KONTROL EDİN']),
+            [],
+            ['Cuma Nöbeti Dağılımı'],
+            ['Öğretmen', 'Cuma Sayısı'],
+            ...report.fridayLoads.map((f) => [f.teacherName, f.count]),
+            [],
+            ['Zorluk Yükü Dağılımı'],
+            ['Öğretmen', 'Toplam Zorluk'],
+            ...report.difficultyLoads.map((f) => [f.teacherName, f.total]),
+          ],
+          cols: [{ wch: 30 }, { wch: 14 }, { wch: 16 }],
+        },
       ],
-      [],
-      header,
-      ...rows,
-    ]);
-    wsMain['!cols'] = [
-      { wch: 10 },
-      { wch: 16 },
-      { wch: 34 },
-      { wch: 70 },
-      { wch: 70 },
-      { wch: 26 },
-      { wch: 16 },
-      { wch: 12 },
-      { wch: 30 },
-    ];
-
-    const wsSummary = XLSX.utils.aoa_to_sheet([
-      ['UYUMLULUK ÖZETİ'],
-      [],
-      ['Başlık', 'Değer', 'Durum'],
-      ...report.summary.map((s) => [s.label, s.value, s.ok ? 'UYGUN' : 'KONTROL EDİN']),
-      [],
-      ['Cuma Nöbeti Dağılımı'],
-      ['Öğretmen', 'Cuma Sayısı'],
-      ...report.fridayLoads.map((f) => [f.teacherName, f.count]),
-      [],
-      ['Zorluk Yükü Dağılımı'],
-      ['Öğretmen', 'Toplam Zorluk'],
-      ...report.difficultyLoads.map((f) => [f.teacherName, f.total]),
-    ]);
-    wsSummary['!cols'] = [{ wch: 30 }, { wch: 14 }, { wch: 16 }];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, wsMain, 'İhlal Raporu');
-    XLSX.utils.book_append_sheet(wb, wsSummary, 'Özet');
-    XLSX.writeFile(wb, `Nobet_Ihlal_Raporu_${plan.startDate}.xlsx`);
+      `Nobet_Ihlal_Raporu_${plan.startDate}.xlsx`
+    );
   };
 
   const scoreColor =

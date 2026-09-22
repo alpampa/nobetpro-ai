@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { downloadExcel } from '../../lib/excelExport';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent, AuditLog } from '../../types';
 import { formatDateTR, getDayNameTR, getDutyVicePrincipalName } from '../../lib/utils';
 
@@ -170,15 +170,14 @@ export function buildDutyDirective(
 // ---------------------------------------------------------------------------
 
 /** Talimatnameyi Excel olarak indirir (metin + nöbet yerleri + nöbetçi listesi sayfaları). */
-export function exportDirectiveExcel(
+export async function exportDirectiveExcel(
   school: SchoolProfile,
   plan: DutyPlan,
   teachers: Teacher[],
   areas: DutyArea[],
   calendar: CalendarEvent[] = []
-): void {
+): Promise<void> {
   const directive = buildDutyDirective(school, plan, teachers, areas, calendar);
-  const wb = XLSX.utils.book_new();
 
   // --- Sayfa 1: Talimatname metni ---
   const textRows: (string | number)[][] = [
@@ -205,20 +204,13 @@ export function exportDirectiveExcel(
   textRows.push(['', '', directive.signatories[0].title, '', '', directive.signatories[1].title]);
   directive.footnotes.forEach((f) => textRows.push([f]));
 
-  const wsText = XLSX.utils.aoa_to_sheet(textRows);
-  wsText['!cols'] = [{ wch: 110 }];
-  XLSX.utils.book_append_sheet(wb, wsText, 'Talimatname');
-
-  // --- Sayfa 2: Nöbet yerleri ---
-  const wsAreas = XLSX.utils.aoa_to_sheet([
+  const dutiesAreaData = [
     ['NÖBET YERLERİ VE NÖBET GÜNLERİ'],
     [`${school.okulAdi || ''} • ${directive.periodLine}`],
     [],
     ['Nöbet Yeri', 'Blok / Kademe', 'Nöbet Günleri', 'Bu Dönemdeki Görev Günü'],
     ...directive.areaRows.map((r) => [r.area, r.block, r.days, r.dutyDays]),
-  ]);
-  wsAreas['!cols'] = [{ wch: 38 }, { wch: 16 }, { wch: 34 }, { wch: 22 }];
-  XLSX.utils.book_append_sheet(wb, wsAreas, 'Nöbet Yerleri');
+  ];
 
   // --- Sayfa 3: Nöbetçi öğretmen listesi ---
   const dutyRows = [...plan.assignments]
@@ -233,30 +225,30 @@ export function exportDirectiveExcel(
       a.areaDifficulty || 1,
       a.isSubstitute ? 'Yedek' : a.teacherId ? 'Nöbetçi' : 'Boş',
     ]);
-  const wsList = XLSX.utils.aoa_to_sheet([
+  const dutiesListData = [
     ['NÖBETÇİ ÖĞRETMEN LİSTESİ'],
     [`${school.okulAdi || ''} • ${directive.periodLine}`],
     [],
     ['Tarih', 'Gün', 'Nöbet Yeri', 'Kademe', 'Nöbetçi Öğretmen', 'Rol', 'Zorluk', 'Durum'],
     ...dutyRows,
-  ]);
-  wsList['!cols'] = [
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 34 },
-    { wch: 14 },
-    { wch: 28 },
-    { wch: 18 },
-    { wch: 8 },
-    { wch: 10 },
   ];
-  XLSX.utils.book_append_sheet(wb, wsList, 'Nöbetçi Listesi');
 
-  XLSX.writeFile(wb, `Nobet_Talimatnamesi_${plan.startDate}.xlsx`);
+  await downloadExcel(
+    [
+      { name: 'Talimatname', data: textRows, cols: [{ wch: 110 }] },
+      { name: 'Nöbet Yerleri', data: dutiesAreaData, cols: [{ wch: 38 }, { wch: 16 }, { wch: 34 }, { wch: 22 }] },
+      {
+        name: 'Nöbetçi Listesi',
+        data: dutiesListData,
+        cols: [{ wch: 12 }, { wch: 12 }, { wch: 34 }, { wch: 14 }, { wch: 28 }, { wch: 18 }, { wch: 8 }, { wch: 10 }],
+      },
+    ],
+    `Nobet_Talimatnamesi_${plan.startDate}.xlsx`
+  );
 }
 
 /** İşlem geçmişi (audit log) Excel çıktısı. */
-export function exportAuditLogExcel(logs: AuditLog[], school: SchoolProfile): void {
+export async function exportAuditLogExcel(logs: AuditLog[], school: SchoolProfile): Promise<void> {
   const categoryLabel: Record<AuditLog['category'], string> = {
     plan: 'Çizelge',
     teacher: 'Öğretmen',
@@ -275,35 +267,40 @@ export function exportAuditLogExcel(logs: AuditLog[], school: SchoolProfile): vo
       l.details,
     ]);
 
-  const ws = XLSX.utils.aoa_to_sheet([
-    ['SİSTEM İŞLEM GEÇMİŞİ (LOG)'],
-    [`${school.okulAdi || ''} • ${school.il || ''} ${school.ilce || ''}`],
-    [`Rapor Tarihi: ${new Date().toLocaleString('tr-TR')} • Toplam kayıt: ${logs.length}`],
-    [],
-    ['Tarih / Saat', 'Kullanıcı', 'Kategori', 'İşlem', 'Ayrıntı'],
-    ...rows,
-  ]);
-  ws['!cols'] = [{ wch: 22 }, { wch: 24 }, { wch: 16 }, { wch: 42 }, { wch: 70 }];
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'İşlem Geçmişi');
-
   // Kategori bazlı özet
   const summary: Record<string, number> = {};
   logs.forEach((l) => {
     const k = categoryLabel[l.category] || l.category;
     summary[k] = (summary[k] || 0) + 1;
   });
-  const wsSummary = XLSX.utils.aoa_to_sheet([
-    ['KATEGORİ BAZLI ÖZET'],
-    [],
-    ['Kategori', 'Kayıt Sayısı'],
-    ...Object.entries(summary).map(([k, v]) => [k, v]),
-    [],
-    ['TOPLAM', logs.length],
-  ]);
-  wsSummary['!cols'] = [{ wch: 24 }, { wch: 14 }];
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'Özet');
 
-  XLSX.writeFile(wb, `Nobet_Log_Kaydi_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  await downloadExcel(
+    [
+      {
+        name: 'İşlem Geçmişi',
+        data: [
+          ['SİSTEM İŞLEM GEÇMİŞİ (LOG)'],
+          [`${school.okulAdi || ''} • ${school.il || ''} ${school.ilce || ''}`],
+          [`Rapor Tarihi: ${new Date().toLocaleString('tr-TR')} • Toplam kayıt: ${logs.length}`],
+          [],
+          ['Tarih / Saat', 'Kullanıcı', 'Kategori', 'İşlem', 'Ayrıntı'],
+          ...rows,
+        ],
+        cols: [{ wch: 22 }, { wch: 24 }, { wch: 16 }, { wch: 42 }, { wch: 70 }],
+      },
+      {
+        name: 'Özet',
+        data: [
+          ['KATEGORİ BAZLI ÖZET'],
+          [],
+          ['Kategori', 'Kayıt Sayısı'],
+          ...Object.entries(summary).map(([k, v]) => [k, v]),
+          [],
+          ['TOPLAM', logs.length],
+        ],
+        cols: [{ wch: 24 }, { wch: 14 }],
+      },
+    ],
+    `Nobet_Log_Kaydi_${new Date().toISOString().slice(0, 10)}.xlsx`
+  );
 }

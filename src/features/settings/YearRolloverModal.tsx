@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 import { CalendarClock, X, AlertTriangle, CheckCircle2, FileSpreadsheet } from 'lucide-react';
 import { DutyPlan, Teacher } from '../../types';
 import { AcademicYearArchive } from '../../services/storageService';
@@ -10,6 +9,7 @@ import {
   isDateInAcademicYear,
 } from '../../services/yearRolloverService';
 import { getAcademicYearsList, getCurrentAcademicYear } from '../../lib/utils';
+import { downloadExcel } from '../../lib/excelExport';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 
@@ -120,20 +120,25 @@ export const YearRolloverModal: React.FC<YearRolloverModalProps> = ({
     if (summary) setDone(summary);
   };
 
-  const handleExportSummary = (summary: YearRolloverSummary) => {
-    const ws = XLSX.utils.aoa_to_sheet([
-      ['SENE SONU DEVİR ÖZETİ'],
-      [`${schoolName} • ${summary.academicYear} → ${summary.nextAcademicYear}`],
-      [`Devir politikası: ${carryOverPolicyLabel(summary.carryOverPolicy)}`],
-      [`Kapanan çizelge: ${summary.archivedPlanCount} • Arşivlenen görev: ${summary.archivedAssignmentCount}`],
-      [],
-      ['Öğretmen', 'Devir Öncesi Nöbet', 'Devir Sonrası Nöbet'],
-      ...summary.affectedTeachers.map((t) => [t.teacherName, t.before, t.after]),
-    ]);
-    ws['!cols'] = [{ wch: 30 }, { wch: 20 }, { wch: 20 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Devir Özeti');
-    XLSX.writeFile(wb, `Sene_Sonu_Devir_${summary.academicYear}.xlsx`);
+  const handleExportSummary = async (summary: YearRolloverSummary) => {
+    await downloadExcel(
+      [
+        {
+          name: 'Devir Özeti',
+          data: [
+            ['SENE SONU DEVİR ÖZETİ'],
+            [`${schoolName} • ${summary.academicYear} → ${summary.nextAcademicYear}`],
+            [`Devir politikası: ${carryOverPolicyLabel(summary.carryOverPolicy)}`],
+            [`Kapanan çizelge: ${summary.archivedPlanCount} • Arşivlenen görev: ${summary.archivedAssignmentCount}`],
+            [],
+            ['Öğretmen', 'Devir Öncesi Nöbet', 'Devir Sonrası Nöbet'],
+            ...summary.affectedTeachers.map((t) => [t.teacherName, t.before, t.after]),
+          ],
+          cols: [{ wch: 30 }, { wch: 20 }, { wch: 20 }],
+        },
+      ],
+      `Sene_Sonu_Devir_${summary.academicYear}.xlsx`
+    );
   };
 
   return (

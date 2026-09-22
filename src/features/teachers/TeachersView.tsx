@@ -18,7 +18,7 @@ import {
   Mail,
   RotateCcw,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadExcel } from '../../lib/excelExport';
 import { Teacher, DutyArea, SchoolProfile } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -151,21 +151,25 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   };
 
   // Excel Şablon İndirme
-  const downloadExcelTemplate = () => {
-    const data = [
-      ['Ad Soyad', 'E-posta', 'Branş', 'Sınıf / Şube', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
-      ['Ahmet Yılmaz', 'ahmet.yilmaz@meb.k12.tr', 'Matematik', '9/A', 'Öğretmen', 'İlkokul', 1],
-      ['Ayşe Kaya', 'ayse.kaya@meb.k12.tr', 'İngilizce', '10/B', 'Öğretmen', 'İlkokul', 1],
-      ['Funda Fidan', 'funda.fidan@meb.k12.tr', 'Müdür Yardımcısı', 'İdare', 'Müdür Yardımcısı', 'İdare', 2],
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Öğretmenler');
-    XLSX.writeFile(wb, 'NobetPro_Ogretmen_Sablonu.xlsx');
+  const downloadExcelTemplate = async () => {
+    await downloadExcel(
+      [
+        {
+          name: 'Öğretmenler',
+          data: [
+            ['Ad Soyad', 'E-posta', 'Branş', 'Sınıf / Şube', 'Rol (Öğretmen / Müdür Yardımcısı)', 'Sabit Blok', 'Haftalık Limit'],
+            ['Ahmet Yılmaz', 'ahmet.yilmaz@meb.k12.tr', 'Matematik', '9/A', 'Öğretmen', 'İlkokul', 1],
+            ['Ayşe Kaya', 'ayse.kaya@meb.k12.tr', 'İngilizce', '10/B', 'Öğretmen', 'İlkokul', 1],
+            ['Funda Fidan', 'funda.fidan@meb.k12.tr', 'Müdür Yardımcısı', 'İdare', 'Müdür Yardımcısı', 'İdare', 2],
+          ],
+        },
+      ],
+      'NobetPro_Ogretmen_Sablonu.xlsx'
+    );
   };
 
   // Mevcut Kadroyu Excel'e Aktarma (ekranda uygulanan filtre ve sıralama korunur)
-  const handleExportTeacherList = () => {
+  const handleExportTeacherList = async () => {
     const list = filteredTeachers.length > 0 ? sortedTeachers : teachers;
     const todayIso = toLocalDateISO(new Date());
 
@@ -219,35 +223,38 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       ];
     });
 
-    const ws = XLSX.utils.aoa_to_sheet([
-      [`${school.okulAdi} — Öğretmen Kadro Listesi`],
-      [`Rapor Tarihi: ${formatDateTR(todayIso)}  •  Listelenen Öğretmen: ${list.length}`],
-      [],
-      header,
-      ...rows,
-    ]);
-
-    ws['!cols'] = [
-      { wch: 26 },
-      { wch: 20 },
-      { wch: 16 },
-      { wch: 14 },
-      { wch: 16 },
-      { wch: 12 },
-      { wch: 30 },
-      { wch: 16 },
-      { wch: 14 },
-      { wch: 8 },
-      { wch: 12 },
-      { wch: 12 },
-      { wch: 34 },
-      { wch: 32 },
-      { wch: 12 },
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Öğretmen Listesi');
-    XLSX.writeFile(wb, `Nobet_Ogretmen_Listesi_${todayIso}.xlsx`);
+    await downloadExcel(
+      [
+        {
+          name: 'Öğretmen Listesi',
+          data: [
+            [`${school.okulAdi} — Öğretmen Kadro Listesi`],
+            [`Rapor Tarihi: ${formatDateTR(todayIso)}  •  Listelenen Öğretmen: ${list.length}`],
+            [],
+            header,
+            ...rows,
+          ],
+          cols: [
+            { wch: 26 },
+            { wch: 20 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 16 },
+            { wch: 12 },
+            { wch: 30 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 8 },
+            { wch: 12 },
+            { wch: 12 },
+            { wch: 34 },
+            { wch: 32 },
+            { wch: 12 },
+          ],
+        },
+      ],
+      `Nobet_Ogretmen_Listesi_${todayIso}.xlsx`
+    );
   };
 
   // Excel'den İçe Aktarma
@@ -256,8 +263,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
+        // XLSX kütüphanesi yalnızca içe aktarma sırasında yüklenir (lazy load)
+        const XLSX = await import('xlsx');
         const wb = XLSX.read(evt.target?.result, { type: 'binary' });
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows: any[] = XLSX.utils.sheet_to_json(ws);

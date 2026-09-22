@@ -66,7 +66,7 @@ import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
 import { ViolationEngine, ViolationCategory } from '../../engine/scheduling/ViolationEngine';
 import { ViolationReportModal } from './ViolationReportModal';
 import { hasFullWeekExemption } from '../../lib/exemption';
-import * as XLSX from 'xlsx';
+import { downloadExcel } from '../../lib/excelExport';
 
 interface DutyPlansViewProps {
   school: SchoolProfile;
@@ -782,7 +782,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const doubleDutyExemptTeachers = teachers.filter((t) => t.doubleDutyExempt);
 
   // Çift Nöbet Listesi → Excel (turuncu vurgulu çizelgeyle uyumlu)
-  const handleExportDoubleDutyExcel = () => {
+  const handleExportDoubleDutyExcel = async () => {
     const header = [
       'Sıra',
       'Ad Soyad',
@@ -803,7 +803,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       s.exempt ? 'MUAF' : '-',
       s.weeks.join(', '),
     ]);
-    const ws = XLSX.utils.aoa_to_sheet([
+    const doubleDutyData = [
       ['ÇİFT NÖBET EK GÖREV LİSTESİ'],
       [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
       [],
@@ -812,29 +812,31 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       [],
       [`TOPLAM: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} çift nöbet puanı`],
       [`Muaf tutulan öğretmen sayısı: ${doubleDutyExemptTeachers.length}`],
-    ]);
-    ws['!cols'] = header.map(() => ({ wch: 22 }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Çift Nöbet');
+    ];
 
-    // Joker listesi sayfası
+    // Joker listesi sayfası (varsa)
+    const sheets: any[] = [
+      { name: 'Çift Nöbet', data: doubleDutyData, cols: header.map(() => ({ wch: 22 })) },
+    ];
     if (jokerWeeks.length > 0) {
       const jHeader = ['Sıra', 'Hafta', 'Joker Öğretmen', 'Branş', 'Rol', 'Kaç Kez Joker Oldu?'];
       const jRows = jokerWeeks.map(([wk, id], i) => {
         const t = teachers.find((x) => x.id === id);
         return [i + 1, weekLabelOf(wk), t?.name || '-', t?.branch || '-', t?.role || '-', jokerCounts[id] || 0];
       });
-      const wsJ = XLSX.utils.aoa_to_sheet([
-        ['JOKER NÖBETİ LİSTESİ (Destek / Dinlenme)'],
-        [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
-        [],
-        jHeader,
-        ...jRows,
-      ]);
-      wsJ['!cols'] = jHeader.map(() => ({ wch: 22 }));
-      XLSX.utils.book_append_sheet(wb, wsJ, 'Joker');
+      sheets.push({
+        name: 'Joker',
+        data: [
+          ['JOKER NÖBETİ LİSTESİ (Destek / Dinlenme)'],
+          [`${plan.title} (${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)})`],
+          [],
+          jHeader,
+          ...jRows,
+        ],
+        cols: jHeader.map(() => ({ wch: 22 })),
+      });
     }
-    XLSX.writeFile(wb, `Cift_Nobet_Listesi_${plan.startDate}.xlsx`);
+    await downloadExcel(sheets, `Cift_Nobet_Listesi_${plan.startDate}.xlsx`);
   };
 
   const schoolAdminUser = 'Okul Müdürü';
