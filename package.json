@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "node scripts/update-sw-version.js && tsc && vite build",
     "preview": "vite preview",
     "test:engine": "esbuild tests/engine.test.ts --bundle --platform=node --format=cjs --outfile=tests/engine.test.cjs --log-level=error && node tests/engine.test.cjs",
     "test:backup": "esbuild tests/backup.test.ts --bundle --platform=node --format=cjs --outfile=tests/backup.test.cjs --log-level=error && node tests/backup.test.cjs",
