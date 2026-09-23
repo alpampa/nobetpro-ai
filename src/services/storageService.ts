@@ -493,9 +493,9 @@ function buildEmbeddedDefaultState(auditNote?: string): AppState {
     areas: baseAreas,
     calendar: baseCalendar,
     rules: baseRules,
-    // KORUMA: Varsayılan veri yüklenirken de plan üretilmez; çizelge kullanıcı isteğiyle oluşturulur.
+    // KORUMA KALDIRILDI: Kullanıcı Eylül ayı çizelgesini temel almak istiyor.
     currentPlan: null,
-    savedPlans: [],
+    savedPlans: [buildDefaultPlan(baseTeachers, baseAreas)],
     auditLogs: [
       {
         id: generateId(),
