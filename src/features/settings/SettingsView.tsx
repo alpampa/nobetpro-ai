@@ -24,8 +24,10 @@ import { exportAuditLogExcel } from '../exportHub/dutyDirective';
 import { YearRolloverModal } from './YearRolloverModal';
 import { AcademicYearArchive, AppState } from '../../services/storageService';
 import { GithubBackupCard } from './GithubBackupCard';
+import { CloudSyncCard } from './CloudSyncCard';
 import { SwapApprovalCard } from './SwapApprovalCard';
 import { GoogleAuthCard } from './GoogleAuthCard';
+import type { SyncStatus } from '../../services/cloudSyncService';
 import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 import { TimetableEditorCard } from './TimetableEditorCard';
@@ -58,6 +60,12 @@ interface SettingsViewProps {
   appState?: AppState;
   /** GitHub'dan indirilen yedeği uygular */
   onRestoreFromGithub?: (json: string) => void;
+  /** Bulut senkronu (tüm cihazlar/tarayıcılar) durumu */
+  cloudSyncInfo?: { status: SyncStatus; lastTime: string | null; error: string | null };
+  /** “Buluttan Getir” — bulut verisini bu cihaza uygular */
+  onCloudPull?: () => void;
+  /** “Hemen Buluta Gönder” — bu cihazdaki veriyi buluta gönderir */
+  onCloudPush?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -81,6 +89,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRestoreRoster,
   appState,
   onRestoreFromGithub,
+  cloudSyncInfo,
+  onCloudPull,
+  onCloudPush,
 }) => {
   const [isRolloverOpen, setIsRolloverOpen] = useState(false);
   const embeddedDefault = getEmbeddedDefaultSnapshot();
@@ -596,6 +607,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      {/* BULUT SENKRONİZASYONU — tüm cihazlar/tarayıcılar arası otomatik eşitleme */}
+      {onCloudPull && onCloudPush && (
+        <CloudSyncCard cloudSyncInfo={cloudSyncInfo} onCloudPull={onCloudPull} onCloudPush={onCloudPush} />
+      )}
 
       {/* GITHUB YEDEKLEME — tarayıcı verisi silinse bile yedek depoda durur */}
       {appState && onRestoreFromGithub && (

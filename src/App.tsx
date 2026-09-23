@@ -6,6 +6,9 @@ import {
   scheduleCloudSync,
   subscribeCloudSync,
   getCloudSyncStatus,
+  getLocalSyncStamp,
+  setLocalSyncStamp,
+  stateSignature,
   type SyncStatus,
 } from './services/cloudSyncService';
 import { Sidebar, NavTabId } from './components/layout/Sidebar';
@@ -43,6 +46,7 @@ import {
   resetWorkingData,
   restoreRosterHistory,
   getLastSaveError,
+  hasLocalStoredState,
   AppState,
 } from './services/storageService';
 import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO, formatDateTimeTR } from './lib/utils';
@@ -175,6 +179,15 @@ export const App: React.FC = () => {
     error: string | null;
   }>(() => getCloudSyncStatus());
   const isCloudHydratedRef = useRef(false);
+  /** Her render'da güncel state'e erişim — performCloudCheck stabil (stale closure'sız) kalır. */
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  /** Bulut senkronundan gelen setState'lerde yerel damgayı ilerletmeyi atlar. */
+  const skipStampRef = useRef(false);
+  /** Damga yokken “veriler farklı” bilgilendirmesi yalnızca bir kez gösterilir. */
+  const cloudSyncInfoBannerShownRef = useRef(false);
 
   useEffect(() => {
     return subscribeCloudSync((status, lastTime, error) => {
@@ -185,6 +198,16 @@ export const App: React.FC = () => {
   // Otomatik State Kaydetme (Yerel + Bulut)
   useEffect(() => {
     saveState(state);
+
+    // Kullanıcının YEREL düzenlemesi (bulut çekme DEĞİL) zaman damgasını ilerletir.
+    // Böylece bir sonraki otomatik gönderim "buluttan daha yeni" olarak sunucuya ulaşır ve
+    // sunucudaki çakışma (409) koruması yanlış tetiklenmez. Bulut çekme (applyCloudState)
+    // damgayı kendisi kurduğu için burada atlanır (pop-pop senkron döngüsü oluşmaz).
+    if (skipStampRef.current) {
+      skipStampRef.current = false;
+    } else if (isCloudHydratedRef.current && state.teachers && state.teachers.length > 0) {
+      setLocalSyncStamp(Date.now());
+    }
 
     // Açılış eşitlemesi yapıldıktan sonra yerelde yapılan her değişikliği (öğretmen, e-posta, alan vb.)
     // 1.5 saniye sonra otomatik olarak merkezi sunucu deposuna aktar
@@ -202,30 +225,57 @@ export const App: React.FC = () => {
     }
   }, [state]);
 
+  // Bulut Senkronu — bulut verisini yerel duruma uygular (üzerine yazma kararları burada alınır).
+  const applyCloudState = useCallback((cloudState: AppState, cloudDate: number) => {
+    skipStampRef.current = true; // bulut çekme damgayı ilerletmemeli (pop-pop döngüsü)
+    setState(cloudState);
+    setLocalSyncStamp(cloudDate);
+    isCloudHydratedRef.current = true;
+  }, []);
+
   // Bulut Senkronu Kontrolü (Açılışta + Sekme Aktifleştiğinde)
   const performCloudCheck = useCallback(async (isInitial = false) => {
+    const currentState = stateRef.current;
     try {
       const res = await fetchCloudState();
       if (res.ok && res.exists && res.state) {
+        // const'e alınır: TS'nin closure içinde daraltmayı koruması için.
+        const cloudState = res.state;
         const cloudDate = res.updatedAt ? new Date(res.updatedAt).getTime() : 0;
-        const localDate = state.lastCloudSyncAt ? new Date(state.lastCloudSyncAt).getTime() : 0;
+        const localStamp = getLocalSyncStamp();
+        const hasLocal = currentState.teachers && currentState.teachers.length > 0;
+        const cloudHasData = cloudState.teachers && cloudState.teachers.length > 0;
 
-        // Kural 0: Buluttaki kadro boş değilse
-        if (res.state.teachers && res.state.teachers.length > 0) {
-          // Açılışta veya buluttaki veri yerelden yeniyse güncelle
-          if (isInitial || cloudDate > localDate + 1000) {
+        if (cloudHasData) {
+          // 1) Bu cihazda hiç veri yok (gerçek kayıt da yok) → yeni cihaz: bulutu temel yap
+          if (!hasLocal && !hasLocalStoredState()) {
+            applyCloudState(cloudState, cloudDate);
+            return;
+          }
+
+          // 2) Zaman damgası yok (ilk açılış / önceki sürümden geçiş)
+          if (localStamp === 0) {
+            // 2a) İçerik birebir aynıysa → eşitlenmiş say, hiçbir şeye dokunma
+            if (stateSignature(currentState) === stateSignature(cloudState)) {
+              setLocalSyncStamp(cloudDate);
+              isCloudHydratedRef.current = true;
+              return;
+            }
+            // 2b) Farklıysa → otomatik ÜZERİNE YAZMA (veri kutsaldır); kullanıcıya bilgi ver
             isCloudHydratedRef.current = true;
-            setState(res.state);
-            if (!isInitial) {
+            if (!cloudSyncInfoBannerShownRef.current) {
+              cloudSyncInfoBannerShownRef.current = true;
+              skipStampRef.current = true;
               setState((prev) => ({
                 ...prev,
                 notifications: [
                   {
                     id: generateId(),
                     title: '☁️ Bulut Senkronizasyonu',
-                    message: `Verileriniz diğer cihazınızdaki son güncelleme ile eşitlendi.`,
+                    message:
+                      'Bu cihazdaki veri ile buluttaki veri farklı. Hangisinin geçerli olduğuna karar vermek için Ayarlar → Bulut Senkronizasyonu bölümüne gidin.',
                     timestamp: new Date().toISOString(),
-                    type: 'success' as const,
+                    type: 'info' as const,
                     read: false,
                   },
                   ...prev.notifications,
@@ -234,19 +284,52 @@ export const App: React.FC = () => {
             }
             return;
           }
+
+          // 3) Zaman damgası var → kronolojik karşılaştır
+          if (cloudDate > localStamp + 1000) {
+            // Bulut daha yeni → bulutu getir (tek setState; bildirim dahil)
+            skipStampRef.current = true;
+            setState((prev) => ({
+              ...cloudState,
+              notifications: [
+                ...(isInitial
+                  ? []
+                  : [
+                      {
+                        id: generateId(),
+                        title: '☁️ Bulut Senkronizasyonu',
+                        message: `Verileriniz diğer cihazınızdaki son güncelleme ile eşitlendi.`,
+                        timestamp: new Date().toISOString(),
+                        type: 'success' as const,
+                        read: false,
+                      },
+                    ]),
+                ...(prev.notifications || []),
+              ].slice(0, MAX_NOTIFICATIONS),
+            }));
+            setLocalSyncStamp(cloudDate);
+            isCloudHydratedRef.current = true;
+            return;
+          }
+          if (localStamp > cloudDate + 1000) {
+            // Yerel daha yeni → yereli buluta gönder (buluttakini üzerine yazmaz; onarır)
+            pushCloudState(currentState, false).catch(() => {});
+            return;
+          }
+          // 4) Aynı aralık → bir şey yapma
         }
       } else if (res.ok && !res.exists) {
         // Sunucu henüz boşsa ve yerelde veri varsa bulutu başlat
-        if (state.teachers && state.teachers.length > 0) {
-          pushCloudState(state, true).catch(() => {});
+        if (currentState.teachers && currentState.teachers.length > 0) {
+          pushCloudState(currentState, true).catch(() => {});
         }
       }
     } catch (err) {
-      console.warn('Initial cloud sync check failed:', err);
+      console.warn('Bulut senkronu denetimi başarısız oldu:', err);
     } finally {
       isCloudHydratedRef.current = true;
     }
-  }, [state.lastCloudSyncAt, state.teachers]);
+  }, [applyCloudState]);
 
   useEffect(() => {
     performCloudCheck(true);
@@ -1288,6 +1371,13 @@ export const App: React.FC = () => {
                     return result.state;
                   });
                   return summary;
+                }}
+                cloudSyncInfo={cloudSyncInfo}
+                onCloudPull={() => performCloudCheck(false)}
+                onCloudPush={() => {
+                  if (state.teachers && state.teachers.length > 0) {
+                    pushCloudState(stateRef.current, true).catch(() => {});
+                  }
                 }}
               />
             )}

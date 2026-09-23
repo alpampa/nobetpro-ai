@@ -16,6 +16,35 @@
 
 import { AppState, normalizeState } from './storageService';
 
+/**
+ * Yerel senkron damgası: bu cihazın "en son neyi gördü/senktronladığını" kalıcı tutar.
+ * localStorage'da saklanır; böylece yeniden yüklenince de aynı değer korunur.
+ * Değer: ISO zaman damgası (ör. 2026-09-23T06:36:08.355Z).
+ */
+const SYNC_STAMP_KEY = 'nobetpro_ai_cloud_sync_stamp_v1';
+
+export function getLocalSyncStamp(): number {
+  try {
+    const raw = localStorage.getItem(SYNC_STAMP_KEY);
+    if (!raw) return 0;
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setLocalSyncStamp(isoOrMs: string | number): void {
+  try {
+    const ms = typeof isoOrMs === 'number' ? isoOrMs : new Date(isoOrMs).getTime();
+    if (Number.isFinite(ms)) {
+      localStorage.setItem(SYNC_STAMP_KEY, new Date(ms).toISOString());
+    }
+  } catch {
+    /* yoksay */
+  }
+}
+
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'offline';
 
 export interface CloudSyncResult {
@@ -111,7 +140,10 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
   currentStatus = 'syncing';
   notifyListeners();
 
-  const clientUpdatedAt = state.lastCloudSyncAt || new Date().toISOString();
+  const clientUpdatedAt =
+    getLocalSyncStamp() > 0
+      ? new Date(getLocalSyncStamp()).toISOString()
+      : state.lastCloudSyncAt || new Date().toISOString();
 
   try {
     const res = await fetch('/api/sync', {
@@ -146,6 +178,7 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
     lastSyncTime = new Date().toISOString();
     lastSyncError = null;
     notifyListeners();
+    setLocalSyncStamp(clientUpdatedAt);
 
     return {
       ok: true,
@@ -160,6 +193,28 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
 }
 
 let syncTimeout: any = null;
+
+/**
+ * İki durumun içerik bakımından AYNI olup olmadığını denetlemek için hafif bir imza üretir.
+ * Yalnızca kullanıcının verdiği (kutsal) veriler karşılaştırmaya girer: okul adı, nöbet
+ * alanları (kimlik/ad/aktiflik), öğretmenler (kimlik/ad/sınıf-şube/aktiflik/e-posta/telefon).
+ * Sayaçlar, çizelgeler, bildirimler ve geçmiş DIŞARIDADIR — imza asla veri kopyası değildir,
+ * yalnızca senkron kararında ("zaman damgası yokken fark var mı?") kullanılır.
+ */
+export function stateSignature(s: AppState): string {
+  const schoolName = s.school?.okulAdi || '';
+  const areas = (s.areas || [])
+    .map((a: any) => `${a.id}|${a.name}|${a.active ? '1' : '0'}`)
+    .sort()
+    .join(';');
+  const teachers = (s.teachers || [])
+    .map((t: any) =>
+      `${t.id}|${t.name}|${t.sinifSube || ''}|${t.active ? '1' : '0'}|${t.email || ''}|${t.phone || ''}`
+    )
+    .sort()
+    .join(';');
+  return `${schoolName}::${areas}::${teachers}`;
+}
 
 /**
  * Otomatik senkronizasyonu tetikler (Debounce ile).

@@ -326,6 +326,20 @@ function recoverFromBackups(): AppState | null {
   return null;
 }
 
+/**
+ * Bu tarayıcıda kullanıcının gerçek kaydı (localStorage) var mı?
+ * Yalnızca okur; hiçbir veriyi değiştirmez. Bulut senkronu, "gerçek verisi olan cihaz"
+ * ile "henüz hiç kaydı olmayan yeni cihazı" ayırt etmek için kullanır.
+ */
+export function hasLocalStoredState(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return !!raw && raw.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function getInitialState(): AppState {
   let saved: string | null = null;
   try {
