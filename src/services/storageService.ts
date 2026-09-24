@@ -233,7 +233,10 @@ export function normalizeState(parsed: unknown): AppState {
 
   let savedPlans = Array.isArray(src.savedPlans) ? src.savedPlans : [];
   
-  // --- OTOMATİK ARŞİV TEMİZLİĞİ (AYNI TARİHLİ ÇİFT/HATALI ONAYLANMIŞ PLANLARI DÜZELTME) ---
+  // --- OTOMATİK ARŞİV TEMİZLİĞİ KAPATILDI ---
+  // Kullanıcının aynı gün içinde yayımladığı birden fazla onaylı listenin
+  // otomatik olarak iptal edilmemesi için kapatıldı.
+  /*
   const publishedPlans = savedPlans.filter((p: any) => p.status === 'published');
   const startDateMap = new Map();
   for (const p of publishedPlans) {
@@ -246,13 +249,13 @@ export function normalizeState(parsed: unknown): AppState {
   for (const plansArr of startDateMap.values()) {
     if (plansArr.length > 1) {
       plansArr.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-      // En yeni (0. index) kalır, diğerleri draft olur.
       for (let i = 1; i < plansArr.length; i++) {
         plansArr[i].status = 'draft';
         plansArr[i].title += ' (Hatalı/Çift Onay - İptal Edildi)';
       }
     }
   }
+  */
 
   return {
     school,
