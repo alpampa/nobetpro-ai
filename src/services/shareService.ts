@@ -278,17 +278,34 @@ export async function publishSharedPlan(
       };
     }
 
+    const permanentId = generatePermanentShareId(source.school.okulAdi);
+    const postPayload = {
+      okul: payload.okul,
+      baslik: payload.baslik,
+      updatedAt: payload.updatedAt,
+      data,
+    };
+
     const res = await fetch(SHARE_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
       body: JSON.stringify({
-        id: generatePermanentShareId(source.school.okulAdi),
-        okul: payload.okul,
-        baslik: payload.baslik,
-        updatedAt: payload.updatedAt,
-        data,
+        id: permanentId,
+        ...postPayload,
       }),
     });
+
+    // Plan ID farklıysa mobil cihazların doğrudan linkleri için de yayın yap
+    if (plan.id && plan.id !== permanentId) {
+      void fetch(SHARE_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
+        body: JSON.stringify({
+          id: plan.id,
+          ...postPayload,
+        }),
+      }).catch(() => {});
+    }
 
     const body = (await res.json().catch(() => null)) as
       | { ok?: boolean; id?: string; error?: string }
@@ -298,7 +315,11 @@ export async function publishSharedPlan(
       return { ok: false, error: body?.error || `Paylaşım sunucusu hatası (${res.status}).` };
     }
 
-    const id = String(body.id || plan.id);
+    try {
+      sessionStorage.removeItem(SESSION_CACHE_KEY);
+    } catch {}
+
+    const id = permanentId;
     writeSessionCache(id, {
       id,
       okul: payload.okul,

@@ -134,7 +134,6 @@ export default async function handler(req, res) {
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  // Önizleme botları için kısa önbellek; tarayıcı tarafında önbellek sorun çıkarmasın.
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   res.end(html);
 }

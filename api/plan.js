@@ -37,7 +37,7 @@ async function readJsonBody(req) {
 function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', status === 200 ? 'public, max-age=30, s-maxage=120' : 'no-store');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   res.end(JSON.stringify(payload));
 }
 

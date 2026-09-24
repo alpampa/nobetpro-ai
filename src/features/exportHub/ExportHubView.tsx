@@ -75,15 +75,13 @@ const VIEWER_TEACHER_KEY = 'nobetpro_ai_viewer_teacher_v1';
 /** A4 sayfa genişliği: 210 mm ≈ 794 px (96 dpi). Telefonda ekrana sığdırmak için kullanılır. */
 const A4_PAGE_WIDTH_PX = 794;
 
-const TEACHER_VIEW_TABS: {
+const getTeacherViewTabs = (isAdmin: boolean): {
   id: TeacherViewMode;
   icon: string;
-  /** Telefon düğmesindeki kısa etiket (ekrana sığması için) */
   short: string;
-  /** Masaüstü düğme etiketi */
   label: string;
-}[] = [
-  { id: 'mine', icon: '👤', short: 'Benim', label: '👤 Benim' },
+}[] => [
+  { id: 'mine', icon: isAdmin ? '🏛️' : '👤', short: isAdmin ? 'İdare' : 'Benim', label: isAdmin ? '🏛️ İdare Masası' : '👤 Benim' },
   { id: 'daily', icon: '📋', short: 'Gün', label: '📋 Günlük' },
   { id: 'weekly', icon: '🗓️', short: 'Hafta', label: '🗓️ Haftalık' },
   { id: 'monthly', icon: '📅', short: 'Ay', label: '📅 Aylık' },
@@ -327,7 +325,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   // ── ÖĞRETMEN KİŞİSEL GÖRÜNÜMÜ ────────────────────────────────────────
   // Kişisel bağlantıdaki `t=<teacherId>` önceliklidir; "Ben kimim?" seçimi de dikkate alınır.
   const myTeacherId = selfTeacherId || focusTeacherId || '';
-  const focusTeacher = myTeacherId ? teachers.find((t) => t.id === myTeacherId) : undefined;
+  const isAdminViewer = myTeacherId === 'okul-idaresi';
+  const focusTeacher = myTeacherId && !isAdminViewer ? teachers.find((t) => t.id === myTeacherId) : undefined;
 
   /** Telefon genişliğinde miyiz? (A4 sığdırma ve masaüstü tablosu ayrımı) */
   const isNarrowScreen = viewportWidth < 768;
@@ -826,9 +825,225 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     );
   };
 
+  // ── GÖRÜNÜM: OKUL İDARESİ ÖZEL YÖNETİM & DENETİM MASASI ───────────────────────
+  const renderAdminManagementView = () => {
+    const todayAssignments = plan.assignments.filter((a) => a.date === todayIso);
+    const todayVpName = getDutyVicePrincipalName(
+      todayIso,
+      teachers,
+      plan.assignments,
+      school.mudurYrdAdi
+    );
+    const activeTeachers = teachers.filter((t) => t.active);
+
+    return (
+      <div className="no-print w-full space-y-4 font-sans animate-in fade-in duration-200">
+        {/* İdare Başlık Kartı */}
+        <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-900 text-white p-5 shadow-xl border border-indigo-500/30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/30 text-indigo-200 text-[10px] font-black tracking-wider uppercase border border-indigo-400/40">
+                🏛️ Okul İdaresi Nöbet Denetim & İdare Masası
+              </div>
+              <h2 className="text-xl font-black text-white tracking-tight">
+                {school.okulAdi}
+              </h2>
+              <p className="text-xs text-indigo-200 font-medium">
+                {plan.title} • {formatDateTR(plan.startDate)} – {formatDateTR(plan.endDate)}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => setTeacherViewMode('a4')}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20 flex items-center gap-1.5"
+              >
+                📄 Resmî A4 Çizelge
+              </button>
+              <button
+                onClick={handlePrint}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md flex items-center gap-1.5"
+              >
+                🖨️ Yazdır / PDF
+              </button>
+            </div>
+          </div>
+
+          {/* İdare KPI Kartları */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5 pt-4 border-t border-indigo-800/60">
+            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Bugünkü Nöbetçi Md. Yrd.</span>
+              <p className="text-sm font-black text-white mt-1 truncate">
+                👔 {todayVpName || school.mudurYrdAdi || 'Belirtilmedi'}
+              </p>
+            </div>
+            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Bugün Nöbetçi Öğretmen</span>
+              <p className="text-sm font-black text-white mt-1">
+                🛡️ {todayAssignments.length} Personel
+              </p>
+            </div>
+            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Aktif Nöbet Kadrosu</span>
+              <p className="text-sm font-black text-white mt-1">
+                👥 {activeTeachers.length} Öğretmen
+              </p>
+            </div>
+            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Planlanan Toplam Görev</span>
+              <p className="text-sm font-black text-white mt-1">
+                📊 {plan.assignments.length} Görev / {areas.length} Alan
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Canlı Nöbet Denetimi (Bugünün Nöbetçileri) */}
+        <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                Bugünün Canlı Nöbet Denetimi ({formatDateTR(todayIso)} • {getDayNameTR(todayIso)})
+              </h3>
+            </div>
+            <span className="text-[11px] font-bold text-slate-500">
+              {todayAssignments.length > 0 ? `${todayAssignments.length} Görevli` : 'Bugün nöbet görevi yok'}
+            </span>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {todayAssignments.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400 italic">
+                Bugün için planlanmış nöbet görevi bulunmuyor veya hafta sonu / resmî tatil.
+              </div>
+            ) : (
+              todayAssignments.map((a) => (
+                <div key={a.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                      <span>{a.teacherName}</span>
+                      {a.teacherRole && a.teacherRole !== 'Öğretmen' && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold border border-indigo-100">
+                          {a.teacherRole}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                      {a.areaBlock ? `${a.areaBlock} • ` : ''}{a.areaName}
+                    </p>
+                  </div>
+                  <div className="shrink-0 flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                      ✓ Nöbet Yerinde
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* İdareye Özel: Kadro Dağılımı ve Nöbet Yükü Tablosu */}
+        <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+              📊 Kadro Nöbet Dağılımı ve Dönem İcmali (İdare Denetim Raporu)
+            </h3>
+            <span className="text-[11px] font-bold text-indigo-600">
+              {activeTeachers.length} Personel
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-100/70 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px]">
+                <tr>
+                  <th className="py-2.5 px-3 w-8">No</th>
+                  <th className="py-2.5 px-3">Ad Soyad</th>
+                  <th className="py-2.5 px-3">Sınıf/Şube</th>
+                  <th className="py-2.5 px-3">Branş</th>
+                  <th className="py-2.5 px-3 text-center">Bu Plandaki Nöbet</th>
+                  <th className="py-2.5 px-3 text-center">Geçmiş Nöbet</th>
+                  <th className="py-2.5 px-3 text-center">Dönem Toplamı</th>
+                  <th className="py-2.5 px-3 text-right">Sabit Konum / Rol</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                {sortTeachersForReport(activeTeachers).map((t, idx) => {
+                  const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+                  const isVp = t.role === 'Müdür Yardımcısı';
+                  return (
+                    <tr key={t.id} className={`hover:bg-slate-50/70 ${isVp ? 'bg-indigo-50/30' : ''}`}>
+                      <td className="py-2.5 px-3 text-slate-400 font-bold">{idx + 1}</td>
+                      <td className="py-2.5 px-3 font-bold text-slate-900">
+                        {isVp && <span className="mr-1">👔</span>}
+                        {t.name}
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-600">{t.sinifSube || '-'}</td>
+                      <td className="py-2.5 px-3 text-slate-500">{t.branch}</td>
+                      <td className="py-2.5 px-3 text-center font-bold text-indigo-700">
+                        {duties.length}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-medium text-slate-400">
+                        -
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-black text-slate-900">
+                        {duties.length}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                          {t.fixedBlock || t.role}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Haftalık İdareci Rotasyonu */}
+        <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+              👔 Haftalık Nöbetçi İdareci Takvimi
+            </h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {weekGroups.map((g) => {
+              const vpName = getDutyVicePrincipalName(g.startDate, teachers, plan.assignments, school.mudurYrdAdi);
+              return (
+                <div key={`vp-wk-${g.weekIndex}`} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50">
+                  <div>
+                    <p className="text-xs font-black text-slate-900">
+                      📌 {g.weekIndex}. Hafta ({formatDateTR(g.startDate)} – {formatDateTR(g.endDate)})
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      İdari nöbet ve denetim sorumlusu
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-50 text-indigo-900 font-extrabold text-xs border border-indigo-200">
+                      👔 {vpName || singleVpName || '-'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   // ── GÖRÜNÜM: BENİM (kişisel nöbet listesi, haftalık gruplu) ───────────────
-  const renderMyView = () => (
-    <div className="no-print w-full space-y-3 font-sans">
+  const renderMyView = () => {
+    if (isAdminViewer) {
+      return renderAdminManagementView();
+    }
+
+    return (
+      <div className="no-print w-full space-y-3 font-sans">
       {!focusTeacher ? (
         <div className="rounded-2xl bg-white border border-slate-200 p-4 text-center">
           <p className="text-xs font-bold text-slate-700">👤 Adınızı seçin</p>
@@ -925,6 +1140,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       )}
     </div>
   );
+};
 
   /**
    * ÖĞRETMEN İZLEME BAĞLANTISI
@@ -945,7 +1161,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
 
     if (result.ok) {
       alert(
-        `✅ Paylaşım mesajı panoya kopyalandı ve çizelge sunucuya yüklendi.\n\n${message}\n\n` +
+        `✅ Çizelge mobil cihazlara başarıyla yayınlandı ve öğretmen izleme linki panoya kopyalandı.\n\n${message}\n\n` +
           'Bu bağlantı HER CİHAZDA açılır: öğretmen yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.'
       );
     } else {
@@ -975,11 +1191,16 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                className="w-full rounded-xl border-2 border-slate-200 bg-slate-50 py-3.5 px-4 text-base font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20 transition-all cursor-pointer appearance-none"
                value=""
                onChange={(e) => {
-                 setSelfTeacherId(e.target.value);
-                 try { localStorage.setItem(VIEWER_TEACHER_KEY, e.target.value); } catch {}
+                 const val = e.target.value;
+                 setSelfTeacherId(val);
+                 if (val === 'okul-idaresi') { setTeacherViewMode('mine'); }
+                 try { localStorage.setItem(VIEWER_TEACHER_KEY, val); } catch {}
                }}
              >
                <option value="" disabled>-- Tıklayıp Seçiniz --</option>
+               <option value="okul-idaresi" className="font-extrabold text-indigo-700 bg-indigo-50">
+                 🏛️ Okul İdaresi (Yönetim & Denetim Masası)
+               </option>
                {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
                ))}
@@ -1124,7 +1345,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       {teacherView && (
         <div className="no-print w-full rounded-2xl bg-white border border-slate-200 px-3 py-2.5 font-sans space-y-2">
           <div className="grid grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
-            {TEACHER_VIEW_TABS.map((tab) => {
+            {getTeacherViewTabs(isAdminViewer).map((tab) => {
               const active = teacherViewMode === tab.id;
               return (
                 <button
@@ -1152,9 +1373,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             <select
               value={myTeacherId}
               onChange={(e) => {
-                setSelfTeacherId(e.target.value);
+                const val = e.target.value;
+                setSelfTeacherId(val);
+                if (val === 'okul-idaresi') {
+                  setTeacherViewMode('mine');
+                }
                 try {
-                  localStorage.setItem(VIEWER_TEACHER_KEY, e.target.value);
+                  localStorage.setItem(VIEWER_TEACHER_KEY, val);
                 } catch {
                   /* yoksay — yalnızca kolaylık */
                 }
@@ -1162,6 +1387,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 sm:max-w-[220px]"
             >
               <option value="">Adınızı seçin (opsiyonel)</option>
+              <option value="okul-idaresi" className="font-extrabold text-indigo-700 bg-indigo-50">
+                🏛️ Okul İdaresi
+              </option>
               {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
                 <option key={`self-${t.id}`} value={t.id}>
                   {t.name}

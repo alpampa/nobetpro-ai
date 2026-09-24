@@ -344,7 +344,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
     if (result.ok) {
       alert(
-        `✅ Paylaşım mesajı panoya kopyalandı ve çizelge sunucuya yüklendi.\n\n${message}\n\n` +
+        `✅ Çizelge mobil cihazlara başarıyla yayınlandı ve öğretmen izleme linki panoya kopyalandı.\n\n${message}\n\n` +
           'Bu bağlantı HER CİHAZDA açılır: öğretmenler yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.'
       );
     } else {
