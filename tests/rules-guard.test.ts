@@ -19,8 +19,11 @@
  *   G11 Paylaşım başlığı: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
  *   G12 Paylaşılan çizelge kısa bağlantıyla ve KİŞİSEL VERİSİZ taşınır (her cihazda açılır)
  *   G17 Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur
+ *   G18 Yayınlanmış çizelge kaybı: bayat tarayıcı sunucudaki onaylı çizelgeyi SİLEMEZ
+ *   G19 Sınıf/şube toplu silmesi: bayat tarayıcı sinifSube bilgilerini TEMİZLEYEMEZ
  */
 import { AssignmentOptimizer, computePlanSignature } from '../src/engine/scheduling/AssignmentOptimizer';
+import { evaluateSyncWrite } from '../api/_guards.js';
 import { DEMO_TEACHERS, DEMO_AREAS, DEMO_SCHOOL } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
 import {
@@ -801,6 +804,176 @@ const canTakeDouble = (t: Teacher): boolean => {
       `Üst üste aynı nöbet yeri: ${areaRepeats.length} (0 olmalı)`,
       `Aktif İlkokul: ${ilkokulStaff.length} (8→7) • dönem farkı: ${spread} (≤ 1)`,
       `Alternatif ilk haftayı korudu: ${altWeek1Same ? 'evet' : 'HAYIR'}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------------------
+// G18/G19 — BULUT SENKRON YAZMA BEKÇİLERİ (api/_guards.js)
+// Bayat bir tarayıcının sunucudaki ONAYLI çizelgeyi ve sınıf/şube bilgilerini
+// silmesini engelleyen sunucu tarafı kurallar (09/2026 veri kaybı kök nedenleri).
+// ---------------------------------------------------------------------------
+{
+  const publishedPlan = {
+    id: 'plan-eylul-2026',
+    title: 'EYLÜL 2026 ÖĞRETMEN NÖBET ÇİZELGESİ',
+    startDate: '2026-09-14',
+    endDate: '2026-10-02',
+    status: 'published',
+    createdAt: '2026-09-20T22:26:19.485Z',
+    assignments: [{ id: 'a1', date: '2026-09-14', teacherId: 't1', areaId: 'ar1' }],
+  };
+  const serverTeachers = [
+    { id: 't1', name: 'Ayşe', sinifSube: '2/A' },
+    { id: 't2', name: 'Fatma', sinifSube: '3/B' },
+  ];
+  const serverRecord = {
+    v: 1,
+    updatedAt: new Date(Date.now() - 60_000).toISOString(),
+    school: 'Zeynep Kamil İlkokulu',
+    state: {
+      teachers: serverTeachers,
+      areas: [{ id: 'ar1', name: 'Bahçe' }],
+      savedPlans: [publishedPlan],
+      currentPlan: publishedPlan,
+    },
+  };
+  const freshStamp = new Date().toISOString();
+  const staleBrowserState = (overrides: any = {}) => ({
+    teachers: serverTeachers.map((t) => ({ ...t, sinifSube: '' })),
+    areas: [{ id: 'ar1', name: 'Bahçe' }],
+    savedPlans: [],
+    currentPlan: null,
+    ...overrides,
+  });
+
+  // a) Bayat tarayıcı (çizelgesiz, zorlamalı) onaylı çizelgeyi SİLEMEZ
+  const a = evaluateSyncWrite(serverRecord, { state: staleBrowserState(), updatedAt: freshStamp, force: true });
+  // b) Açık silme kanıtı (deletedPlanIds) ile silme SERBEST
+  const b = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({ teachers: serverTeachers }),
+    updatedAt: freshStamp,
+    force: true,
+    deletedPlanIds: [publishedPlan.id],
+  });
+  // c) acknowledgeDataLoss (yedek geri yükleme) ile de silinebilir
+  const c = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({ teachers: serverTeachers }),
+    updatedAt: freshStamp,
+    acknowledgeDataLoss: true,
+  });
+  // d) Çizelge listede duruyorsa (taslağa düşse bile) kayıp sayılmaz → yazma geçer
+  const d = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({
+      teachers: serverTeachers,
+      savedPlans: [{ ...publishedPlan, status: 'draft' }],
+      currentPlan: { ...publishedPlan, status: 'draft' },
+    }),
+    updatedAt: freshStamp,
+  });
+  // e) Sunucuda YAYINLANMIŞ çizelge yoksa (taslak) boş liste yazabilir
+  const draftOnlyRecord = {
+    ...serverRecord,
+    state: { ...serverRecord.state, savedPlans: [{ ...publishedPlan, status: 'draft' }], currentPlan: null },
+  };
+  const e = evaluateSyncWrite(draftOnlyRecord, { state: staleBrowserState({ teachers: serverTeachers }), updatedAt: freshStamp });
+  // f) Kural 0 hâlâ ayakta: boş kadro yazılamaz
+  const f = evaluateSyncWrite(serverRecord, { state: staleBrowserState({ teachers: [] }), updatedAt: freshStamp, force: true });
+  // g) Zaman damgası bayatsa ve zorlama yoksa → 409 çakışma
+  const g = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({ teachers: serverTeachers, savedPlans: [publishedPlan] }),
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  });
+  // h) currentPlan pointerı sessizce düşürülemez → geri kurulur
+  const h = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({ teachers: serverTeachers, savedPlans: [publishedPlan], currentPlan: null }),
+    updatedAt: freshStamp,
+  });
+
+  const g18Ok =
+    a.allowed === false &&
+    a.planLoss === true &&
+    (a.lostPlanIds || []).includes(publishedPlan.id) &&
+    b.allowed === true &&
+    (b.state?.savedPlans || []).length === 0 &&
+    c.allowed === true &&
+    d.allowed === true &&
+    e.allowed === true &&
+    f.allowed === false &&
+    f.status === 400 &&
+    g.allowed === false &&
+    g.conflict === true &&
+    h.allowed === true &&
+    h.state?.currentPlan?.id === publishedPlan.id;
+
+  record(
+    'G18',
+    'Yayınlanmış çizelge kaybı: bayat tarayıcı onaylı çizelgeyi silemez (silme kanıtı istisnası dahil)',
+    g18Ok,
+    [
+      `Çizelgesiz bayat yazma reddedildi mi: ${a.allowed === false && a.planLoss ? 'EVET' : 'HAYIR (KRİTİK!)'}`,
+      `deletedPlanIds ile silme: ${b.allowed ? 'serbest' : 'HAYIR'}`,
+      `acknowledgeDataLoss ile silme: ${c.allowed ? 'serbest' : 'HAYIR'}`,
+      `Taslağa düşmüş çizelge korundu mu (kayıp sayılmadı): ${d.allowed ? 'evet' : 'HAYIR'}`,
+      `Yalnızca taslak varsa boş liste: ${e.allowed ? 'yazabilir' : 'HAYIR'}`,
+      `Boş kadro (Kural 0): ${f.status === 400 ? 'reddedildi' : 'HAYIR'}`,
+      `Bayat damga + zorlamasız: ${g.conflict ? '409' : 'HAYIR'}`,
+      `currentPlan pointer onarımı: ${h.state?.currentPlan?.id === publishedPlan.id ? 'geri kuruldu' : 'HAYIR'}`,
+    ]
+  );
+
+  // ── G19: sınıf/şube toplu silme bekçisi ────────────────────────────────
+  const plansKept = [publishedPlan];
+  // a) Sunucuda sinifSube var, gelen veride HİÇ yok → reddedilir
+  const w1 = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({ savedPlans: plansKept, currentPlan: publishedPlan }),
+    updatedAt: freshStamp,
+    force: true,
+  });
+  // b) Aynı yazma acknowledgeDataLoss ile gelirse: kabul + sinifSube kimlik bazında geri doldurulur
+  const w2 = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({ savedPlans: plansKept, currentPlan: publishedPlan }),
+    updatedAt: freshStamp,
+    acknowledgeDataLoss: true,
+  });
+  const w2Backfilled = (w2.state?.teachers || []).every((t: any) => t.sinifSube);
+  // c) Kısmi sinifSube (ör. bir öğretmen çıktı) meşru → geçer, dokunulmaz
+  const w3 = evaluateSyncWrite(serverRecord, {
+    state: staleBrowserState({
+      teachers: [{ id: 't1', name: 'Ayşe', sinifSube: '2/A' }],
+      savedPlans: plansKept,
+      currentPlan: publishedPlan,
+    }),
+    updatedAt: freshStamp,
+  });
+  // d) Sunucuda hiç sinifSube yoksa (yeni okul) temiz liste yazabilir
+  const noSinifRecord = {
+    ...serverRecord,
+    state: { ...serverRecord.state, teachers: [{ id: 't1', name: 'Ayşe' }] },
+  };
+  const w4 = evaluateSyncWrite(noSinifRecord, {
+    state: staleBrowserState({ teachers: [{ id: 't1', name: 'Ayşe' }], savedPlans: plansKept, currentPlan: publishedPlan }),
+    updatedAt: freshStamp,
+  });
+
+  const g19Ok =
+    w1.allowed === false &&
+    w1.sinifSubeWipe === true &&
+    w2.allowed === true &&
+    w2Backfilled &&
+    w3.allowed === true &&
+    (w3.state?.teachers || []).length === 1 &&
+    w4.allowed === true;
+
+  record(
+    'G19',
+    'Sınıf/şube toplu silmesi: bayat tarayıcı sinifSube bilgilerini temizleyemez',
+    g19Ok,
+    [
+      `Toplu silme reddedildi mi: ${w1.allowed === false && w1.sinifSubeWipe ? 'EVET' : 'HAYIR (KRİTİK!)'}`,
+      `Açık onaylı silmede geri doldurma: ${w2Backfilled ? 'çalıştı' : 'HAYIR'}`,
+      `Kısmi (meşru) değişim geçti mi: ${w3.allowed ? 'evet' : 'HAYIR'}`,
+      `sinifSube hiç yoksa (yeni okul): ${w4.allowed ? 'yazabilir' : 'HAYIR'}`,
     ]
   );
 }

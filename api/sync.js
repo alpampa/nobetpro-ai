@@ -6,13 +6,16 @@
  * POST /api/sync  →  Herhangi bir tarayıcıda veya telefonda yapılan değişiklikleri (öğretmen,
  *                    posta/telefon, alan, kural vb.) alıp private depoya güvenle yazar.
  *
- * GÜVENLİK VE KURAL 0:
+ * GÜVENLİK VE KURAL 0 (+ G18/G19 bekçileri, bkz. `api/_guards.js`):
  * - Boş kadro, dolu kadronun üzerine YAZILAMAZ (Rule 0 koruması).
+ * - Sunucudaki YAYINLANMIŞ çizelgeyi sessizce silen yazma REDDEDİLİR (G18).
+ * - Sınıf/şube bilgilerini topluca silen yazma REDDEDİLİR (G19).
  * - Veriler okulun kendi PRIVATE GitHub deposunda (`data/school_state.json`) saklanır (KVKK Kural 6).
  * - GH_TOKEN yalnızca sunucu ortamında bulunur; tarayıcıya asla sızdırılmaz.
  */
 
 import { readRepoJson, writeRepoJson, storeReady } from './_store.js';
+import { evaluateSyncWrite } from './_guards.js';
 
 const STATE_PATH = 'data/school_state.json';
 
@@ -108,11 +111,7 @@ export default async function handler(req, res) {
       return;
     }
 
-    const incomingState = body.state;
-    const incomingTeachers = Array.isArray(incomingState.teachers) ? incomingState.teachers : [];
-    const clientUpdatedAt = body.updatedAt || new Date().toISOString();
-
-    // KURAL 0: Boş kadro, dolu kaydın üzerine asla yazılamaz!
+    // Sunucudaki mevcut kaydı oku (Kural 0 + G18/G19 bekçileri bunu temel alır).
     let existingRecord = null;
     try {
       existingRecord = await readRepoJson(STATE_PATH);
@@ -120,34 +119,34 @@ export default async function handler(req, res) {
       /* yoksay */
     }
 
-    if (incomingTeachers.length === 0 && existingRecord?.state?.teachers?.length > 0) {
-      sendJson(res, 400, {
+    // Yazma bekçileri: boş kadro, bayat zaman damgası, yayınlanmış çizelge kaybı (G18),
+    // sınıf/şube toplu silmesi (G19). Kabul edilirse onarılmış (korunmuş) state döner.
+    const verdict = evaluateSyncWrite(existingRecord, body);
+    if (!verdict.allowed) {
+      sendJson(res, verdict.status || 400, {
         ok: false,
-        error: 'Boş kadro verisi mevcut dolu kadronun üzerine yazılamaz (Kural 0 Koruması).',
+        conflict: !!verdict.conflict,
+        planLoss: !!verdict.planLoss,
+        sinifSubeWipe: !!verdict.sinifSubeWipe,
+        lostPlanIds: verdict.lostPlanIds || undefined,
+        serverUpdatedAt: verdict.serverUpdatedAt || existingRecord?.updatedAt || null,
+        error: verdict.reason,
       });
       return;
     }
 
-    // ÇAKIŞMA KONTROLÜ: Sunucudaki kayıt çok daha yeniyse ve istemci zorlamadıysa bildir
-    if (existingRecord?.updatedAt && !body.force) {
-      const serverTime = new Date(existingRecord.updatedAt).getTime();
-      const clientTime = new Date(clientUpdatedAt).getTime();
-      // Sunucu istemciden 5 saniyeden daha yeniyse çakışma bildir (saat kaymaları payı)
-      if (serverTime > clientTime + 5000) {
-        sendJson(res, 409, {
-          ok: false,
-          conflict: true,
-          serverUpdatedAt: existingRecord.updatedAt,
-          error: 'Sunucudaki veriler bu cihazdaki verilerden daha güncel.',
-        });
-        return;
-      }
-    }
+    // Eski davranışla uyum: updatedAt verilmezse kayıt zamanı kullanılır.
+    const clientUpdatedAt = body.updatedAt || new Date().toISOString();
+    const incomingState = verdict.state;
 
     const now = new Date().toISOString();
+    // Bayat/eksik damga savunması: istemci damga göndermediyse (epoch) sunucu kaydı
+    // asla 1970 damgasıyla yazılmaz; kayıt zamanı kullanılır.
+    const clientMs = Date.parse(clientUpdatedAt);
+    const writeStamp = Number.isFinite(clientMs) && clientMs > Date.UTC(2000, 0, 1) ? clientUpdatedAt : now;
     const payload = {
       v: 1,
-      updatedAt: clientUpdatedAt,
+      updatedAt: writeStamp,
       savedAt: now,
       school: incomingState.school?.okulAdi || '',
       state: incomingState,
@@ -170,8 +169,9 @@ export default async function handler(req, res) {
 
     sendJson(res, 200, {
       ok: true,
-      updatedAt: clientUpdatedAt,
+      updatedAt: writeStamp,
       savedAt: now,
+      repaired: verdict.repaired?.length ? verdict.repaired : undefined,
     });
     return;
   }

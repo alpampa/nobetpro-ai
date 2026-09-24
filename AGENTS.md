@@ -63,6 +63,30 @@ Ayrıca `saveState`, **boş kadroyu dolu kaydın üzerine yazmayı reddeder** (F
 `public/sw.js` **ağ öncelikli** olmalıdır. "Önce önbellek" stratejisi, F5/yenilemede eski
 sürümü gösterip kullanıcıya "verilerim gitti" izlenimi veriyordu (geçmişte yaşandı).
 
+### Bulut senkron yazma bekçileri (G18/G19) — bayat tarayıcı verisi SİLEMEZ
+09/2026'da bayat bir tarayıcı (servis işçisi önbelleği) tam bir state gönderip sunucudaki
+**onaylı Eylül çizelgesini ve tüm sınıf/şube bilgisini** sildi. Kök nedenler ve kalıcı
+çözümler (`api/_guards.js`, bekçi testleri **G18/G19**):
+
+1. **Damga yalanı yasak:** `pushCloudState` yerel damga yokken `new Date()` **göndermez**;
+   EPÖK gönderir → sunucu 409 verir → cihaz buluttan **çeker**. (Eskiden damgasız cihaz
+   her zaman "en yeni" sayılıp sunucuyu ezebiliyordu.)
+2. **G18 — Yayınlanmış çizelge kaybı:** Sunucuda `status:'published'` bir çizelge gelen
+   veride hiç yoksa yazma **409** ile reddedilir. İstisnalar yalnızca açık kullanıcı
+   kararlarıdır: `deletedPlanIds` (kullanıcının bu cihazda sildiği planlar, localStorage
+   `nobetpro_ai_cloud_deleted_plan_ids_v1`) veya yedek geri yükleme / GitHub geri
+   yükleme'de set edilen tek-seferlik `acknowledgeDataLoss`. `force:true` bunu ATLAYAMAZ
+   (force yalnızca zaman damgası denetimini atlar).
+3. **G19 — Sınıf/şube toplu silmesi:** Sunucuda `sinifSube` dolu iken gelen veride hiç
+   yoksa yazma reddedilir; kabul edilen tek hâl (ack) sonrası değerler kimlik bazında
+   geri doldurulur. Kısmi/meşru değişiklikler serbesttir.
+4. **currentPlan pointerı** sessizce düşürülemez: gelen veride null'sa ve plan listede
+   duruyorsa sunucu pointerı geri kurar.
+5. **Reddedilen cihaz kendini düzeltir:** 409'da `setCloudConflictHandler` üzerinden
+   uygulama otomatik **buluttan çeker** (`performCloudCheck`), bayat veride ısrar etmez.
+6. Yıl devri (`onYearRollover`) ve plan silme (`onDeletePlan`/`onClearAllPlans`) silinen
+   kimlikleri `markPlanDeletedForSync` ile bildirir; başarılı gönderimde liste temizlenir.
+
 ### Yazılımı kilit (bayat veri tuzağı)
 Bir modal formu, seçilen kaydı `useState(initial)` ile yalnızca **ilk render'da** kurarsa,
 sonraki seçimlerde **bayat veri** kaydedilir ve seçilen kaydın alanları (ör. sınıf/şube) ezilir.
@@ -317,6 +341,8 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G15 | İdare onaylı takas: motor çalışmaz, sayılar değişmez, hücreler kilitlenir | `test:guard` (G15), `test:views` (W10) |
 | G16 | Yönetici paneli Google hesabı ile açılır, girişten sonra idareci seçilir; öğretmen linki giriş istemez | `test:auth` (A1–A11) |
 | G17 | Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur | `test:guard` (G17), F32 |
+| G18 | Bayat tarayıcı sunucudaki **yayınlanmış çizelgeyi silemez** (silme kanıtı olmadan) | `test:guard` (G18) — `api/_guards.js` |
+| G19 | Bayat tarayıcı **sınıf/şube bilgilerini topluca temizleyemez** | `test:guard` (G19) — `api/_guards.js` |
 | V1 | Kullanıcı verisine dokunulmaz | `test:features` F10–F27 |
 
 ### Bilinen sınır (takip ediliyor)

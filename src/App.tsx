@@ -9,6 +9,10 @@ import {
   getLocalSyncStamp,
   setLocalSyncStamp,
   stateSignature,
+  markPlanDeletedForSync,
+  markPlansDeletedForSync,
+  acknowledgeNextDataLoss,
+  setCloudConflictHandler,
   type SyncStatus,
 } from './services/cloudSyncService';
 import { Sidebar, NavTabId } from './components/layout/Sidebar';
@@ -330,6 +334,15 @@ export const App: React.FC = () => {
       isCloudHydratedRef.current = true;
     }
   }, [applyCloudState]);
+
+  // Sunucu bekçisi (G18/G19 veya zaman çakışması) bu cihazın gönderimini reddederse
+  // bayat veride ısrar etmek yerine buluttaki EN GÜNCEL veriyi çek.
+  useEffect(() => {
+    setCloudConflictHandler(() => {
+      void performCloudCheck(false);
+    });
+    return () => setCloudConflictHandler(null);
+  }, [performCloudCheck]);
 
   useEffect(() => {
     performCloudCheck(true);
@@ -1200,6 +1213,9 @@ export const App: React.FC = () => {
                   });
                 }}
                 onDeletePlan={(planId) => {
+                  // Kullanıcının AÇIK silmesi: G18 bekçisine yasal silme kanıtı olarak
+                  // buluta bildirilir (bayat tarayıcıların çizelgeyi geri yazması engellenir).
+                  markPlanDeletedForSync(planId);
                   setState((prev) => {
                     const newSaved = prev.savedPlans.filter((p) => p.id !== planId);
                     const newCurrent = prev.currentPlan?.id === planId ? (newSaved[0] || null) : prev.currentPlan;
@@ -1207,6 +1223,7 @@ export const App: React.FC = () => {
                   });
                 }}
                 onClearAllPlans={() => {
+                  markPlansDeletedForSync(stateRef.current.savedPlans.map((p) => p.id));
                   setState((prev) => ({ ...prev, savedPlans: [], currentPlan: null }));
                 }}
                 onNavigateToExport={() => setActiveTab('exportHub')}
@@ -1321,7 +1338,12 @@ export const App: React.FC = () => {
                 onUpdateSchool={(updated) => setState((prev) => ({ ...prev, school: updated }))}
                 onExportBackup={() => exportBackup(state)}
                 onExportZipBackup={() => exportZipBackup(state)}
-                onImportBackup={(content) => setState((prev) => importBackupData(content, prev))}
+                onImportBackup={(content) => {
+                  // Açık kullanıcı eylemi: yedekte olmayan onaylı çizelgeler sunucudan da
+                  // silinebilir → bir sonraki gönderim için tek seferlik onay bayrağı.
+                  acknowledgeNextDataLoss();
+                  setState((prev) => importBackupData(content, prev));
+                }}
                 onResetToDemo={() => setState((prev) => resetToFactoryDefaults(prev))}
                 onSaveAsFactoryBaseline={() => setState((prev) => saveAsFactoryDefaults(prev))}
                 onResetToEmbeddedDefaults={() => setState(() => resetToEmbeddedDefaults())}
@@ -1360,16 +1382,23 @@ export const App: React.FC = () => {
                 }}
                 appState={state}
                 onRestoreFromGithub={(json) => {
+                  acknowledgeNextDataLoss();
                   setState((prev) => importBackupData(json, prev));
                   setActiveTab('dashboard');
                 }}
                 onYearRollover={(options) => {
                   let summary: YearRolloverSummary | undefined;
-                  setState((prev) => {
-                    const result = performYearRollover(prev, options);
-                    summary = result.summary;
-                    return result.state;
-                  });
+                  const prev = stateRef.current;
+                  const result = performYearRollover(prev, options);
+                  summary = result.summary;
+                  // Arşivlenip listeden çıkan çizelgeler = kullanıcının açık kararı →
+                  // G18 bekçisine silme kanıtı olarak bildirilir.
+                  const before = new Set(prev.savedPlans.map((p) => p.id));
+                  if (prev.currentPlan) before.add(prev.currentPlan.id);
+                  const after = new Set(result.state.savedPlans.map((p) => p.id));
+                  if (result.state.currentPlan) after.add(result.state.currentPlan.id);
+                  markPlansDeletedForSync([...before].filter((id) => !after.has(id)));
+                  setState(result.state);
                   return summary;
                 }}
                 cloudSyncInfo={cloudSyncInfo}

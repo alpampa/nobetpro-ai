@@ -23,6 +23,74 @@ import { AppState, normalizeState } from './storageService';
  */
 const SYNC_STAMP_KEY = 'nobetpro_ai_cloud_sync_stamp_v1';
 
+/**
+ * Kullanıcının AÇIKÇA sildiği çizelge kimlikleri (localStorage).
+ * Bayat bir tarayıcının eski hafızasındaki "çizelgesiz" state ile sunucudaki
+ * onaylı çizelgeyi silmesini engelleyen G18 bekçisinin yasal silme kanıtıdır:
+ * silme işlemi hangi cihazda yapıldıysa o cihaz bu listeyi doldurur ve bir
+ * sonraki başarılı gönderimde temizlenir.
+ */
+const DELETED_PLANS_KEY = 'nobetpro_ai_cloud_deleted_plan_ids_v1';
+
+export function markPlanDeletedForSync(planId: string): void {
+  if (!planId) return;
+  try {
+    const raw = localStorage.getItem(DELETED_PLANS_KEY);
+    const ids: string[] = raw ? JSON.parse(raw) : [];
+    if (!ids.includes(planId)) {
+      ids.push(planId);
+      localStorage.setItem(DELETED_PLANS_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    /* yoksay */
+  }
+}
+
+export function markPlansDeletedForSync(planIds: string[]): void {
+  planIds.forEach(markPlanDeletedForSync);
+}
+
+function peekDeletedPlanIds(): string[] {
+  try {
+    const raw = localStorage.getItem(DELETED_PLANS_KEY);
+    const ids = raw ? JSON.parse(raw) : [];
+    return Array.isArray(ids) ? ids.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function clearDeletedPlanIds(): void {
+  try {
+    localStorage.removeItem(DELETED_PLANS_KEY);
+  } catch {
+    /* yoksay */
+  }
+}
+
+/**
+ * Yedek geri yükleme / yıl devri gibi AÇIK kullanıcılı işlemlerde bir sonraki
+ * gönderim için tek seferlik "veri kaybını kabul ediyorum" bayrağı.
+ * Normal düzenlemeler bu bayrağı ASLA set etmez → bayat tarayıcı bekçileri
+ * tarafından durdurulmaya devam eder.
+ */
+let oneShotAcknowledgeDataLoss = false;
+
+export function acknowledgeNextDataLoss(): void {
+  oneShotAcknowledgeDataLoss = true;
+}
+
+/**
+ * Sunucu bekçisi yazmayı reddettiğinde (409 planLoss / sinifSubeWipe / zaman
+ * çakışması) çağrılacak işleyici. Uygulama bunu "buluttan çek" ile bağlar;
+ * böylece bayat tarayıcı kendi bayat verisini göndermekte ısrar etmez.
+ */
+let conflictHandler: (() => void) | null = null;
+
+export function setCloudConflictHandler(fn: (() => void) | null): void {
+  conflictHandler = fn;
+}
+
 export function getLocalSyncStamp(): number {
   try {
     const raw = localStorage.getItem(SYNC_STAMP_KEY);
@@ -54,6 +122,9 @@ export interface CloudSyncResult {
   updatedAt?: string | null;
   error?: string | null;
   conflict?: boolean;
+  planLoss?: boolean;
+  sinifSubeWipe?: boolean;
+  repaired?: string[];
 }
 
 let currentStatus: SyncStatus = 'idle';
@@ -140,10 +211,20 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
   currentStatus = 'syncing';
   notifyListeners();
 
-  const clientUpdatedAt =
-    getLocalSyncStamp() > 0
-      ? new Date(getLocalSyncStamp()).toISOString()
-      : state.lastCloudSyncAt || new Date().toISOString();
+  // ZAMAN DAMGASI: Yalnızca bu cihazın GERÇEKTEN gördüğü en son eşitleme kullanılır.
+  // Damga yoksa EPÖK (1970) gönderilir → sunucu "benden yenisi yok" diyemez → 409
+  // çakışma döner ve cihaz buluttan çeker. ESKİ yanlış davranış: damga yokken
+  // `new Date()` göndermekti → bayat cihaz HER ZAMAN "en yeni" sayılıp sunucuyu
+  // (onaylı çizelge dahil) ezebiliyordu. 09/2026 veri kaybının kök nedenlerinden biri.
+  const stampMs = getLocalSyncStamp();
+  const legacyMs = state.lastCloudSyncAt ? new Date(state.lastCloudSyncAt).getTime() : 0;
+  const clientMs = stampMs > 0 ? stampMs : Number.isFinite(legacyMs) && legacyMs > 0 ? legacyMs : 0;
+  const clientUpdatedAt = new Date(clientMs).toISOString();
+
+  // Kullanıcının bu cihazda AÇIKÇA sildiği çizelge kimlikleri (G18 bekçisine kanıt).
+  const deletedPlanIds = peekDeletedPlanIds();
+  const acknowledgeDataLoss = oneShotAcknowledgeDataLoss;
+  oneShotAcknowledgeDataLoss = false;
 
   try {
     const res = await fetch('/api/sync', {
@@ -155,6 +236,8 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
         state,
         updatedAt: clientUpdatedAt,
         force,
+        deletedPlanIds,
+        acknowledgeDataLoss,
       }),
     });
 
@@ -162,9 +245,27 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
 
     if (res.status === 409) {
       currentStatus = 'error';
-      lastSyncError = 'Sunucuda daha yeni bir güncelleme var.';
+      lastSyncError =
+        data?.error ||
+        (data?.planLoss
+          ? 'Sunucudaki onaylı çizelge korunadı; lütfen "Buluttan Getir" ile en güncel veriyi alın.'
+          : 'Sunucuda daha yeni bir güncelleme var.');
       notifyListeners();
-      return { ok: false, conflict: true, error: lastSyncError };
+      // Bayat cihazın verisi reddedildi → uygulamanın buluttan taze veriyi çekmesini sağla.
+      if (conflictHandler) {
+        try {
+          conflictHandler();
+        } catch {
+          /* yoksay */
+        }
+      }
+      return {
+        ok: false,
+        conflict: true,
+        planLoss: !!data?.planLoss,
+        sinifSubeWipe: !!data?.sinifSubeWipe,
+        error: lastSyncError,
+      };
     }
 
     if (!res.ok || !data.ok) {
@@ -178,7 +279,10 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
     lastSyncTime = new Date().toISOString();
     lastSyncError = null;
     notifyListeners();
-    setLocalSyncStamp(clientUpdatedAt);
+    // Yazma başarılı: silme kanıtları tüketildi; damga SUNUCUNUN yazdığı değerle
+    // kurulur (epoch gönderildiyse sunucu kayıt zamanını kullanmış olabilir).
+    clearDeletedPlanIds();
+    setLocalSyncStamp(data.updatedAt || clientUpdatedAt);
 
     return {
       ok: true,
