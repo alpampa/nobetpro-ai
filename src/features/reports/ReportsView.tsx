@@ -103,7 +103,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       }
     });
 
-    const pastDutyCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+    const pastDutyCount = earlierDates.size;
     const cumulativeTotal = duties.length + pastDutyCount;
 
     return {

@@ -475,7 +475,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           earlierDates.add(a.date);
         }
       });
-      const past = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+      const past = earlierDates.size;
       return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past, duties.length + past];
     });
 
@@ -1584,7 +1584,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                         earlierDates.add(a.date);
                       }
                     });
-                    const past = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+                    const past = earlierDates.size;
                     return (
                       <tr key={t.id}>
                         <td className="border border-black py-1 px-1">{idx + 1}</td>

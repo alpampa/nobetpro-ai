@@ -175,8 +175,8 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           });
           let pastDouble = 0;
           pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
-          const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
-          const finalPastDouble = earlierDates.size > 0 ? pastDouble : (t.totalPastDoubleDuties || 0);
+          const pastCount = earlierDates.size;
+          const finalPastDouble = pastDouble;
           return {
             ...t,
             totalPastDuties: pastCount,

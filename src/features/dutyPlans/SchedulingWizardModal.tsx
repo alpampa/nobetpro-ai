@@ -280,7 +280,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
               earlierDates.add(a.date);
             }
           });
-          const pastCount = earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+          const pastCount = earlierDates.size;
           return {
             ...t,
             totalPastDuties: pastCount,
