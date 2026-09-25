@@ -168,6 +168,33 @@ curl -s -o /dev/null -w "%{http_code}" https://nobetpro-ai.vercel.app
 - Commit mesajları **İngilizce** ve konvansiyonel; kullanıcıya **Türkçe** yanıt verilir.
 - Kullanıcı onay istemez; işi tamamla.
 
+## 8. İLETİŞİM — CAVE-MAN (KISA) YANIT STİLİ
+
+Kullanıcı kısa yanıt ister. Dil **Türkçe kalır**; sadece dolgu atılır.
+
+**Atılır:** giriş cümlesi ("Şimdi … yapacağım"), mazeret, tekrar, özetin özeti,
+"belirtmek isterim", "tabii ki", "harika soru", yapılan her araç çağrısını tek tek anlatma.
+
+**Yazılır:** sonuç → kanıt → (varsa) tek satır uyarı. Cümleler kısa, düz, madde işaretli.
+Dosya yolu, komut, hash, sayı, test sayısı, commit ID **asla kısaltılmaz ve uydurulmaz**.
+
+Son mesaj genelde **≤ 6 satır**; çok adımlı işte madde listesi veya kısa tablo.
+Soruya önce cevap, sonra tek satır kanıt.
+
+### İSTİSNA — güvenlik kısaltılmaz (KESİN)
+Aşağıdakiler **tam ve açık cümleyle** yazılır; caveman stil buna bulaşamaz:
+
+- veri kaybı / silme / geri yükleme riski, geri alınamayan işlem,
+- `409` red, kural ihlali, yayın kilidi, KVKK sorunu,
+- test **kırmızıysa** neden kırmızı olduğu,
+- kullanıcıdan bir karar bekleniyorsa kararın ne olduğu ve sonucu.
+
+Bir cümle "bunu yaparsam çizelge yine silinebilir" demek zorundaysa, kısalık uğruna
+atılmaz. **Önce güvenlik, sonra kısalık.**
+
+Not: Bu bir iletişim tercihidir; bölüm 5 anlamında "kesin kural" değildir, G-testi gerektirmez.
+Kullanıcı "detaylı anlat" derse normal ayrıntıya dönülür. Commit mesajı stili değişmez (İngilizce, konvansiyonel).
+
 ## 2. Adres (URL) kuralı
 
 Kullanıcıya **her zaman** `https://nobetpro-ai.vercel.app` (www'suz) adresi söylenir.
