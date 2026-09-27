@@ -325,25 +325,29 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
         const isDutyActive = myDuties.length > 0 && currentMins < dutyEndMins;
         const showTomorrow = tomorrowDuties.length > 0 && currentMins >= 900;
 
+        const todayNotif = isDutyActive || isDutyEnded
+          ? generateDutyNotification(teacherName, { date: todayIso, areaNames: myDuties.map((d) => d.areaName) }, weatherInfo, isDutyEnded ? 'end' : 'today')
+          : null;
+
+        const tomorrowNotif = showTomorrow
+          ? generateDutyNotification(teacherName, { date: tomorrowIso, areaNames: tomorrowDuties.map((d) => d.areaName) }, weatherInfo, 'tomorrow')
+          : null;
+
         return (
           <>
             {/* TODAY ACTIVE DUTY */}
-            {isDutyActive && (
-              <div className="no-print w-full rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 p-0.5 shadow-sm font-sans mb-3">
-                <div className="rounded-[14px] bg-white px-4 py-3 flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-xl shadow-inner">
+            {isDutyActive && todayNotif && (
+              <div className="no-print w-full rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-indigo-600 p-0.5 shadow-md font-sans mb-3">
+                <div className="rounded-[14px] bg-white px-4 py-3.5 flex items-start gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-2xl shadow-inner border border-indigo-100">
                     🔔
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-indigo-600">
-                      Bugün Nöbetçi Öğretmenimiz Sizsiniz{teacherName ? ` (${teacherName})` : ''}
+                    <p className="text-xs font-black uppercase tracking-wider text-indigo-700">
+                      {todayNotif.title}
                     </p>
-                    <p className="mt-0.5 text-sm font-extrabold text-slate-900">
-                      {myDuties.map((d) => d.areaName).join(' • ')}
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1.5">
-                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                      Nöbetçi Yaka Kartınızı takmayı unutmayınız. İyi nöbetler!
+                    <p className="mt-1 text-[13px] font-bold text-slate-800 leading-snug">
+                      {todayNotif.fullParagraph}
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-2 shrink-0">
@@ -355,7 +359,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
                       {muted ? '🔕' : '🔔'}
                     </button>
                     {weather && (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/80 px-2 py-1 text-sky-700" title="Şu anki hava durumu">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/90 px-2.5 py-1 text-sky-700 shadow-xs" title="Şu anki hava durumu">
                         <span className="text-[14px] leading-none">{getWeatherIcon(weather.code)}</span>
                         <span className="text-[11px] font-bold">{weather.temp}°C</span>
                       </div>
@@ -366,21 +370,18 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             )}
 
             {/* TODAY ENDED DUTY */}
-            {isDutyEnded && (
+            {isDutyEnded && todayNotif && (
               <div className="no-print w-full rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 p-0.5 shadow-sm font-sans mb-3">
-                <div className="rounded-[14px] bg-white px-4 py-3 flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-xl shadow-inner">
+                <div className="rounded-[14px] bg-white px-4 py-3.5 flex items-start gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-2xl shadow-inner border border-emerald-100">
                     ✨
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600">
-                      Nöbet Göreviniz Tamamlandı{teacherName ? ` (${teacherName})` : ''}
+                    <p className="text-xs font-black uppercase tracking-wider text-emerald-700">
+                      {todayNotif.title}
                     </p>
-                    <p className="mt-0.5 text-sm font-extrabold text-slate-900">
-                      {myDuties.map((d) => d.areaName).join(' • ')}
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1.5">
-                      Tüm gün gösterdiğiniz özveri için teşekkür ederiz.
+                    <p className="mt-1 text-[13px] font-bold text-slate-800 leading-snug">
+                      {todayNotif.fullParagraph}
                     </p>
                   </div>
                 </div>
@@ -388,26 +389,23 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             )}
 
             {/* TOMORROW DUTY (After 15:00) */}
-            {showTomorrow && (
+            {showTomorrow && tomorrowNotif && (
               <div className="no-print w-full rounded-2xl bg-gradient-to-br from-fuchsia-500 to-pink-500 p-0.5 shadow-sm font-sans mb-3">
-                <div className="rounded-[14px] bg-white px-4 py-3 flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fuchsia-100 text-xl shadow-inner">
+                <div className="rounded-[14px] bg-white px-4 py-3.5 flex items-start gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fuchsia-50 text-2xl shadow-inner border border-fuchsia-100">
                     📅
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-fuchsia-600">
-                      Yarın Nöbetçisiniz
+                    <p className="text-xs font-black uppercase tracking-wider text-fuchsia-700">
+                      {tomorrowNotif.title}
                     </p>
-                    <p className="mt-0.5 text-sm font-extrabold text-slate-900">
-                      {tomorrowDuties.map((d) => d.areaName).join(' • ')}
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-500 mt-1 flex items-center gap-1.5">
-                      Şimdiden iyi nöbetler dileriz.
+                    <p className="mt-1 text-[13px] font-bold text-slate-800 leading-snug">
+                      {tomorrowNotif.fullParagraph}
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-2 shrink-0">
                     {weather && (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-fuchsia-100 bg-fuchsia-50/80 px-2 py-1 text-fuchsia-700" title="Şu anki hava durumu">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-fuchsia-100 bg-fuchsia-50/80 px-2.5 py-1 text-fuchsia-700 shadow-xs" title="Hava durumu">
                         <span className="text-[14px] leading-none">{getWeatherIcon(weather.code)}</span>
                         <span className="text-[11px] font-bold">{weather.temp}°C</span>
                       </div>

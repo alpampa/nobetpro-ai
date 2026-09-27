@@ -1087,42 +1087,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
       ) : (
         <>
-          {/* ──── HERO KART: Sonraki Nöbet ──── */}
-          {hasDutyToday ? (
-            <div className="rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 p-0.5 shadow-lg">
-              <div className="rounded-[14px] bg-white px-5 py-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-red-600 flex items-center gap-1.5">
-                      <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                      BUGÜN NÖBET
-                    </p>
-                    <p className="mt-1.5 text-base font-extrabold text-slate-900">
-                      📍 {todayDutiesInMyView.map((d) => d.areaName).join(' + ')}
-                    </p>
-                    <p className="mt-1 text-sm font-bold text-slate-600">
-                      📅 {formatDateTR(todayIso)} • {getDayNameTR(todayIso)}
-                    </p>
-                    {todayDutiesInMyView.length > 1 && (
-                      <p className="mt-1 text-[11px] font-bold text-red-600">
-                        ⚡ Bugün {todayDutiesInMyView.length} ayrı nöbet alanında görevlisiniz
-                      </p>
-                    )}
-                  </div>
-                  <div className="text-3xl">🛡️</div>
-                </div>
-              </div>
-            </div>
-          ) : nextDuty ? (
-            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 p-0.5 shadow-lg">
+          {/* ──── HERO KART: Sonraki Nöbet Önizlemesi (Bugün nöbet yoksa) ──── */}
+          {!hasDutyToday && nextDuty && (
+            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 p-0.5 shadow-sm">
               <div className="rounded-[14px] bg-white px-5 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600">
-                      ✅ BUGÜN NÖBET YOK
+                      ✅ BUGÜN NÖBETİNİZ YOK
                     </p>
                     <p className="mt-1.5 text-sm font-extrabold text-slate-900">
-                      Sonraki nöbetiniz: {formatDateTR(nextDuty.date)} {getDayNameTR(nextDuty.date)}
+                      Sonraki nöbetiniz: {formatDateTR(nextDuty.date)} • {getDayNameTR(nextDuty.date)}
                     </p>
                     <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
                       📍 {nextDuty.areaName} ({nextDuty.block})
@@ -1132,7 +1107,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                 </div>
               </div>
             </div>
-          ) : null}
+          )}
 
           {/* ──── MİNİ İSTATİSTİK ÇUBUĞU ──── */}
           <div className="grid grid-cols-4 gap-2">
