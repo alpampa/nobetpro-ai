@@ -8,7 +8,7 @@
  * "verilerim gitti" olarak görüyordu. Artık her zaman en yeni sürüm yüklenir; internet
  * yoksa önbellekten servis edilir (uygulama çevrimdışı da açılır).
  */
-const CACHE_NAME = 'nobetpro-ai-1790286820922';
+const CACHE_NAME = 'nobetpro-ai-1790544482986';
 const CORE_ASSETS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -30,6 +30,24 @@ self.addEventListener('activate', (event) => {
     )
   );
   self.clients.claim();
+});
+
+/* Bildirime tıklanınca uygulamayı ön plana getir */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.navigateUrl) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      // Zaten açık bir pencere varsa onu odakla
+      for (const client of clients) {
+        if (client.url.includes(self.location.origin) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      // Yoksa yeni pencere aç
+      return self.clients.openWindow(url);
+    })
+  );
 });
 
 self.addEventListener('fetch', (event) => {

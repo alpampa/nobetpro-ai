@@ -523,15 +523,25 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         const dutyDayCount = group.dates.filter((d) =>
           plan.assignments.some((a) => a.date === d && a.teacherId)
         ).length;
+        const isCurrentWeek = group.dates.includes(todayIso);
         return (
           <div
             key={`week-${group.weekIndex}`}
-            className="rounded-2xl bg-white border border-slate-200 overflow-hidden"
+            className={`rounded-2xl bg-white border overflow-hidden ${
+              isCurrentWeek ? 'border-indigo-400 ring-2 ring-indigo-300 shadow-md' : 'border-slate-200'
+            }`}
           >
-            <div className="bg-indigo-50 px-4 py-2.5 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-black uppercase tracking-wider text-indigo-800">
+            <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+              isCurrentWeek ? 'bg-indigo-100/70 border-indigo-200' : 'bg-indigo-50 border-indigo-100'
+            }`}>
+              <p className="text-[11px] font-black uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
                 📌 {group.weekIndex}. Hafta ({formatDateTR(group.startDate)} —{' '}
                 {formatDateTR(group.endDate)})
+                {isCurrentWeek && (
+                  <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[9px] font-extrabold text-white tracking-normal">
+                    BU HAFTA
+                  </span>
+                )}
               </p>
               <p className="text-[10px] font-semibold text-slate-500">
                 Nöbetçi Md. Yrd:{' '}
@@ -719,19 +729,31 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   const mebHoliday = calendar.find(
                     (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
                   );
+                  const isToday = dStr === todayIso;
                   return (
                     <div
                       key={`cell-${dStr}`}
                       className={`min-h-[92px] rounded-lg border p-1.5 ${
-                        mebHoliday ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-white'
+                        mebHoliday
+                          ? 'border-rose-200 bg-rose-50'
+                          : isToday
+                          ? 'border-indigo-400 ring-2 ring-indigo-300 bg-indigo-50/40'
+                          : 'border-slate-200 bg-white'
                       }`}
                     >
-                      <p className="text-[10px] font-black text-slate-700">
-                        {formatDateTR(dStr).slice(0, 5)}
-                        <span className="ml-1 font-semibold text-slate-400">
-                          {getDayNameTR(dStr).slice(0, 3)}
-                        </span>
-                      </p>
+                      <div className="flex items-center justify-between">
+                        <p className={`text-[10px] font-black ${isToday ? 'text-indigo-800' : 'text-slate-700'}`}>
+                          {formatDateTR(dStr).slice(0, 5)}
+                          <span className={`ml-1 font-semibold ${isToday ? 'text-indigo-500' : 'text-slate-400'}`}>
+                            {getDayNameTR(dStr).slice(0, 3)}
+                          </span>
+                        </p>
+                        {isToday && (
+                          <span className="rounded bg-indigo-600 px-1 py-0.2 text-[8px] font-black text-white">
+                            BUGÜN
+                          </span>
+                        )}
+                      </div>
                       {mebHoliday ? (
                         <p className="mt-1 text-[9px] font-bold leading-tight text-rose-700">
                           🏛️ {mebHoliday.title}
@@ -1036,11 +1058,22 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     );
   };
 
-  // ── GÖRÜNÜM: BENİM (kişisel nöbet listesi, haftalık gruplu) ───────────────
+  // ── GÖRÜNÜM: BENİM — CANLI NÖBET EKRANI ────────────────────────────────────
   const renderMyView = () => {
     if (isAdminViewer) {
       return renderAdminManagementView();
     }
+
+    // Zaman gruplama hesaplamaları
+    const todayDutiesInMyView = focusDuties.filter((d) => d.date === todayIso);
+    const now7 = new Date();
+    now7.setDate(now7.getDate() + 7);
+    const next7Iso = toLocalDateISO(now7);
+    const upcomingDuties = focusDuties.filter((d) => d.date > todayIso && d.date <= next7Iso);
+    const thisMonthDuties = focusDuties.filter((d) => d.date > next7Iso);
+    const pastDuties = focusDuties.filter((d) => d.date < todayIso);
+    const hasDutyToday = todayDutiesInMyView.length > 0;
+    const nextDuty = focusDuties.find((d) => d.date >= todayIso);
 
     return (
       <div className="no-print w-full space-y-3 font-sans">
@@ -1048,17 +1081,85 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         <div className="rounded-2xl bg-white border border-slate-200 p-4 text-center">
           <p className="text-xs font-bold text-slate-700">👤 Adınızı seçin</p>
           <p className="mt-1 text-[11px] text-slate-500">
-            Yukarıdaki <b>“Ben kimim?”</b> listesinden adınızı seçtiğinizde yalnızca kendi
+            Yukarıdaki <b>\u201CBen kimim?\u201D</b> listesinden adınızı seçtiğinizde yalnızca kendi
             nöbetlerinizi görürsünüz.
           </p>
         </div>
       ) : (
         <>
+          {/* ──── HERO KART: Sonraki Nöbet ──── */}
+          {hasDutyToday ? (
+            <div className="rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 p-0.5 shadow-lg">
+              <div className="rounded-[14px] bg-white px-5 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-red-600 flex items-center gap-1.5">
+                      <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                      BUGÜN NÖBET
+                    </p>
+                    <p className="mt-1.5 text-base font-extrabold text-slate-900">
+                      📍 {todayDutiesInMyView.map((d) => d.areaName).join(' + ')}
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-slate-600">
+                      📅 {formatDateTR(todayIso)} • {getDayNameTR(todayIso)}
+                    </p>
+                    {todayDutiesInMyView.length > 1 && (
+                      <p className="mt-1 text-[11px] font-bold text-red-600">
+                        ⚡ Bugün {todayDutiesInMyView.length} ayrı nöbet alanında görevlisiniz
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-3xl">🛡️</div>
+                </div>
+              </div>
+            </div>
+          ) : nextDuty ? (
+            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 p-0.5 shadow-lg">
+              <div className="rounded-[14px] bg-white px-5 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600">
+                      ✅ BUGÜN NÖBET YOK
+                    </p>
+                    <p className="mt-1.5 text-sm font-extrabold text-slate-900">
+                      Sonraki nöbetiniz: {formatDateTR(nextDuty.date)} {getDayNameTR(nextDuty.date)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                      📍 {nextDuty.areaName} ({nextDuty.block})
+                    </p>
+                  </div>
+                  <div className="text-3xl">☀️</div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* ──── MİNİ İSTATİSTİK ÇUBUĞU ──── */}
+          <div className="grid grid-cols-4 gap-2">
+            <div className="rounded-xl bg-red-50 border border-red-200 px-2 py-1.5 text-center">
+              <p className="text-lg font-black text-red-700 leading-none">{todayDutiesInMyView.length}</p>
+              <p className="text-[8px] font-bold uppercase text-slate-500">Bugün</p>
+            </div>
+            <div className="rounded-xl bg-orange-50 border border-orange-200 px-2 py-1.5 text-center">
+              <p className="text-lg font-black text-orange-700 leading-none">{upcomingDuties.length}</p>
+              <p className="text-[8px] font-bold uppercase text-slate-500">Yaklaşan</p>
+            </div>
+            <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-2 py-1.5 text-center">
+              <p className="text-lg font-black text-indigo-700 leading-none">{focusDuties.length}</p>
+              <p className="text-[8px] font-bold uppercase text-slate-500">Toplam</p>
+            </div>
+            <div className="rounded-xl bg-slate-100 border border-slate-200 px-2 py-1.5 text-center">
+              <p className="text-lg font-black text-slate-500 leading-none">{pastDuties.length}</p>
+              <p className="text-[8px] font-bold uppercase text-slate-500">Tamamlanan</p>
+            </div>
+          </div>
+
+          {/* ──── KİŞİ BİLGİ KARTI ──── */}
           <div className="rounded-2xl bg-white border-2 border-slate-300 px-4 py-3 font-sans">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
-                  👤 {focusTeacher.name} — Kişisel Nöbet Listem
+                  👤 {focusTeacher.name} — Canlı Nöbet Ekranı
                 </p>
                 <p className="text-[10px] font-semibold text-slate-500 truncate">
                   {focusTeacher.branch}
@@ -1082,54 +1183,120 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               </div>
             </div>
           </div>
-          {weekGroups.map((group) => {
-            const mine = focusDuties
-              .filter((d) => group.dates.includes(d.date))
-              .sort((a, b) => a.date.localeCompare(b.date));
-            if (mine.length === 0) return null;
-            return (
-              <div
-                key={`my-${group.weekIndex}`}
-                className="rounded-2xl bg-white border border-slate-200 overflow-hidden"
-              >
-                <div className="bg-indigo-50 px-4 py-2 border-b border-indigo-100">
-                  <p className="text-[11px] font-black uppercase tracking-wider text-indigo-800">
-                    📌 {group.weekIndex}. Hafta ({formatDateTR(group.startDate)} —{' '}
-                    {formatDateTR(group.endDate)})
-                  </p>
-                </div>
-                <div className="divide-y-2 divide-slate-200">
-                  {mine.map((d, i) => (
-                    <div
-                      key={`mine-${d.date}-${i}`}
-                      className="flex items-center justify-between gap-3 border-l-4 border-slate-200 px-4 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[12px] font-black text-slate-900">
-                          {formatDateTR(d.date)} • {getDayNameTR(d.date)}
-                        </p>
-                        <p className="truncate text-[10px] font-semibold text-slate-600">
-                          {d.areaName} ({d.block})
-                        </p>
-                      </div>
-                      {d.weekTotal > 1 && (
-                        <span className="ml-1 inline-flex items-baseline gap-1 align-middle font-bold text-red-600">
-                          <DutyOrdinalBadge n={d.ordinal} className="text-[10px]" />
-                          {d.ordinal}. nöbet
-                        </span>
-                      )}
-                      {d.swapApproved && (
-                        <span className="ml-1 inline-flex items-center gap-1 align-middle font-bold text-indigo-700">
-                          <SwapApprovedMark className="text-[11px]" />
-                          İdare onaylı değişim
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
+
+          {/* ──── 🔴 BUGÜN ──── */}
+          {todayDutiesInMyView.length > 0 && (
+            <div className="rounded-2xl bg-white border-2 border-red-200 overflow-hidden">
+              <div className="bg-red-50 px-4 py-2 border-b border-red-100">
+                <p className="text-[11px] font-black uppercase tracking-wider text-red-700 flex items-center gap-1.5">
+                  <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                  🔴 BUGÜN
+                </p>
               </div>
-            );
-          })}
+              <div className="divide-y-2 divide-slate-200">
+                {todayDutiesInMyView.map((d, i) => (
+                  <div key={`today-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-red-400 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-black text-slate-900">{formatDateTR(d.date)} • {getDayNameTR(d.date)}</p>
+                      <p className="truncate text-[10px] font-semibold text-slate-600">{d.areaName} ({d.block})</p>
+                    </div>
+                    {d.weekTotal > 1 && (
+                      <span className="ml-1 inline-flex items-baseline gap-1 align-middle font-bold text-red-600">
+                        <DutyOrdinalBadge n={d.ordinal} className="text-[10px]" />{d.ordinal}. nöbet
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ──── 🟠 YAKLAŞAN (7 gün) ──── */}
+          {upcomingDuties.length > 0 && (
+            <div className="rounded-2xl bg-white border border-orange-200 overflow-hidden">
+              <div className="bg-orange-50 px-4 py-2 border-b border-orange-100">
+                <p className="text-[11px] font-black uppercase tracking-wider text-orange-700">
+                  🟠 YAKLAŞAN (7 gün)
+                </p>
+              </div>
+              <div className="divide-y-2 divide-slate-200">
+                {upcomingDuties.map((d, i) => (
+                  <div key={`upcoming-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-orange-300 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-black text-slate-900">{formatDateTR(d.date)} • {getDayNameTR(d.date)}</p>
+                      <p className="truncate text-[10px] font-semibold text-slate-600">{d.areaName} ({d.block})</p>
+                    </div>
+                    {d.weekTotal > 1 && (
+                      <span className="ml-1 inline-flex items-baseline gap-1 align-middle font-bold text-red-600">
+                        <DutyOrdinalBadge n={d.ordinal} className="text-[10px]" />{d.ordinal}. nöbet
+                      </span>
+                    )}
+                    {d.swapApproved && (
+                      <span className="ml-1 inline-flex items-center gap-1 align-middle font-bold text-indigo-700">
+                        <SwapApprovedMark className="text-[11px]" /> İdare onaylı değişim
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ──── 🔵 BU AY (kalan) ──── */}
+          {thisMonthDuties.length > 0 && (
+            <div className="rounded-2xl bg-white border border-indigo-200 overflow-hidden">
+              <div className="bg-indigo-50 px-4 py-2 border-b border-indigo-100">
+                <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
+                  🔵 BU AY
+                </p>
+              </div>
+              <div className="divide-y-2 divide-slate-200">
+                {thisMonthDuties.map((d, i) => (
+                  <div key={`month-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-indigo-200 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-black text-slate-900">{formatDateTR(d.date)} • {getDayNameTR(d.date)}</p>
+                      <p className="truncate text-[10px] font-semibold text-slate-600">{d.areaName} ({d.block})</p>
+                    </div>
+                    {d.weekTotal > 1 && (
+                      <span className="ml-1 inline-flex items-baseline gap-1 align-middle font-bold text-red-600">
+                        <DutyOrdinalBadge n={d.ordinal} className="text-[10px]" />{d.ordinal}. nöbet
+                      </span>
+                    )}
+                    {d.swapApproved && (
+                      <span className="ml-1 inline-flex items-center gap-1 align-middle font-bold text-indigo-700">
+                        <SwapApprovedMark className="text-[11px]" /> İdare onaylı değişim
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ──── ⚪ GEÇMİŞ ──── */}
+          {pastDuties.length > 0 && (
+            <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden opacity-60">
+              <div className="bg-slate-50 px-4 py-2 border-b border-slate-100">
+                <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                  ⚪ GEÇMİŞ ({pastDuties.length} nöbet tamamlandı)
+                </p>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {pastDuties.map((d, i) => (
+                  <div key={`past-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-slate-100 px-4 py-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-slate-400">{formatDateTR(d.date)} • {getDayNameTR(d.date)}</p>
+                      <p className="truncate text-[10px] text-slate-400">{d.areaName} ({d.block})</p>
+                    </div>
+                    {d.weekTotal > 1 && (
+                      <span className="ml-1 text-[10px] font-bold text-slate-400">{d.ordinal}. nöbet</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {focusDuties.length === 0 && (
             <div className="rounded-2xl bg-white border border-slate-200 p-4 text-center text-[11px] text-slate-500">
               Bu dönem için adınıza kayıtlı nöbet bulunmuyor. (Müdür yardımcıları ayrıca haftalık

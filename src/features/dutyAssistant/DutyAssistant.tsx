@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { DutyAssignment, DutyPlan, DutyAssistantSettings, SchoolTimetable, DutyArea } from '../../types';
 import { toLocalDateISO } from '../../lib/utils';
 import { playDutyChime, isChimeMuted, setChimeMuted } from '../../lib/chime';
+import { showBrowserNotification, requestNotificationPermission, isBrowserNotificationSupported } from '../../lib/browserNotification';
+import { generateDutyNotification, type WeatherInfo } from '../../lib/notificationText';
 
 interface DutyAssistantProps {
   teacherId: string | null;
@@ -64,7 +66,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
     const now = new Date();
     return now.getHours() * 60 + now.getMinutes();
   });
-    const [weather, setWeather] = useState<{ temp: number; code: number } | null>(null);
+    const [weather, setWeather] = useState<{ temp: number; code: number; forecastTemp?: { min: number; max: number }; forecastCode?: number } | null>(null);
 
     useEffect(() => {
       const fetchWeather = async () => {
@@ -72,13 +74,24 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
           const geoRes = await fetch('https://get.geojs.io/v1/ip/geo.json');
           if (!geoRes.ok) return;
           const geoData = await geoRes.json();
-          const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${geoData.latitude}&longitude=${geoData.longitude}&current_weather=true`);
+          const weatherRes = await fetch(
+            `https://api.open-meteo.com/v1/forecast?latitude=${geoData.latitude}&longitude=${geoData.longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode&timezone=auto&forecast_days=2`
+          );
           if (!weatherRes.ok) return;
           const weatherData = await weatherRes.json();
-          setWeather({
+          const result: { temp: number; code: number; forecastTemp?: { min: number; max: number }; forecastCode?: number } = {
             temp: Math.round(weatherData.current_weather.temperature),
-            code: weatherData.current_weather.weathercode
-          });
+            code: weatherData.current_weather.weathercode,
+          };
+          // Yarınki tahmin verisi (daily dizisinin [1] elemanı)
+          if (weatherData.daily?.temperature_2m_max?.length > 1) {
+            result.forecastTemp = {
+              min: Math.round(weatherData.daily.temperature_2m_min[1]),
+              max: Math.round(weatherData.daily.temperature_2m_max[1]),
+            };
+            result.forecastCode = weatherData.daily.weathercode?.[1];
+          }
+          setWeather(result);
         } catch (err) {
           console.error("Hava durumu alınamadı", err);
         }
@@ -141,6 +154,32 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
     }
   }, [myDuties.length, settings?.morningMusicEnabled, muted]);
 
+  // İlk açılışta bildirim izni iste (bir kez)
+  useEffect(() => {
+    if (isBrowserNotificationSupported() && (myDuties.length > 0 || tomorrowDuties.length > 0)) {
+      requestNotificationPermission();
+    }
+  }, [myDuties.length, tomorrowDuties.length]);
+
+  // Hava durumu bilgisini bildirim metni üreticisi için hazırla
+  const weatherInfo: WeatherInfo | null = weather ? {
+    temp: weather.temp,
+    code: weather.code,
+    icon: getWeatherIcon(weather.code),
+    forecastTemp: weather.forecastTemp,
+    forecastCode: weather.forecastCode,
+  } : null;
+
+  /** OS bildirimini göster (in-app toast'a paralel) */
+  const sendOsNotification = (mode: 'today' | 'tomorrow' | 'recess' | 'end', areaNames: string[], date: string) => {
+    const notif = generateDutyNotification(teacherName, { date, areaNames }, weatherInfo, mode);
+    showBrowserNotification(notif.title, {
+      body: notif.body,
+      tag: `nobetpro-${mode}-${date}`,
+      silent: true, // Uygulama kendi sesini çalıyor
+    });
+  };
+
   useEffect(() => {
     if (!teacherId || !settings || !timetable || !plan || !plan.assignments) return;
 
@@ -165,6 +204,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
 
         if (!notifiedEventsRef.current.has(morningKey) && currentMinutes === dutyStartMins) {
           if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
+          sendOsNotification('today', myDuties.map(d => d.areaName), todayStr);
           notifiedEventsRef.current.add(morningKey);
         }
       }
@@ -189,6 +229,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
                 timestamp: now
               });
               notifiedEventsRef.current.add(recessKey);
+              sendOsNotification('recess', myDuties.map(d => d.areaName), todayStr);
               setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
               return;
             }
@@ -213,6 +254,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             timestamp: now
           });
           notifiedEventsRef.current.add(endKey);
+          sendOsNotification('end', myDuties.map(d => d.areaName), todayStr);
           if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
           setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
           return;
@@ -233,6 +275,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             timestamp: tomorrow
           });
           notifiedEventsRef.current.add(tomorrowKey);
+          sendOsNotification('tomorrow', tomorrowDuties.map(d => d.areaName), tomorrowIso);
           if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
           setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
           return;
