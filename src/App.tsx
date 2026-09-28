@@ -835,12 +835,23 @@ export const App: React.FC = () => {
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
               Emin olmak için çizelgeyi oluşturan yöneticiden bağlantıyı yeniden istemeniz yeterlidir.
             </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="mt-5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all"
-            >
-              🔄 Tekrar dene
-            </button>
+            <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                onClick={() => {
+                  window.location.hash = '#cizelge=zeynep-kamil-ilkokulu-nobet';
+                  window.location.reload();
+                }}
+                className="w-full sm:w-auto px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm"
+              >
+                🏛️ Güncel Okul Nöbet Çizelgesini Aç
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                className="w-full sm:w-auto px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-all"
+              >
+                🔄 Tekrar dene
+              </button>
+            </div>
           </div>
         </div>
       );

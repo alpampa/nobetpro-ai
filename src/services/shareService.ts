@@ -334,34 +334,49 @@ export async function publishSharedPlan(
   }
 }
 
-/** Paylaşılan çizelgeyi sunucudan çeker (önce oturum önbelleğine bakar). */
+/** Paylaşılan çizelgeyi sunucudan çeker (önce oturum önbelleğine bakar, gerekirse kalıcı okul ID'sine düşer). */
 export async function fetchSharedPlan(id: string): Promise<SharedPlanPayload | null> {
   if (!id) return null;
 
-  // Network-first approach: Her zaman en güncel veriyi çekmeye çalışıyoruz.
-  try {
-    const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}&_t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
-    if (res.ok) {
-      const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; data?: string; okul?: string; baslik?: string; updatedAt?: string }
-        | null;
-      if (body?.ok && body.data) {
-        writeSessionCache(id, {
-          id,
-          okul: body.okul || '',
-          baslik: body.baslik || '',
-          updatedAt: body.updatedAt || '',
-          data: body.data,
-        });
-        return decodeSharedPayload(body.data);
+  const tryFetch = async (targetId: string): Promise<SharedPlanPayload | null> => {
+    try {
+      const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(targetId)}&_t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const body = (await res.json().catch(() => null)) as
+          | { ok?: boolean; data?: string; okul?: string; baslik?: string; updatedAt?: string }
+          | null;
+        if (body?.ok && body.data) {
+          writeSessionCache(targetId, {
+            id: targetId,
+            okul: body.okul || '',
+            baslik: body.baslik || '',
+            updatedAt: body.updatedAt || '',
+            data: body.data,
+          });
+          return decodeSharedPayload(body.data);
+        }
       }
+    } catch (e) {
+      console.error(`Paylaşılan çizelge (${targetId}) ağdan indirilemedi:`, e);
     }
-  } catch (e) {
-    console.error('Paylaşılan çizelge ağdan indirilemedi:', e);
+    return null;
+  };
+
+  // 1. İstenen ID'yi çek
+  const direct = await tryFetch(id);
+  if (direct) return direct;
+
+  // 2. Eski / geçersiz bir ID ile gelinmişse, kalıcı okul çizelgesine otomatik fallback yap
+  if (id !== 'zeynep-kamil-ilkokulu-nobet') {
+    const fallback = await tryFetch('zeynep-kamil-ilkokulu-nobet');
+    if (fallback) return fallback;
   }
 
-  // Eğer ağ başarısız olursa veya çevrimdışıysa, ancak o zaman cache'i kullan (Offline support)
-  const cached = readSessionCache()[id];
+  // 3. Çevrimdışı oturum önbelleği (Offline support)
+  const cached = readSessionCache()[id] || readSessionCache()['zeynep-kamil-ilkokulu-nobet'];
   if (cached?.data) {
     const decoded = decodeSharedPayload(cached.data);
     if (decoded) return decoded;
