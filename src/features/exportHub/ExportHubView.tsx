@@ -1,5 +1,5 @@
 import { DutyAssistant } from '../dutyAssistant/DutyAssistant';
-import { getInitialState } from '../../services/storageService';
+import { getInitialState, getPermanentSignatures } from '../../services/storageService';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Printer,
@@ -1888,7 +1888,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               date={documentDate}
               name={singleVpName}
               title={school.mudurYrdUnvan}
-              signature={school.mudurYrdImza}
+              signature={school.mudurYrdImza || getPermanentSignatures().mudurYrdImza}
               compact={false}
             />
 
@@ -1897,7 +1897,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               date={documentDate}
               name={school.mudurAdi}
               title={school.mudurUnvan}
-              signature={school.mudurImza}
+              signature={school.mudurImza || getPermanentSignatures().mudurImza}
               compact={false}
             />
           </div>
@@ -2001,14 +2001,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               date={documentDate}
               name={singleVpName}
               title={school.mudurYrdUnvan}
-              signature={school.mudurYrdImza}
+              signature={school.mudurYrdImza || getPermanentSignatures().mudurYrdImza}
               compact={false}
             />
             <SignatureBlock
               date={documentDate}
               name={school.mudurAdi}
               title={school.mudurUnvan}
-              signature={school.mudurImza}
+              signature={school.mudurImza || getPermanentSignatures().mudurImza}
               compact={false}
             />
           </div>

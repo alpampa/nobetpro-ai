@@ -28,7 +28,7 @@ import { CloudSyncCard } from './CloudSyncCard';
 import { SwapApprovalCard } from './SwapApprovalCard';
 import { GoogleAuthCard } from './GoogleAuthCard';
 import type { SyncStatus } from '../../services/cloudSyncService';
-import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster } from '../../services/storageService';
+import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster, savePermanentSignatures, removePermanentSignature } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
 import { TimetableEditorCard } from './TimetableEditorCard';
 import { SchoolTimetable } from '../../types';
@@ -104,8 +104,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // school prop'u değiştiğinde formu senkronize et
+  React.useEffect(() => {
+    setFormData({ ...school });
+  }, [school]);
+
   const handleSave = () => {
     onUpdateSchool(formData);
+    savePermanentSignatures({
+      mudurImza: formData.mudurImza,
+      mudurYrdImza: formData.mudurYrdImza,
+    });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
@@ -121,11 +130,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     reader.onload = async (evt) => {
       const rawBase64 = evt.target?.result as string;
       const cleaned = await cleanSignatureBackground(rawBase64);
-      if (type === 'mudur') {
-        setFormData((prev) => ({ ...prev, mudurImza: cleaned }));
-      } else {
-        setFormData((prev) => ({ ...prev, mudurYrdImza: cleaned }));
-      }
+      const field = type === 'mudur' ? 'mudurImza' : 'mudurYrdImza';
+      const updatedSchool: SchoolProfile = {
+        ...formData,
+        [field]: cleaned,
+      };
+      setFormData(updatedSchool);
+      onUpdateSchool(updatedSchool);
+      savePermanentSignatures({ [field]: cleaned });
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
     };
     reader.readAsDataURL(file);
   };
@@ -311,7 +325,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <img src={formData.mudurImza} alt="İmza" className="h-[50px] max-w-[120px] object-contain border p-0.5 rounded bg-white" />
                     <button
-                      onClick={() => setFormData({ ...formData, mudurImza: undefined })}
+                      type="button"
+                      onClick={() => {
+                        const updated = { ...formData, mudurImza: undefined };
+                        setFormData(updated);
+                        onUpdateSchool(updated);
+                        removePermanentSignature('mudur');
+                      }}
                       className="text-xs text-rose-500 hover:underline"
                     >
                       Kaldır
@@ -352,7 +372,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <img src={formData.mudurYrdImza} alt="İmza" className="h-[50px] max-w-[120px] object-contain border p-0.5 rounded bg-white" />
                     <button
-                      onClick={() => setFormData({ ...formData, mudurYrdImza: undefined })}
+                      type="button"
+                      onClick={() => {
+                        const updated = { ...formData, mudurYrdImza: undefined };
+                        setFormData(updated);
+                        onUpdateSchool(updated);
+                        removePermanentSignature('mudurYrd');
+                      }}
                       className="text-xs text-rose-500 hover:underline"
                     >
                       Kaldır
@@ -680,11 +706,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             activeSignatureModal === 'mudur' ? formData.mudurImza : formData.mudurYrdImza
           }
           onSave={(base64) => {
-            if (activeSignatureModal === 'mudur') {
-              setFormData((prev) => ({ ...prev, mudurImza: base64 }));
-            } else {
-              setFormData((prev) => ({ ...prev, mudurYrdImza: base64 }));
-            }
+            const field = activeSignatureModal === 'mudur' ? 'mudurImza' : 'mudurYrdImza';
+            const updatedSchool: SchoolProfile = {
+              ...formData,
+              [field]: base64,
+            };
+            setFormData(updatedSchool);
+            onUpdateSchool(updatedSchool);
+            savePermanentSignatures({ [field]: base64 });
+            setSavedSuccess(true);
+            setTimeout(() => setSavedSuccess(false), 3000);
           }}
         />
       )}

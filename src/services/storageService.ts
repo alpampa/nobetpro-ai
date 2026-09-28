@@ -37,6 +37,57 @@ const AUTO_SNAPSHOT_KEY = 'nobetpro_ai_auto_snapshot_v1';
 const ROSTER_HISTORY_KEY = 'nobetpro_ai_roster_history_v1';
 const ROSTER_HISTORY_LIMIT = 12;
 
+/**
+ * KALICI İMZA & MÜHÜR DEPOSU
+ * ---------------------------
+ * İmza ve mühür görselleri, genel state'ten ve bulut eşitlemelerinden bağımsız olarak
+ * cihazda kalıcı bir anahtarda saklanır. Böylece bulut eşitlemesi, sene sonu devri veya
+ * tarayıcı budaması sırasında okul müdürü / müdür yardımcısı imzaları ASLA kaybolmaz.
+ */
+const SIGNATURES_STORAGE_KEY = 'nobetpro_ai_school_signatures_v1';
+
+export interface PermanentSignatures {
+  mudurImza?: string;
+  mudurYrdImza?: string;
+}
+
+export function getPermanentSignatures(): PermanentSignatures {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SIGNATURES_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
+}
+
+export function savePermanentSignatures(signatures: PermanentSignatures): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = getPermanentSignatures();
+    const merged = {
+      mudurImza: signatures.mudurImza !== undefined ? signatures.mudurImza : existing.mudurImza,
+      mudurYrdImza: signatures.mudurYrdImza !== undefined ? signatures.mudurYrdImza : existing.mudurYrdImza,
+    };
+    localStorage.setItem(SIGNATURES_STORAGE_KEY, JSON.stringify(merged));
+  } catch (e) {
+    console.error('Kalıcı imza kaydedilemedi:', e);
+  }
+}
+
+export function removePermanentSignature(type: 'mudur' | 'mudurYrd'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = getPermanentSignatures();
+    if (type === 'mudur') delete existing.mudurImza;
+    if (type === 'mudurYrd') delete existing.mudurYrdImza;
+    localStorage.setItem(SIGNATURES_STORAGE_KEY, JSON.stringify(existing));
+  } catch {
+    /* yoksay */
+  }
+}
+
 export interface UserFactoryBaseline {
   school: SchoolProfile;
   teachers: Teacher[];
@@ -224,12 +275,20 @@ export function normalizeState(parsed: unknown): AppState {
         ? baseline.areas
         : DEMO_AREAS;
 
-  const school: SchoolProfile =
+  const rawSchool: SchoolProfile =
     src.school && typeof src.school === 'object'
       ? src.school
       : baseline
         ? baseline.school
         : DEMO_SCHOOL;
+
+  // Kalıcı imza koruması: school nesnesinde imza yoksa kalıcı imza deposundan tamamla
+  const permSigs = getPermanentSignatures();
+  const school: SchoolProfile = {
+    ...rawSchool,
+    mudurImza: rawSchool.mudurImza || permSigs.mudurImza,
+    mudurYrdImza: rawSchool.mudurYrdImza || permSigs.mudurYrdImza,
+  };
 
   let savedPlans = Array.isArray(src.savedPlans) ? src.savedPlans : [];
   
@@ -585,6 +644,16 @@ export function saveState(state: AppState): void {
 
   // KADRO GEÇMİŞİ: her farklı kadro/alan/okul sürümünü sakla (geri alınabilir olsun).
   recordRosterHistory(state);
+
+  // KALICI İMZA GÜNCELLEMESİ: Okul profilinde imza varsa kalıcı imza deposuna da işle
+  if (state.school) {
+    if (state.school.mudurImza !== undefined || state.school.mudurYrdImza !== undefined) {
+      savePermanentSignatures({
+        mudurImza: state.school.mudurImza,
+        mudurYrdImza: state.school.mudurYrdImza,
+      });
+    }
+  }
 
   const write = (s: AppState) => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 

@@ -51,6 +51,8 @@ import {
   restoreRosterHistory,
   getLastSaveError,
   hasLocalStoredState,
+  getPermanentSignatures,
+  savePermanentSignatures,
   AppState,
 } from './services/storageService';
 import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO, formatDateTimeTR } from './lib/utils';
@@ -232,7 +234,20 @@ export const App: React.FC = () => {
   // Bulut Senkronu — bulut verisini yerel duruma uygular (üzerine yazma kararları burada alınır).
   const applyCloudState = useCallback((cloudState: AppState, cloudDate: number) => {
     skipStampRef.current = true; // bulut çekme damgayı ilerletmemeli (pop-pop döngüsü)
-    setState(cloudState);
+    setState((prev) => {
+      // DİKKAT: Bulut verisinde imza yoksa ama yerelde/kalıcı depoda imza varsa, imzaları KORU!
+      const permSigs = getPermanentSignatures();
+      const preservedMudurImza = cloudState.school?.mudurImza || prev.school?.mudurImza || permSigs.mudurImza;
+      const preservedMudurYrdImza = cloudState.school?.mudurYrdImza || prev.school?.mudurYrdImza || permSigs.mudurYrdImza;
+      return {
+        ...cloudState,
+        school: {
+          ...cloudState.school,
+          mudurImza: preservedMudurImza,
+          mudurYrdImza: preservedMudurYrdImza,
+        },
+      };
+    });
     setLocalSyncStamp(cloudDate);
     isCloudHydratedRef.current = true;
   }, []);
