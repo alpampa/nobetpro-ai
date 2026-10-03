@@ -80,7 +80,11 @@ export class ConstraintSolver {
       score: number;
     }[] = [];
 
-    for (let v = 0; v < 35; v++) {
+    const offset = (excludedSignatures.length * 3) % 40;
+    const maxTries = 8;
+
+    for (let i = 0; i < maxTries; i++) {
+      const v = (offset + i) % 40;
       const opts = { ...options, variationIndex: v };
       const rawPlan = ConstraintSolver.solveWeekly(opts, teachers, areas, calendar, rules);
       const plan = repairPlanRotations(rawPlan, teachers, areas, rules, options.savedPlans);
@@ -100,6 +104,11 @@ export class ConstraintSolver {
       const score = 1000 - criticalCount * 250 - warningCount * 5 + fairness;
 
       candidates.push({ plan, signature: sig, criticalCount, warningCount, score });
+
+      // Erken çıkış: Temiz ve yeni alternatif bulunduğunda gereksiz beklemeyi önle
+      if (criticalCount === 0 && !excludedSignatures.includes(sig)) {
+        return plan;
+      }
     }
 
     if (candidates.length === 0) {

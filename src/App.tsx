@@ -493,75 +493,78 @@ export const App: React.FC = () => {
 
   const handleRegenerateAlternativeFromExportHub = () => {
     if (!state.currentPlan) return;
-    const currentPlan = state.currentPlan;
-    const currentSig = currentPlan.signature || computePlanSignature(currentPlan);
-    const earlierPlans = (state.savedPlans || []).filter((p) => p.id !== currentPlan.id && p.status === 'published');
-    const existingSignatures = exportHubSignatures.includes(currentSig)
-      ? exportHubSignatures
-      : [...exportHubSignatures, currentSig];
+    setTimeout(() => {
+      const currentPlan = state.currentPlan;
+      if (!currentPlan) return;
+      const currentSig = currentPlan.signature || computePlanSignature(currentPlan);
+      const earlierPlans = (state.savedPlans || []).filter((p) => p.id !== currentPlan.id && p.status === 'published');
+      const existingSignatures = exportHubSignatures.includes(currentSig)
+        ? exportHubSignatures
+        : [...exportHubSignatures, currentSig];
 
-    const syncedTeachers = state.teachers.map((t) => {
-      const earlierDates = new Set<string>();
-      earlierPlans.forEach((p) => {
-        p.assignments?.forEach((a) => {
+      const syncedTeachers = state.teachers.map((t) => {
+        const earlierDates = new Set<string>();
+        earlierPlans.forEach((p) => {
+          p.assignments?.forEach((a) => {
+            if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
+              earlierDates.add(a.date);
+            }
+          });
+        });
+        (currentPlan.assignments || []).forEach((a) => {
           if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
             earlierDates.add(a.date);
           }
         });
+        const pastWeeks = new Map<string, number>();
+        earlierDates.forEach((date) => {
+          const d = new Date(date + 'T00:00:00');
+          d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+          const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+          const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+          const wk = `${d.getUTCFullYear()}-${weekNo}`;
+          pastWeeks.set(wk, (pastWeeks.get(wk) || 0) + 1);
+        });
+        let pastDouble = 0;
+        pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
+        const pastCount = earlierDates.size;
+        const finalPastDouble = pastDouble;
+        return {
+          ...t,
+          totalPastDuties: pastCount,
+          totalPastDoubleDuties: finalPastDouble,
+        };
       });
-      (currentPlan.assignments || []).forEach((a) => {
-        if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
-          earlierDates.add(a.date);
-        }
-      });
-      const pastWeeks = new Map<string, number>();
-      earlierDates.forEach((date) => {
-        const d = new Date(date + 'T00:00:00');
-        d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-        const wk = `${d.getUTCFullYear()}-${weekNo}`;
-        pastWeeks.set(wk, (pastWeeks.get(wk) || 0) + 1);
-      });
-      let pastDouble = 0;
-      pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
-      const pastCount = earlierDates.size;
-      const finalPastDouble = pastDouble;
-      return {
-        ...t,
-        totalPastDuties: pastCount,
-        totalPastDoubleDuties: finalPastDouble,
-      };
-    });
 
-    const alternativePlan = AssignmentOptimizer.generateAlternativePlan(
-      {
-        title: currentPlan.title,
-        startDate: currentPlan.startDate,
-        endDate: currentPlan.endDate,
-        includeWeekends: currentPlan.includeWeekends,
-        selectedAreaIds: state.areas.map((a) => a.id),
-        savedPlans: earlierPlans,
-        preserveLockedAssignments: (currentPlan.assignments || []).filter((a) => a.isLocked),
-      },
-      syncedTeachers,
-      state.areas,
-      state.calendar,
-      state.rules,
-      existingSignatures
-    );
+      const alternativePlan = AssignmentOptimizer.generateAlternativePlan(
+        {
+          title: currentPlan.title,
+          startDate: currentPlan.startDate,
+          endDate: currentPlan.endDate,
+          includeWeekends: currentPlan.includeWeekends,
+          selectedAreaIds: state.areas.map((a) => a.id),
+          savedPlans: earlierPlans,
+          preserveLockedAssignments: (currentPlan.assignments || []).filter((a) => a.isLocked),
+        },
+        syncedTeachers,
+        state.areas,
+        state.calendar,
+        state.rules,
+        existingSignatures
+      );
 
-    alternativePlan.academicYear = currentPlan.academicYear;
-    alternativePlan.semester = currentPlan.semester;
-    alternativePlan.status = 'draft';
+      alternativePlan.academicYear = currentPlan.academicYear;
+      alternativePlan.semester = currentPlan.semester;
+      alternativePlan.status = 'draft';
 
-    const newSig = alternativePlan.signature || computePlanSignature(alternativePlan);
-    setExportHubSignatures([...existingSignatures, newSig]);
+      const newSig = alternativePlan.signature || computePlanSignature(alternativePlan);
+      setExportHubSignatures([...existingSignatures, newSig]);
 
-    setState((prev) => ({
-      ...prev,
-      currentPlan: alternativePlan,
-    }));
+      setState((prev) => ({
+        ...prev,
+        currentPlan: alternativePlan,
+      }));
+    }, 50);
   };
 
   // Öğretmen Görüldü Onayı
