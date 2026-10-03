@@ -850,7 +850,9 @@ export class ConstraintSolver {
         const la = preservedLockedBySlot.get(slot.key);
         if (!la?.teacherId) return;
         const t = resolveLockedTeacher(la);
-        if (!t) return;
+        if (!t || !t.active) return;
+        if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return;
+        if (t.availability?.[slot.dayOfWeek] === 'unavailable') return;
         assign(t, slot);
         fixedAreaSlots.add(slot.key);
       });

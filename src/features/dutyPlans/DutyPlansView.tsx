@@ -513,6 +513,22 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     onUpdatePlan({ ...plan, assignments: updatedAssignments });
   };
 
+  // Kilitli tüm hücrelerin kilidini kaldır
+  const handleUnlockAllAssignments = () => {
+    if (!requireUnlocked()) return;
+    if (lockedAssignments.length === 0) return;
+    if (
+      !confirm(
+        `${lockedAssignments.length} adet kilitli hücrenin kilidi açılsın mı? Bu işlem sonrası Yeniden Hesapla tüm kadroyu serbestçe dağıtabilir.`
+      )
+    )
+      return;
+    const updatedAssignments = plan.assignments.map((a) =>
+      a.isLocked ? { ...a, isLocked: false, manuallyCleared: false } : a
+    );
+    onUpdatePlan({ ...plan, assignments: updatedAssignments });
+  };
+
   // Sürükle-Bırak ile Nöbetçi Değişimi / Yer Değiştirme
   const handleSwapTeachers = (fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
@@ -972,6 +988,18 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           >
             {isGeneratingAlternative ? 'Alternatif Üretiliyor...' : 'Alternatif Çizelge Üret'}
           </Button>
+          {lockedAssignments.length > 0 && (
+            <Button
+              onClick={handleUnlockAllAssignments}
+              variant="outline"
+              size="sm"
+              icon={<Unlock className="w-4 h-4 text-amber-600" />}
+              className="border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 font-bold"
+              title="Tüm kilitli hücrelerin kilidini açar, serbest dağıtıma izin verir"
+            >
+              🔓 Tüm Kilitleri Aç ({lockedAssignments.length})
+            </Button>
+          )}
           {candidateEarlierPlans.length > 0 && (
             <Button
               onClick={() => handleMergeWithEarlierPlan(candidateEarlierPlans[0])}
