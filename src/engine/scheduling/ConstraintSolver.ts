@@ -433,14 +433,7 @@ export class ConstraintSolver {
       const cleared = preserved.filter((la) => la.isLocked && la.manuallyCleared);
       const consumed = new Set<string>();
       cleared.forEach((la) => {
-        if (la.slotId) {
-          const exact = slots.find((s) => s.key === la.slotId && !consumed.has(s.key));
-          if (exact) {
-            consumed.add(exact.key);
-            clearedSlotKeys.add(exact.key);
-            return;
-          }
-        }
+        // Önce tarih+alan: slotId, alan yeniden yerleştirmesinden sonra bayat kalabilir.
         const match = slots.find(
           (s) =>
             s.dateStr === la.date &&
@@ -451,6 +444,14 @@ export class ConstraintSolver {
         if (match) {
           consumed.add(match.key);
           clearedSlotKeys.add(match.key);
+          return;
+        }
+        if (la.slotId) {
+          const exact = slots.find((s) => s.key === la.slotId && !consumed.has(s.key));
+          if (exact) {
+            consumed.add(exact.key);
+            clearedSlotKeys.add(exact.key);
+          }
         }
       });
     }

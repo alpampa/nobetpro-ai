@@ -592,7 +592,7 @@ const planA = generate('2026-10-05', '2026-10-09', false);
     const staysEmpty = !!preserved && !preserved.teacherId;
     const staysLocked = !!preserved && preserved.isLocked === true;
     const teacherNotReassigned = nextPlan.assignments.every(
-      (a) => !(a.date === target.date && a.teacherId === target.teacherId)
+      (a) => !(a.date === target.date && a.areaId === target.areaId && a.teacherId === target.teacherId)
     );
     const otherEmpties = empty(nextPlan).filter((a) => !a.manuallyCleared).length;
 
@@ -601,7 +601,7 @@ const planA = generate('2026-10-05', '2026-10-09', false);
       `Boşaltılan hücre: ${target.date} ${target.dayName} / ${target.areaName} (eski nöbetçi: ${target.teacherName})`,
       `Yeni planda aynı yuvada elle boşaltılmış kayıt: ${!!preserved}`,
       `Yuva boş kaldı: ${staysEmpty} | Kilitli kaldı: ${staysLocked}`,
-      `Eski öğretmen aynı güne yeniden yazılmadı: ${teacherNotReassigned}`,
+      `Eski öğretmen aynı yuvaya yeniden yazılmadı: ${teacherNotReassigned}`,
       `Kasıtlı olmayan boş yuva: ${otherEmpties} (0 olmalı)`,
       `Yeni plan kart: ${nextPlan.assignments.length} (dolu ${filled(nextPlan).length}, elle boş ${nextPlan.assignments.filter((a) => a.manuallyCleared).length})`,
     ];

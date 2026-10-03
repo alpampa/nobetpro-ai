@@ -1751,7 +1751,7 @@ export function repairPlanRotations(
             }
           }
 
-          const chosen = strict;
+          const chosen = strict || relaxed;
           if (chosen) {
             const uTeacher = teacherMap.get(chosen.uId);
             if (uTeacher) {
