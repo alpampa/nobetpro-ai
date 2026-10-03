@@ -674,7 +674,8 @@ export class ConstraintSolver {
         // doubleDutyRank'ten önce gelir → kümülatif toplamı burada da kullanıyoruz.
         const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 10_000;
         const doubleCount = (doubleDutyCount[t.id] || 0) * 100;
-        return consecutive + cumulative + doubleCount;
+        const gradeRank = (4 - getGradeLevel(t)) * 10;
+        return consecutive + cumulative + doubleCount + gradeRank;
       };
 
 
@@ -883,8 +884,7 @@ export class ConstraintSolver {
         (a, b) =>
           ((a.totalPastDuties || 0) + (periodCount[a.id] || 0)) -
           ((b.totalPastDuties || 0) + (periodCount[b.id] || 0)) ||
-          ((a.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[a.id] || 0) - 1)) -
-          ((b.totalPastDoubleDuties || 0) + Math.max(0, (weekCount[b.id] || 0) - 1)) ||
+          (doubleDutyCount[a.id] || 0) - (doubleDutyCount[b.id] || 0) ||
           (periodDifficulty[a.id] || 0) - (periodDifficulty[b.id] || 0) ||
           (varSeed ? variationTieBreaker(a, b) : a.name.localeCompare(b.name, 'tr'))
       );
@@ -952,16 +952,25 @@ export class ConstraintSolver {
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) => {
-            // Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte + bu planda az nöbet tutana MUTLAK yüksek öncelik)
+            // 1. Üst üste çift nöbet cezası (geçen hafta çift alan bu hafta geri planda)
+            const cDiff = consecutiveDoublePenalty(a) - consecutiveDoublePenalty(b);
+            if (cDiff !== 0) return cDiff;
+
+            // 2. Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte + bu planda az nöbet tutana MUTLAK yüksek öncelik)
             const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
             const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
             if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
 
-            // Kalan Dönem Kotası Önceliği
+            // 3. Çift Nöbet Turu & Dönerli Sıra: Herkes 1 tur çift nöbet tutmadan aynı kişiye 2. tur sıra gelemez
+            const aDbl = doubleDutyCount[a.id] || 0;
+            const bDbl = doubleDutyCount[b.id] || 0;
+            if (aDbl !== bDbl) return aDbl - bDbl;
+
+            // 4. Kalan Dönem Kotası Önceliği
             const remDiff = remainingQuota(b) - remainingQuota(a);
             if (remDiff !== 0) return remDiff;
 
-            // Sınıf hiyerarşisi: Yük eşitken İlkokul'da açık yuvalar dolarken 4. sınıflar en önde, 1. sınıflar en sonda çift nöbet alır
+            // 5. Sınıf hiyerarşisi: Aynı tur içinde İlkokul'da 4. sınıflar en önde, 1. sınıflar en sonda çift nöbet alır
             if (slot.area.block === 'İlkokul' || (!slot.area.block && slot.area.name.toLowerCase().includes('ilkokul'))) {
               const gradeA = getGradeLevel(a);
               const gradeB = getGradeLevel(b);
@@ -969,17 +978,6 @@ export class ConstraintSolver {
                 return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
               }
             }
-
-            // Yıllık Çift Nöbet Yükü Önceliği + DÖNERLİ SIRA (geçen hafta çift alan geri planda)
-            const aYearlyDouble =
-              (a.totalPastDoubleDuties || 0) +
-              Math.max(0, (weekCount[a.id] || 0) - 1) +
-              consecutiveDoublePenalty(a) * 1_000_000;
-            const bYearlyDouble =
-              (b.totalPastDoubleDuties || 0) +
-              Math.max(0, (weekCount[b.id] || 0) - 1) +
-              consecutiveDoublePenalty(b) * 1_000_000;
-            if (aYearlyDouble !== bYearlyDouble) return aYearlyDouble - bYearlyDouble;
 
             return (
               getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
