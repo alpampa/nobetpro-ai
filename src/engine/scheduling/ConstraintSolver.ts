@@ -12,6 +12,7 @@ import { DoubleDutyQueueManager, getGradeLevel } from './DoubleDutyQueueManager'
 import { FairnessCalculator } from './FairnessCalculator';
 import { ExplanationGenerator } from './ExplanationGenerator';
 import { ScheduleValidator, ValidationReport } from './ScheduleValidator';
+import { ViolationEngine } from './ViolationEngine';
 import { repairPlanRotations } from './RotationRepair';
 
 export interface PlanGenerationOptions {
@@ -71,7 +72,13 @@ export class ConstraintSolver {
     rules: DutyRuleConfig,
     excludedSignatures: string[] = []
   ): DutyPlan {
-    const candidates: { plan: DutyPlan; signature: string; score: number }[] = [];
+    const candidates: {
+      plan: DutyPlan;
+      signature: string;
+      criticalCount: number;
+      warningCount: number;
+      score: number;
+    }[] = [];
 
     for (let v = 0; v < 35; v++) {
       const opts = { ...options, variationIndex: v };
@@ -80,17 +87,36 @@ export class ConstraintSolver {
       const sig = computePlanSignature(plan);
       plan.signature = sig;
 
-      const valReport = ScheduleValidator.validateSchedule(plan, teachers, areas, rules);
-      const hardViolations = valReport.violations.filter((x) => x.severity === 'error').length;
+      const report = ViolationEngine.analyze(
+        plan,
+        teachers,
+        areas,
+        rules.hard || {},
+        calendar || []
+      );
+      const criticalCount = report.criticalCount || 0;
+      const warningCount = report.warningCount || 0;
+      const fairness = plan.fairnessScore?.overallScore || 0;
+      const score = 1000 - criticalCount * 250 - warningCount * 5 + fairness;
 
-      if (hardViolations === 0) {
-        const score = plan.fairnessScore?.overallScore || 0;
-        candidates.push({ plan, signature: sig, score });
-      }
+      candidates.push({ plan, signature: sig, criticalCount, warningCount, score });
     }
 
-    const unseenCandidates = candidates.filter((c) => !excludedSignatures.includes(c.signature));
-    const uniqueUnseenMap = new Map<string, { plan: DutyPlan; signature: string; score: number }>();
+    if (candidates.length === 0) {
+      const defaultRaw = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+      const defaultPlan = repairPlanRotations(defaultRaw, teachers, areas, rules, options.savedPlans);
+      defaultPlan.signature = computePlanSignature(defaultPlan);
+      defaultPlan.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+      return defaultPlan;
+    }
+
+    // 1) Kritik ihlali en az olan adayları filtrele
+    const minCritical = Math.min(...candidates.map((c) => c.criticalCount));
+    const bestCandidates = candidates.filter((c) => c.criticalCount === minCritical);
+
+    // 2) Henüz seçilmemiş (excludedSignatures içinde olmayan) adayları bul
+    const unseenCandidates = bestCandidates.filter((c) => !excludedSignatures.includes(c.signature));
+    const uniqueUnseenMap = new Map<string, typeof candidates[0]>();
     unseenCandidates.forEach((c) => {
       if (!uniqueUnseenMap.has(c.signature)) {
         uniqueUnseenMap.set(c.signature, c);
@@ -105,8 +131,9 @@ export class ConstraintSolver {
       return chosen;
     }
 
-    const uniqueAllMap = new Map<string, { plan: DutyPlan; signature: string; score: number }>();
-    candidates.forEach((c) => {
+    // 3) Eğer tüm unseen alternatifler kullanıldıysa, döngüsel olarak farklı bir geçerli alternatife geç
+    const uniqueAllMap = new Map<string, typeof candidates[0]>();
+    bestCandidates.forEach((c) => {
       if (!uniqueAllMap.has(c.signature)) {
         uniqueAllMap.set(c.signature, c);
       }
@@ -114,9 +141,10 @@ export class ConstraintSolver {
 
     const allList = Array.from(uniqueAllMap.values()).sort((a, b) => b.score - a.score);
     if (allList.length > 0) {
-      const fallback = allList[0].plan;
-      fallback.signature = allList[0].signature;
-      fallback.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+      const lastSig = excludedSignatures[excludedSignatures.length - 1];
+      const differentFromLast = allList.find((c) => c.signature !== lastSig) || allList[0];
+      const fallback = differentFromLast.plan;
+      fallback.signature = differentFromLast.signature;
       return fallback;
     }
 
