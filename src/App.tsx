@@ -160,6 +160,8 @@ export const App: React.FC = () => {
   const [sharedLoading, setSharedLoading] = useState(false);
   /** Öğretmen görünümünde tek dokunuşla PDF indirme sürerken gösterilir. */
   const [isPdfBusy, setIsPdfBusy] = useState(false);
+  /** ExportHub üzerinden ardışık alternatif üretiminde farklı varyasyon döngüsü sağlar. */
+  const [exportHubSignatures, setExportHubSignatures] = useState<string[]>([]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -494,7 +496,9 @@ export const App: React.FC = () => {
     const currentPlan = state.currentPlan;
     const currentSig = currentPlan.signature || computePlanSignature(currentPlan);
     const earlierPlans = (state.savedPlans || []).filter((p) => p.id !== currentPlan.id && p.status === 'published');
-    const randomVariation = Math.floor(Math.random() * 25) + 1;
+    const existingSignatures = exportHubSignatures.includes(currentSig)
+      ? exportHubSignatures
+      : [...exportHubSignatures, currentSig];
 
     const syncedTeachers = state.teachers.map((t) => {
       const earlierDates = new Set<string>();
@@ -510,24 +514,24 @@ export const App: React.FC = () => {
           earlierDates.add(a.date);
         }
       });
-          const pastWeeks = new Map<string, number>();
-          earlierDates.forEach((date) => {
-            const d = new Date(date + 'T00:00:00');
-            d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-            const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-            const wk = `${d.getUTCFullYear()}-${weekNo}`;
-            pastWeeks.set(wk, (pastWeeks.get(wk) || 0) + 1);
-          });
-          let pastDouble = 0;
-          pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
-          const pastCount = earlierDates.size;
-          const finalPastDouble = pastDouble;
-          return {
-            ...t,
-            totalPastDuties: pastCount,
-            totalPastDoubleDuties: finalPastDouble,
-          };
+      const pastWeeks = new Map<string, number>();
+      earlierDates.forEach((date) => {
+        const d = new Date(date + 'T00:00:00');
+        d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+        const wk = `${d.getUTCFullYear()}-${weekNo}`;
+        pastWeeks.set(wk, (pastWeeks.get(wk) || 0) + 1);
+      });
+      let pastDouble = 0;
+      pastWeeks.forEach(count => { if (count >= 2) pastDouble++; });
+      const pastCount = earlierDates.size;
+      const finalPastDouble = pastDouble;
+      return {
+        ...t,
+        totalPastDuties: pastCount,
+        totalPastDoubleDuties: finalPastDouble,
+      };
     });
 
     const alternativePlan = AssignmentOptimizer.generateAlternativePlan(
@@ -538,19 +542,21 @@ export const App: React.FC = () => {
         includeWeekends: currentPlan.includeWeekends,
         selectedAreaIds: state.areas.map((a) => a.id),
         savedPlans: earlierPlans,
-        variationIndex: randomVariation,
         preserveLockedAssignments: (currentPlan.assignments || []).filter((a) => a.isLocked),
       },
       syncedTeachers,
       state.areas,
       state.calendar,
       state.rules,
-      [currentSig]
+      existingSignatures
     );
 
     alternativePlan.academicYear = currentPlan.academicYear;
     alternativePlan.semester = currentPlan.semester;
     alternativePlan.status = 'draft';
+
+    const newSig = alternativePlan.signature || computePlanSignature(alternativePlan);
+    setExportHubSignatures([...existingSignatures, newSig]);
 
     setState((prev) => ({
       ...prev,

@@ -12,6 +12,7 @@ import { DoubleDutyQueueManager, getGradeLevel } from './DoubleDutyQueueManager'
 import { FairnessCalculator } from './FairnessCalculator';
 import { ExplanationGenerator } from './ExplanationGenerator';
 import { ScheduleValidator, ValidationReport } from './ScheduleValidator';
+import { repairPlanRotations } from './RotationRepair';
 
 export interface PlanGenerationOptions {
   title: string;
@@ -72,9 +73,10 @@ export class ConstraintSolver {
   ): DutyPlan {
     const candidates: { plan: DutyPlan; signature: string; score: number }[] = [];
 
-    for (let v = 0; v < 25; v++) {
+    for (let v = 0; v < 35; v++) {
       const opts = { ...options, variationIndex: v };
-      const plan = ConstraintSolver.solveWeekly(opts, teachers, areas, calendar, rules);
+      const rawPlan = ConstraintSolver.solveWeekly(opts, teachers, areas, calendar, rules);
+      const plan = repairPlanRotations(rawPlan, teachers, areas, rules, options.savedPlans);
       const sig = computePlanSignature(plan);
       plan.signature = sig;
 
@@ -118,7 +120,8 @@ export class ConstraintSolver {
       return fallback;
     }
 
-    const defaultPlan = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+    const defaultRaw = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
+    const defaultPlan = repairPlanRotations(defaultRaw, teachers, areas, rules, options.savedPlans);
     defaultPlan.signature = computePlanSignature(defaultPlan);
     defaultPlan.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
     return defaultPlan;
@@ -255,6 +258,14 @@ export class ConstraintSolver {
 
     const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
 
+    const varSeed = options.variationIndex || 0;
+    const variationTieBreaker = (a: Teacher, b: Teacher) => {
+      if (!varSeed) return a.name.localeCompare(b.name, 'tr');
+      const hA = (a.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (varSeed + 13)) % 997;
+      const hB = (b.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (varSeed + 13)) % 997;
+      return hA - hB || a.name.localeCompare(b.name, 'tr');
+    };
+
     const quota: Record<string, number> = {};
     {
       const blocks = Array.from(new Set(validTeachers.map((t) => blockKeyOfTeacher(t))));
@@ -270,7 +281,7 @@ export class ConstraintSolver {
           .sort(
             (a, b) =>
               (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
-              a.name.localeCompare(b.name, 'tr')
+              variationTieBreaker(a, b)
           )
           .forEach((t) => {
             quota[t.id] = per + (rem > 0 ? 1 : 0);
@@ -474,7 +485,7 @@ export class ConstraintSolver {
           .sort(
             (a, b) =>
               (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
-              a.name.localeCompare(b.name, 'tr')
+              variationTieBreaker(a, b)
           )
           .forEach((t) => {
             quota[t.id] = per + (rem > 0 ? 1 : 0);
@@ -482,14 +493,6 @@ export class ConstraintSolver {
           });
       });
     }
-
-    const varSeed = options.variationIndex || 0;
-    const variationTieBreaker = (a: Teacher, b: Teacher) => {
-      if (!varSeed) return a.name.localeCompare(b.name, 'tr');
-      const hA = (a.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (varSeed + 13)) % 997;
-      const hB = (b.id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) * (varSeed + 13)) % 997;
-      return hA - hB || a.name.localeCompare(b.name, 'tr');
-    };
 
     // --- ZORUNLU ALAN ROTASYONU (A-B-A-B) İÇİN KRONOLOJİK TAKİP ---
     // `lastAssignedAreaId` nöbet ATANMA SIRASINA göre güncellenir. Bir hafta içindeki yuvalar
