@@ -952,7 +952,16 @@ export class ConstraintSolver {
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) => {
-            // Sınıf hiyerarşisi: İlkokul'da açık yuvalar dolarken 4. sınıflar en önde, 1. sınıflar en sonda çift nöbet alır
+            // Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte + bu planda az nöbet tutana MUTLAK yüksek öncelik)
+            const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
+            const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
+            if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
+
+            // Kalan Dönem Kotası Önceliği
+            const remDiff = remainingQuota(b) - remainingQuota(a);
+            if (remDiff !== 0) return remDiff;
+
+            // Sınıf hiyerarşisi: Yük eşitken İlkokul'da açık yuvalar dolarken 4. sınıflar en önde, 1. sınıflar en sonda çift nöbet alır
             if (slot.area.block === 'İlkokul' || (!slot.area.block && slot.area.name.toLowerCase().includes('ilkokul'))) {
               const gradeA = getGradeLevel(a);
               const gradeB = getGradeLevel(b);
@@ -960,10 +969,6 @@ export class ConstraintSolver {
                 return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
               }
             }
-            // Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte az nöbet tutana yüksek öncelik)
-            const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-            const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-            if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
 
             // Yıllık Çift Nöbet Yükü Önceliği + DÖNERLİ SIRA (geçen hafta çift alan geri planda)
             const aYearlyDouble =
@@ -977,7 +982,6 @@ export class ConstraintSolver {
             if (aYearlyDouble !== bYearlyDouble) return aYearlyDouble - bYearlyDouble;
 
             return (
-              remainingQuota(b) - remainingQuota(a) ||
               getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
               slotScoreFor(b, slot) - slotScoreFor(a, slot) ||
               (varSeed ? variationTieBreaker(a, b) : 0)
