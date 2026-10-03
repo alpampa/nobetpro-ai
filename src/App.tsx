@@ -776,25 +776,19 @@ export const App: React.FC = () => {
       setSharedLoading(false);
       return;
     }
-    const localPlan =
-      state.savedPlans.find((x) => x.id === standalonePlanId) ||
-      (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
-    if (localPlan) {
-      setSharedPayload(null);
-      setSharedLoading(false);
-      return;
-    }
     let cancelled = false;
     setSharedLoading(true);
     fetchSharedPlan(standalonePlanId).then((payload) => {
       if (cancelled) return;
-      setSharedPayload(payload);
+      if (payload) {
+        setSharedPayload(payload);
+      }
       setSharedLoading(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [standalonePlanId, state.savedPlans, state.currentPlan]);
+  }, [standalonePlanId]);
 
   // ÖĞRETMEN DİREKT İZLEME MODU (URL'den #cizelge=plan-id ile gelindiğinde sadece resmi rapor açılır)
   //
@@ -802,27 +796,26 @@ export const App: React.FC = () => {
   // e-posta gönderimi, Excel indirme) burada YOKTUR. Öğretmen yalnızca resmî A4
   // çizelgesini + özet raporu görür ve tek tuşla yazdırır/PDF alır.
   if (standalonePlanId) {
-    // 1) Çizelge bu cihazın deposunda varsa doğrudan gösterilir (yönetici cihazı).
-    // 2) Yoksa (öğretmenin telefonu) veri paylaşım deposundan indirilir.
     const localPlan =
       state.savedPlans.find((p) => p.id === standalonePlanId) ||
       (state.currentPlan && state.currentPlan.id === standalonePlanId ? state.currentPlan : null);
 
-    const view = localPlan
+    // Öncelik: Sunucudan çekilen güncel canlı veri (sharedPayload) > Yerel cihaz önbelleği (localPlan)
+    const view = sharedPayload
       ? {
-          school: state.school,
-          plan: localPlan,
-          teachers: state.teachers,
-          areas: state.areas,
-          calendar: state.calendar,
+          school: sharedPayload.school,
+          plan: sharedPayload.plan,
+          teachers: sharedPayload.teachers,
+          areas: sharedPayload.areas,
+          calendar: sharedPayload.calendar,
         }
-      : sharedPayload
+      : localPlan
         ? {
-            school: sharedPayload.school,
-            plan: sharedPayload.plan,
-            teachers: sharedPayload.teachers,
-            areas: sharedPayload.areas,
-            calendar: sharedPayload.calendar,
+            school: state.school,
+            plan: localPlan,
+            teachers: state.teachers,
+            areas: state.areas,
+            calendar: state.calendar,
           }
         : null;
 

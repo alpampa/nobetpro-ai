@@ -343,6 +343,10 @@ export async function fetchSharedPlan(id: string): Promise<SharedPlanPayload | n
       const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(targetId)}&_t=${Date.now()}`, {
         method: 'GET',
         cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
       });
       if (res.ok) {
         const body = (await res.json().catch(() => null)) as
