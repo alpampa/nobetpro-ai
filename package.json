@@ -25,9 +25,10 @@
     "test:cift": "esbuild tests/cift-nobet-diag.ts --bundle --platform=node --format=cjs --outfile=tests/cift-nobet-diag.cjs --log-level=error && node tests/cift-nobet-diag.cjs",
     "test:guard": "esbuild tests/rules-guard.test.ts --bundle --platform=node --format=cjs --outfile=tests/rules-guard.test.cjs --log-level=error && node tests/rules-guard.test.cjs",
     "test:auth": "esbuild tests/auth.test.ts --bundle --platform=node --format=cjs --outfile=tests/auth.test.cjs --log-level=error && node tests/auth.test.cjs",
+    "test:chaos": "esbuild tests/chaos-fuzz.test.ts --bundle --platform=node --format=cjs --outfile=tests/chaos-fuzz.test.cjs --log-level=error && node tests/chaos-fuzz.test.cjs",
     "rules": "npm run test:guard && npm run test:alan && npm run test:alan2 && npm run test:cift",
     "test:hafta": "esbuild tests/hafta-adaleti-diag.ts --bundle --platform=node --format=cjs --outfile=tests/hafta-adaleti-diag.cjs --log-level=error && node tests/hafta-adaleti-diag.cjs",
-    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:share && npm run test:views && npm run test:donerli && npm run test:rotasyon && npm run test:guard && npm run test:auth"
+    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:share && npm run test:views && npm run test:donerli && npm run test:rotasyon && npm run test:guard && npm run test:auth && npm run test:chaos"
   },
   "dependencies": {
     "clsx": "^2.1.1",

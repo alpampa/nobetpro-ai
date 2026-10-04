@@ -80,11 +80,11 @@ export class ConstraintSolver {
       score: number;
     }[] = [];
 
-    const offset = (excludedSignatures.length * 3) % 40;
-    const maxTries = 8;
+    const offset = (excludedSignatures.length * 5) % 60;
+    const maxTries = 20;
 
     for (let i = 0; i < maxTries; i++) {
-      const v = (offset + i) % 40;
+      const v = (offset + i + 1) % 60;
       const opts = { ...options, variationIndex: v };
       const rawPlan = ConstraintSolver.solveWeekly(opts, teachers, areas, calendar, rules);
       const plan = repairPlanRotations(rawPlan, teachers, areas, rules, options.savedPlans);
@@ -105,8 +105,8 @@ export class ConstraintSolver {
 
       candidates.push({ plan, signature: sig, criticalCount, warningCount, score });
 
-      // Erken çıkış: Temiz ve yeni alternatif bulunduğunda gereksiz beklemeyi önle
-      if (criticalCount === 0 && !excludedSignatures.includes(sig)) {
+      // Erken çıkış: Yüksek adaletli (%80+), 0 kritik ihlalli ve yeni adayı seç
+      if (criticalCount === 0 && fairness >= 80 && !excludedSignatures.includes(sig)) {
         return plan;
       }
     }
@@ -665,18 +665,16 @@ export class ConstraintSolver {
        * 3) DÖNERLİ SIRA: çift nöbeti az alan öğretmen öne alınır (herkes sırayla alır).
        */
       const consecutiveDoublePenalty = (t: Teacher): number =>
-        prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
+        !monFriExempt.has(t.id) && (weekCount[t.id] || 0) >= 1 && prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
 
       const doubleDutyRank = (t: Teacher): number => {
-        const consecutive = consecutiveDoublePenalty(t) * 1_000_000;
-        // KÜMÜLATİF NÖBET SIRASI: geçmiş + bu plan toplamı az olan öğretmen çift nöbet önce alır.
-        // Bu sayede Çiğdem gibi geçmişte çok nöbet tutmuş öğretmen, Mehri gibi az tutmuşa
-        // göre çift nöbet için en sona bırakılır. AGENTS.md: periodCount her zaman
-        // doubleDutyRank'ten önce gelir → kümülatif toplamı burada da kullanıyoruz.
-        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 10_000;
-        const doubleCount = (doubleDutyCount[t.id] || 0) * 100;
+        const isDouble = (weekCount[t.id] || 0) >= 1;
+        const consecutive = consecutiveDoublePenalty(t) * 1_000_000_000;
+        const isSecondDutyPenalty = isDouble ? 100_000_000 : 0;
+        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000_000;
+        const doubleCount = (doubleDutyCount[t.id] || 0) * 10_000;
         const gradeRank = (4 - getGradeLevel(t)) * 10;
-        return consecutive + cumulative + doubleCount + gradeRank;
+        return consecutive + isSecondDutyPenalty + cumulative + doubleCount + gradeRank;
       };
 
 
@@ -707,7 +705,11 @@ export class ConstraintSolver {
         if (!opts?.ignoreJoker && jokerId && t.id === jokerId) return false;
         // ÇİFT NÖBETTEN MUAF: aynı hafta ikinci nöbet kesinlikle yazılmaz
         if ((weekCount[t.id] || 0) >= 1 && t.doubleDutyExempt) return false;
-        if (!opts?.ignoreLimit && (weekCount[t.id] || 0) >= t.weeklyLimit) return false;
+        const effectiveLimit = monFriExempt.has(t.id) ? 3 : t.weeklyLimit;
+        if (!opts?.ignoreLimit) {
+          if (!opts?.allowPreBorrow && (weekCount[t.id] || 0) >= effectiveLimit) return false;
+          if (opts?.allowPreBorrow && (weekCount[t.id] || 0) >= effectiveLimit + 1) return false;
+        }
         if (dayTaken[`${t.id}|${slot.dateStr}`]) return false;
 
         // AYNI HAFTA AYNI ALAN KURALI: Bir öğretmen aynı hafta içinde aynı nöbet alanına
@@ -948,39 +950,15 @@ export class ConstraintSolver {
         });
 
       openSlots.forEach((slot) => {
-        let candidates = validTeachers.filter((t) => canAssign(t, slot) && remainingQuota(t) > 0);
-        if (candidates.length === 0) {
-          candidates = validTeachers.filter((t) => canAssign(t, slot));
-        }
+        let candidates = validTeachers.filter((t) => canAssign(t, slot, { allowPreBorrow: true }));
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) => {
-            // 1. Üst üste çift nöbet cezası (geçen hafta çift alan bu hafta geri planda)
-            const cDiff = consecutiveDoublePenalty(a) - consecutiveDoublePenalty(b);
-            if (cDiff !== 0) return cDiff;
+            const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+            if (rankDiff !== 0) return rankDiff;
 
-            // 2. Telafi / Yıllık Toplam Nöbet Yükü Önceliği (Geçmişte + bu planda az nöbet tutana MUTLAK yüksek öncelik)
-            const aYearlyTotal = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-            const bYearlyTotal = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-            if (aYearlyTotal !== bYearlyTotal) return aYearlyTotal - bYearlyTotal;
-
-            // 3. Çift Nöbet Turu & Dönerli Sıra: Herkes 1 tur çift nöbet tutmadan aynı kişiye 2. tur sıra gelemez
-            const aDbl = doubleDutyCount[a.id] || 0;
-            const bDbl = doubleDutyCount[b.id] || 0;
-            if (aDbl !== bDbl) return aDbl - bDbl;
-
-            // 4. Kalan Dönem Kotası Önceliği
             const remDiff = remainingQuota(b) - remainingQuota(a);
             if (remDiff !== 0) return remDiff;
-
-            // 5. Sınıf hiyerarşisi: Aynı tur içinde İlkokul'da 4. sınıflar en önde, 1. sınıflar en sonda çift nöbet alır
-            if (slot.area.block === 'İlkokul' || (!slot.area.block && slot.area.name.toLowerCase().includes('ilkokul'))) {
-              const gradeA = getGradeLevel(a);
-              const gradeB = getGradeLevel(b);
-              if (gradeA !== gradeB) {
-                return gradeB - gradeA; // Descending: 4 > 3 > 2 > 1 > 0
-              }
-            }
 
             return (
               getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
@@ -989,7 +967,11 @@ export class ConstraintSolver {
             );
           }
         );
-        assign(candidates[0], slot);
+        const chosen = candidates[0];
+        if ((weekCount[chosen.id] || 0) >= chosen.weeklyLimit) {
+          forcedSlots.add(slot.key);
+        }
+        assign(chosen, slot);
       });
 
       // FAZ 2B — KENDİ BİRİMİ İÇİNDE DESTEK: kotası dolmamış öğretmenler aynı birimdeki
@@ -997,16 +979,12 @@ export class ConstraintSolver {
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
-          let candidates = validTeachers.filter((t) => canAssign(t, slot) && remainingQuota(t) > 0);
-          if (candidates.length === 0) {
-            candidates = validTeachers.filter((t) => canAssign(t, slot));
-          }
+          let candidates = validTeachers.filter((t) => canAssign(t, slot, { allowPreBorrow: true }));
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) => {
-              const aTot = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bTot = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aTot !== bTot) return aTot - bTot;
+              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+              if (rankDiff !== 0) return rankDiff;
               return (
                 remainingQuota(b) - remainingQuota(a) ||
                 dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
@@ -1014,7 +992,11 @@ export class ConstraintSolver {
               );
             }
           );
-          assign(candidates[0], slot);
+          const chosen = candidates[0];
+          if ((weekCount[chosen.id] || 0) >= chosen.weeklyLimit) {
+            forcedSlots.add(slot.key);
+          }
+          assign(chosen, slot);
         });
 
       // FAZ 3 — BOŞ YUVA BIRAKMA: birim içinde haftalık limit esnetilir (BİRİM İZOLASYONU KORUNUR)
@@ -1027,11 +1009,9 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) => {
-              const aTot = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bTot = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aTot !== bTot) return aTot - bTot;
+              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+              if (rankDiff !== 0) return rankDiff;
               return (
-                doubleDutyRank(a) - doubleDutyRank(b) ||
                 getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
                 remainingQuota(b) - remainingQuota(a) ||
                 dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
@@ -1059,11 +1039,9 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) => {
-              const aTot = (a.totalPastDuties || 0) + (periodCount[a.id] || 0);
-              const bTot = (b.totalPastDuties || 0) + (periodCount[b.id] || 0);
-              if (aTot !== bTot) return aTot - bTot;
+              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+              if (rankDiff !== 0) return rankDiff;
               return (
-                doubleDutyRank(a) - doubleDutyRank(b) ||
                 remainingQuota(b) - remainingQuota(a) ||
                 dayDistanceTo(b, slot) - dayDistanceTo(a, slot) ||
                 variationTieBreaker(a, b)
@@ -1090,7 +1068,6 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) =>
-              (periodCount[a.id] || 0) - (periodCount[b.id] || 0) ||
               doubleDutyRank(a) - doubleDutyRank(b) ||
               remainingQuota(b) - remainingQuota(a) ||
               dayDistanceTo(b, slot) - dayDistanceTo(a, slot)

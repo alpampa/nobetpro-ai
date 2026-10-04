@@ -528,6 +528,72 @@ function realignTwoAreaBlocks(
       expectedByDate.set(x.date, cur);
     });
 
+    let bestScore = Infinity;
+    let bestPlanned: { assignment: DutyAssignment; areaId: string }[] | null = null;
+
+    const applyPlanned = (planned: { assignment: DutyAssignment; areaId: string }[]) => {
+      const byDate = new Map<string, { assignment: DutyAssignment; areaId: string }[]>();
+      planned.forEach((p) => {
+        const d = p.assignment.date;
+        if (!byDate.has(d)) byDate.set(d, []);
+        byDate.get(d)!.push(p);
+      });
+
+      byDate.forEach((listOnDate, date) => {
+        const exp = expectedByDate.get(date) || { a: 0, b: 0 };
+        const movableItems = listOnDate.filter(
+          (p) => !p.assignment.isLocked && !p.assignment.manuallyCleared
+        );
+        let countA = listOnDate.filter((p) => p.areaId === areaA.id).length;
+        const wk = weekKeyOf(date);
+
+        while (countA > exp.a && movableItems.length > 0) {
+          const candidates = movableItems.filter((p) => p.areaId === areaA.id);
+          if (candidates.length === 0) break;
+          candidates.sort((x, y) => {
+            const hasOtherA_x = planned.some(
+              (p) => p !== x && p.assignment.teacherId === x.assignment.teacherId && weekKeyOf(p.assignment.date) === wk && p.areaId === areaA.id
+            );
+            const hasOtherA_y = planned.some(
+              (p) => p !== y && p.assignment.teacherId === y.assignment.teacherId && weekKeyOf(p.assignment.date) === wk && p.areaId === areaA.id
+            );
+            return (hasOtherA_y ? 1 : 0) - (hasOtherA_x ? 1 : 0);
+          });
+          const item = candidates[0];
+          item.areaId = areaB.id;
+          countA -= 1;
+        }
+
+        while (countA < exp.a && movableItems.length > 0) {
+          const candidates = movableItems.filter((p) => p.areaId === areaB.id);
+          if (candidates.length === 0) break;
+          candidates.sort((x, y) => {
+            const hasOtherB_x = planned.some(
+              (p) => p !== x && p.assignment.teacherId === x.assignment.teacherId && weekKeyOf(p.assignment.date) === wk && p.areaId === areaB.id
+            );
+            const hasOtherB_y = planned.some(
+              (p) => p !== y && p.assignment.teacherId === y.assignment.teacherId && weekKeyOf(p.assignment.date) === wk && p.areaId === areaB.id
+            );
+            return (hasOtherB_y ? 1 : 0) - (hasOtherB_x ? 1 : 0);
+          });
+          const item = candidates[0];
+          item.areaId = areaA.id;
+          countA += 1;
+        }
+      });
+
+      planned.forEach((p) => {
+        if (p.assignment.isLocked || p.assignment.manuallyCleared) return;
+        const target = byId.get(p.assignment.id);
+        const ar = areaById.get(p.areaId);
+        if (!target || !ar) return;
+        target.areaId = ar.id;
+        target.areaName = ar.name;
+        target.areaBlock = ar.block;
+        target.areaDifficulty = ar.difficultyWeight || 1;
+      });
+    };
+
     const tryMask = (mask: number): boolean => {
       const perDate = new Map<string, { a: number; b: number }>();
       const planned: { assignment: DutyAssignment; areaId: string }[] = [];
@@ -543,8 +609,8 @@ function realignTwoAreaBlocks(
           const isLastA = (lastArea === areaA.id);
           const isLastB = (lastArea === areaB.id);
           if (isLastA || isLastB) {
-            const requiredStartWithA = isLastB; // If last was B, must start with A
-            if (startWithA !== requiredStartWithA) return false; // Budama: geçmiş planın paritesine uymayan varyasyonları doğrudan reddet
+            const requiredStartWithA = isLastB;
+            if (startWithA !== requiredStartWithA) return false;
           }
         }
 
@@ -553,11 +619,11 @@ function realignTwoAreaBlocks(
           const ar = areaById.get(slot.areaId);
           let finalArea: string;
           if (ar?.fixedTeacherId && ar.fixedTeacherId !== id) {
-            return false; // sabit nöbet yeri başkasına ait
+            return false;
           } else if (ar?.fixedTeacherId === id) {
-            finalArea = ar.id; // sabit nöbet yeri fazı kilitler
+            finalArea = ar.id;
           } else if (slot.isLocked || slot.manuallyCleared) {
-            finalArea = slot.areaId; // tutulmuş haftanın yeri değişmez
+            finalArea = slot.areaId;
           } else {
             const even = k % 2 === 0;
             finalArea = even === startWithA ? areaA.id : areaB.id;
@@ -570,32 +636,37 @@ function realignTwoAreaBlocks(
         }
       }
 
-      let ok = true;
+      let diff = 0;
       expectedByDate.forEach((exp, date) => {
         const got = perDate.get(date) || { a: 0, b: 0 };
-        if (got.a !== exp.a || got.b !== exp.b) ok = false;
+        diff += Math.abs(got.a - exp.a);
       });
-      if (!ok) return false;
 
-      planned.forEach((p) => {
-        if (p.assignment.isLocked || p.assignment.manuallyCleared) return;
-        const target = byId.get(p.assignment.id);
-        const ar = areaById.get(p.areaId);
-        if (!target || !ar) return;
-        target.areaId = ar.id;
-        target.areaName = ar.name;
-        target.areaBlock = ar.block;
-        target.areaDifficulty = ar.difficultyWeight || 1;
-      });
-      return true;
+      if (diff === 0) {
+        applyPlanned(planned);
+        return true;
+      }
+
+      if (diff < bestScore) {
+        bestScore = diff;
+        bestPlanned = planned;
+      }
+      return false;
     };
 
     const total = 1 << teacherIds.length;
+    let solved = false;
     for (let mask = 0; mask < total; mask += 1) {
       if (tryMask(mask)) {
         realignedBlocks += 1;
+        solved = true;
         break;
       }
+    }
+
+    if (!solved && bestPlanned) {
+      applyPlanned(bestPlanned);
+      realignedBlocks += 1;
     }
   });
 
@@ -881,6 +952,30 @@ export function repairPlanRotations(
     a.teacherName = t.name;
     a.teacherRole = t.role;
     a.explanation = undefined;
+  };
+
+  /** Devir hamlesinin birim içindeki kümülatif adalet dengesini (fark ≤ 1) bozup bozmadığını denetler */
+  const createsUnfairSpreadInBlock = (toId: string, fromId: string, block: string, maxAllowedSpread: number = 1): boolean => {
+    const blockTeachers = teachers.filter((t) => t.active && teacherBlock(t) === block);
+    if (blockTeachers.length <= 1) return false;
+    const toT = teacherMap.get(toId);
+    const fromT = teacherMap.get(fromId);
+    if (!toT || !fromT) return false;
+
+    const currentTotals = blockTeachers.map(
+      (t) => (t.totalPastDuties || 0) + assignments.filter((a) => a.teacherId === t.id).length
+    );
+    const currentSpread = Math.max(...currentTotals) - Math.min(...currentTotals);
+
+    const newTotals = blockTeachers.map((t) => {
+      let cnt = (t.totalPastDuties || 0) + assignments.filter((a) => a.teacherId === t.id).length;
+      if (t.id === toId) cnt += 1;
+      if (t.id === fromId) cnt -= 1;
+      return cnt;
+    });
+
+    const newSpread = Math.max(...newTotals) - Math.min(...newTotals);
+    return newSpread > maxAllowedSpread && newSpread > currentSpread;
   };
 
   const swap = (a: DutyAssignment, b: DutyAssignment) => {
@@ -1183,22 +1278,24 @@ export function repairPlanRotations(
             );
             if (dayBusy) continue;
             if (!canTeacherTake(uId, d)) continue;
+            const blockOfD = blockOfAssignment(d);
+            if (createsUnfairSpreadInBlock(uId, badId, blockOfD)) continue;
 
             const before = teacherScore(badId) + teacherScore(uId);
-            const blockOfD = blockOfAssignment(d);
 
             // Devir yalnızca ihlal puanını azaltmakla kalmamalı; o BİRİMDE kesin alan
             // rotasyonunun (A-B-A-B) matematiksel olarak ÇÖZÜLEBİLİR kalmasını da sağlamalı.
             const uTeacher = teacherMap.get(uId);
             if (!uTeacher) continue;
-            const feasible = moveMakesBlockPerfect((list) => {
+            const curV = blockRotationViolationsOf(assignments, blockOfD);
+            const newV = moveBlockViolations((list) => {
               const target = list.find((x) => x.id === d.id);
               if (!target) return;
               target.teacherId = uId;
               target.teacherName = uTeacher.name;
               target.teacherRole = uTeacher.role;
             }, blockOfD);
-            if (!feasible) continue;
+            if (curV === 0 ? newV > 0 : newV > curV) continue;
 
             const snap = snapshot(d);
             assignTeacher(uId, d);
@@ -1321,6 +1418,7 @@ export function repairPlanRotations(
       const tA = teacherMap.get(b.teacherId as string);
       const tB = teacherMap.get(a.teacherId as string);
       if (!tA || !tB) return false;
+      if (!canTeacherTake(tA.id, a) || !canTeacherTake(tB.id, b)) return false;
       const list = blockDutiesOf(block);
       if (!spacingOk(tA.id, a, list) || !spacingOk(tB.id, b, list)) return false;
       if (assignments.some((x) => x.teacherId === tA.id && x.date === a.date && x.id !== a.id))
@@ -1361,6 +1459,7 @@ export function repairPlanRotations(
                   continue;
                 if (!canTeacherTake(tId, d)) continue;
                 if (createsConsecutiveDouble(tId, d)) continue;
+                if (createsUnfairSpreadInBlock(tId, donorId, block, 2)) continue;
                 out.push({ toId: tId, d });
               }
             }
@@ -1388,6 +1487,7 @@ export function repairPlanRotations(
                   continue;
                 if (!canTeacherTake(uId, d)) continue;
                 if (createsConsecutiveDouble(uId, d)) continue;
+                if (createsUnfairSpreadInBlock(uId, tId, block, 2)) continue;
                 out.push({ toId: uId, d });
               }
             }
@@ -1509,6 +1609,7 @@ export function repairPlanRotations(
     if (assignments.some((x) => x.teacherId === tId && x.date === d.date && x.id !== d.id)) return;
     if (!canTeacherTake(tId, d)) return;
     if (!spacingOk(tId, d, duties)) return;
+    if (createsUnfairSpreadInBlock(tId, donorId, block, 2)) return;
     assignTeacher(tId, d);
   };
 
@@ -1731,6 +1832,9 @@ export function repairPlanRotations(
               if (!spacingOk(uId, d, assignments)) {
                 continue;
               }
+              if (createsUnfairSpreadInBlock(uId, badId, block)) {
+                continue;
+              }
 
               const newV = moveBlockViolations((list) => {
                 const target = list.find((x) => x.id === d.id);
@@ -1751,13 +1855,73 @@ export function repairPlanRotations(
             }
           }
 
-          const chosen = strict || relaxed;
-          if (chosen) {
-            const uTeacher = teacherMap.get(chosen.uId);
+          let swapTransferPlan: { uId: string; swapA: DutyAssignment; swapB: DutyAssignment; transferD: DutyAssignment } | null = null;
+
+          if (!strict && isConsecutive) {
+            // 2-ADIMLI AYNI HAFTA TAKAS + DEVİR (Intra-week Swap + Transfer)
+            // Doğrudan devir alan rotasyonu veya gün çakışması yüzünden tıkandıysa:
+            // badId'nin bir nöbetini uId'nin mevcut nöbetiyle takas et, ardından badId'nin kalan diğer nöbetini uId'ye devret.
+            for (const uId of recipients) {
+              const uTeacher = teacherMap.get(uId);
+              if (!uTeacher) continue;
+              const uDuties = assignments.filter((a) => a.teacherId === uId && weekKeyOf(a.date) === wk && movable(a));
+              if (uDuties.length !== 1) continue;
+              const uDuty = uDuties[0];
+
+              for (let i = 0; i < badDuties.length; i += 1) {
+                const swapD = badDuties[i];
+                const transferD = badDuties[1 - i];
+                if (!swapD || !transferD) continue;
+
+                if (!canTeacherTake(uId, swapD) || !canTeacherTake(badId, uDuty)) continue;
+                if (!canTeacherTake(uId, transferD)) continue;
+
+                const snapSwapD = snapshot(swapD);
+                const snapUDuty = snapshot(uDuty);
+                const snapTransferD = snapshot(transferD);
+
+                swap(swapD, uDuty);
+                assignTeacher(uId, transferD);
+
+                const list = assignments.filter((a) => movable(a) && blockOfAssignment(a) === block);
+                const badSpacing = !spacingOk(badId, uDuty, list);
+                const uSpacing = !spacingOk(uId, swapD, list) || !spacingOk(uId, transferD, list);
+
+                restore(swapD, snapSwapD);
+                restore(uDuty, snapUDuty);
+                restore(transferD, snapTransferD);
+
+                if (!badSpacing && !uSpacing) {
+                  swapTransferPlan = { uId, swapA: swapD, swapB: uDuty, transferD };
+                  break;
+                }
+              }
+              if (swapTransferPlan) break;
+            }
+          }
+
+          if (strict) {
+            const uTeacher = teacherMap.get(strict.uId);
             if (uTeacher) {
-              assignTeacher(chosen.uId, chosen.d);
+              assignTeacher(strict.uId, strict.d);
               doubleTotal.set(badId, Math.max(0, badCount - 1));
-              doubleTotal.set(chosen.uId, (doubleTotal.get(chosen.uId) || 0) + 1);
+              doubleTotal.set(strict.uId, (doubleTotal.get(strict.uId) || 0) + 1);
+              changedAny = true;
+              done = true;
+            }
+          } else if (swapTransferPlan) {
+            swap(swapTransferPlan.swapA, swapTransferPlan.swapB);
+            assignTeacher(swapTransferPlan.uId, swapTransferPlan.transferD);
+            doubleTotal.set(badId, Math.max(0, badCount - 1));
+            doubleTotal.set(swapTransferPlan.uId, (doubleTotal.get(swapTransferPlan.uId) || 0) + 1);
+            changedAny = true;
+            done = true;
+          } else if (relaxed) {
+            const uTeacher = teacherMap.get(relaxed.uId);
+            if (uTeacher) {
+              assignTeacher(relaxed.uId, relaxed.d);
+              doubleTotal.set(badId, Math.max(0, badCount - 1));
+              doubleTotal.set(relaxed.uId, (doubleTotal.get(relaxed.uId) || 0) + 1);
               changedAny = true;
               done = true;
             }
@@ -1842,7 +2006,97 @@ export function repairPlanRotations(
     if (!changed) break;
   }
 
-  realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
+  // 4b) KESİN AYNI-HAFTA ALAN TEKRARI TEMİZLİĞİ (G7 / G8):
+  // Aynı haftada bir öğretmenin 2 Bahçe (veya 2 Kat) görevi varsa, o günkü eşdeğer alanla takas edilir.
+  for (const block of twoAreaBlocks) {
+    const blockAreas = areas.filter((a) => areaBlockOf(a) === block);
+    if (blockAreas.length !== 2) continue;
+    const [a1, a2] = blockAreas;
+
+    const allWks = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date))));
+    for (const wk of allWks) {
+      const wkDuties = assignments.filter(
+        (a) => movable(a) && blockOfAssignment(a) === block && weekKeyOf(a.date) === wk
+      );
+      const byTeacher = new Map<string, DutyAssignment[]>();
+      wkDuties.forEach((a) => {
+        if (a.teacherId) byTeacher.set(a.teacherId, [...(byTeacher.get(a.teacherId) || []), a]);
+      });
+
+      byTeacher.forEach((duties, tId) => {
+        if (duties.length < 2) return;
+        const a1Count = duties.filter((d) => d.areaId === a1.id).length;
+        const a2Count = duties.filter((d) => d.areaId === a2.id).length;
+        if (a1Count >= 2 || a2Count >= 2) {
+          const repeatAreaId = a1Count >= 2 ? a1.id : a2.id;
+          const otherArea = a1Count >= 2 ? a2 : a1;
+          const repeatDuties = duties.filter((d) => d.areaId === repeatAreaId);
+
+          for (const repD of repeatDuties) {
+            const peer = wkDuties.find(
+              (x) => x.date === repD.date && x.areaId === otherArea.id && x.teacherId !== tId && movable(x)
+            );
+            if (!peer || !peer.teacherId) continue;
+            const repArea = areaMap.get(repD.areaId);
+            repD.areaId = otherArea.id;
+            repD.areaName = otherArea.name;
+            repD.areaBlock = otherArea.block;
+            repD.areaDifficulty = otherArea.difficultyWeight || 1;
+
+            if (repArea) {
+              peer.areaId = repArea.id;
+              peer.areaName = repArea.name;
+              peer.areaBlock = repArea.block;
+              peer.areaDifficulty = repArea.difficultyWeight || 1;
+            }
+            break;
+          }
+        }
+      });
+    }
+  }
+
+  // 5) KESİN GÜVENLİK BEKÇİSİ (INVARIANT SANITIZER):
+  // Çıktıda hiçbir öğretmen, kilitli dahi olsa:
+  // - Müsait olmadığı bir güne (availability === 'unavailable')
+  // - İzinli olduğu tarihe
+  // - Pasif olduğu duruma
+  // atanmış kalamaz. Böyle bir ihlal varsa, görev temizlenip aynı birimdeki en uygun öğretmene aktarılır.
+  assignments.forEach((a) => {
+    if (!a.teacherId) return;
+    const t = teacherMap.get(a.teacherId);
+    if (!t) return;
+    const isUnavailable = t.availability?.[a.dayOfWeek] === 'unavailable';
+    const hasLeave = t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate);
+    if (isUnavailable || hasLeave) {
+      const block = teacherBlock(t);
+      const eligibleSubs = teachers
+        .filter((sub) => {
+          if (!sub.active || sub.id === t.id) return false;
+          if (teacherBlock(sub) !== block) return false;
+          if (sub.availability?.[a.dayOfWeek] === 'unavailable') return false;
+          if (sub.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
+          if (assignments.some((x) => x.teacherId === sub.id && x.date === a.date && x.id !== a.id))
+            return false;
+          return true;
+        })
+        .sort((x, y) => {
+          const cntX = assignments.filter((d) => d.teacherId === x.id).length;
+          const cntY = assignments.filter((d) => d.teacherId === y.id).length;
+          return cntX - cntY || (x.totalPastDuties || 0) - (y.totalPastDuties || 0);
+        });
+
+      if (eligibleSubs.length > 0) {
+        const sub = eligibleSubs[0];
+        a.teacherId = sub.id;
+        a.teacherName = sub.name;
+        a.teacherRole = sub.role;
+        a.isLocked = false;
+        a.conflictLevel = 'none';
+        a.conflictReason = undefined;
+      }
+    }
+  });
 
   return { ...plan, assignments };
 }

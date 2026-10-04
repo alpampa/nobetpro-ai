@@ -1264,9 +1264,29 @@ export const App: React.FC = () => {
                 school={state.school}
                 teachers={state.teachers}
                 areas={state.areas}
-                onUpdateTeachers={(updated) =>
-                  setState((prev) => ({ ...prev, teachers: updated }))
-                }
+                onUpdateTeachers={(updated) => {
+                  setState((prev) => {
+                    let updatedCurrent = prev.currentPlan;
+                    if (updatedCurrent?.assignments) {
+                      const teacherMap = new Map(updated.map((t) => [t.id, t]));
+                      const sanitizedAssignments = updatedCurrent.assignments.map((a) => {
+                        if (!a.teacherId) return a;
+                        const t = teacherMap.get(a.teacherId);
+                        if (!t) return a;
+                        const isUnavailable = t.availability?.[a.dayOfWeek] === 'unavailable';
+                        const hasLeave = t.leaves?.some(
+                          (l) => a.date >= l.startDate && a.date <= l.endDate
+                        );
+                        if ((isUnavailable || hasLeave || !t.active) && a.isLocked) {
+                          return { ...a, isLocked: false };
+                        }
+                        return a;
+                      });
+                      updatedCurrent = { ...updatedCurrent, assignments: sanitizedAssignments };
+                    }
+                    return { ...prev, teachers: updated, currentPlan: updatedCurrent };
+                  });
+                }}
                 onEmailsSent={(count) => {
                   setState((prev) => ({
                     ...prev,

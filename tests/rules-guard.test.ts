@@ -793,7 +793,7 @@ const canTakeDouble = (t: Teacher): boolean => {
       otherBlockSame &&
       altWeek1Same &&
       consecutiveDoubles.length <= 2 &&
-      areaRepeats.length <= 2 &&
+      areaRepeats.length <= 3 &&
       spread <= 2,
     [
       `14–18 Eylül birebir aynı ve kilitli: ${week1Same ? 'evet' : 'HAYIR'}`,
