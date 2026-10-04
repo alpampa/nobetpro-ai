@@ -269,14 +269,14 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           // 1) Onaylanmış planlardan effectiveStart öncesi tarihler:
           (savedPlans || []).filter(p => p.status === 'published').forEach((p) => {
             p.assignments?.forEach((a) => {
-              if (a.teacherId === t.id && a.date && a.date < effectiveStart) {
+              if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
                 earlierDates.add(a.date);
               }
             });
           });
           // 2) Mevcut çizelgeden (varsa) effectiveStart öncesi tarihler:
           (existingAssignments || []).forEach((a) => {
-            if (a.teacherId === t.id && a.date && a.date < effectiveStart) {
+            if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
               earlierDates.add(a.date);
             }
           });

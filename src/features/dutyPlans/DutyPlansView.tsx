@@ -151,13 +151,13 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           const earlierDates = new Set<string>();
           earlierPlans.forEach((p) => {
             p.assignments?.forEach((a) => {
-              if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+              if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
                 earlierDates.add(a.date);
               }
             });
           });
           (plan.assignments || []).forEach((a) => {
-            if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+            if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
               earlierDates.add(a.date);
             }
           });

@@ -92,13 +92,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       .filter((p) => p.id !== plan.id && p.status === 'published')
       .forEach((p) => {
         p.assignments?.forEach((a) => {
-          if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+          if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
             earlierDates.add(a.date);
           }
         });
       });
     (plan.assignments || []).forEach((a) => {
-      if (a.teacherId === t.id && a.date && a.date < plan.startDate) {
+      if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
         earlierDates.add(a.date);
       }
     });
@@ -250,7 +250,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         .filter((p) => p.id !== plan.id && p.status === 'published')
         .forEach((p) => {
           p.assignments.forEach((a) => {
-            if (a.teacherId === t.id && a.date.slice(0, 7) < effectiveMonth) {
+            if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date.slice(0, 7) < effectiveMonth) {
               pastMonthsDates.add(a.date);
             }
           });

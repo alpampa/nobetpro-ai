@@ -506,13 +506,13 @@ export const App: React.FC = () => {
         const earlierDates = new Set<string>();
         earlierPlans.forEach((p) => {
           p.assignments?.forEach((a) => {
-            if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
+            if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < currentPlan.startDate) {
               earlierDates.add(a.date);
             }
           });
         });
         (currentPlan.assignments || []).forEach((a) => {
-          if (a.teacherId === t.id && a.date && a.date < currentPlan.startDate) {
+          if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < currentPlan.startDate) {
             earlierDates.add(a.date);
           }
         });
