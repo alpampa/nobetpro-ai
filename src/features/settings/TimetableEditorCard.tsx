@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { Clock, Plus, Trash2, Edit2, Save, X, RefreshCw, CheckCircle, Bell, Shield, MessageSquare, LogOut } from 'lucide-react';
-import { SchoolTimetable, BellTime } from '../../types';
+import { Clock, Plus, Trash2, Edit2, Save, X, RefreshCw, CheckCircle, Bell, Shield, MessageSquare, LogOut, Check } from 'lucide-react';
+import { SchoolTimetable, BellTime, ActiveTimetableGroups } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import {
@@ -8,6 +8,7 @@ import {
   DEFAULT_PRIMARY_AFTERNOON_PERIODS,
   DEFAULT_PRESCHOOL_MORNING_PERIODS,
   DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
+  DEFAULT_ACTIVE_TIMETABLE_GROUPS,
 } from '../../services/storageService';
 import { subtractMinutesFromTime, addMinutesToTime } from '../../lib/notificationText';
 
@@ -22,7 +23,7 @@ interface GroupMeta {
   id: TimetableGroup;
   title: string;
   shortTitle: string;
-  badge: string;
+  activeKey: keyof ActiveTimetableGroups;
   key: keyof SchoolTimetable;
   defaults: BellTime[];
 }
@@ -32,7 +33,7 @@ const GROUPS: GroupMeta[] = [
     id: 'primary_morning',
     title: 'İlkokul / Ortaokul — Sabah Grubu (veya Normal Öğretim)',
     shortTitle: '🏫 İlkokul (Sabah)',
-    badge: '09:00 - 14:40',
+    activeKey: 'primaryMorning',
     key: 'periods',
     defaults: DEFAULT_PRIMARY_MORNING_PERIODS,
   },
@@ -40,7 +41,7 @@ const GROUPS: GroupMeta[] = [
     id: 'primary_afternoon',
     title: 'İlkokul / Ortaokul — Öğle Grubu',
     shortTitle: '🏫 İlkokul (Öğle)',
-    badge: '13:10 - 18:25',
+    activeKey: 'primaryAfternoon',
     key: 'primaryAfternoonPeriods',
     defaults: DEFAULT_PRIMARY_AFTERNOON_PERIODS,
   },
@@ -48,7 +49,7 @@ const GROUPS: GroupMeta[] = [
     id: 'preschool_morning',
     title: 'Anasınıfı / Okul Öncesi — Sabah Grubu',
     shortTitle: '👶 Anasınıfı (Sabah)',
-    badge: '08:00 - 13:00',
+    activeKey: 'preschoolMorning',
     key: 'preschoolPeriods',
     defaults: DEFAULT_PRESCHOOL_MORNING_PERIODS,
   },
@@ -56,7 +57,7 @@ const GROUPS: GroupMeta[] = [
     id: 'preschool_afternoon',
     title: 'Anasınıfı / Okul Öncesi — Öğle Grubu',
     shortTitle: '👶 Anasınıfı (Öğle)',
-    badge: '13:10 - 18:10',
+    activeKey: 'preschoolAfternoon',
     key: 'preschoolAfternoonPeriods',
     defaults: DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
   },
@@ -97,6 +98,32 @@ export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timeta
       dutyEnd: addMinutesToTime(lessonEnd, 15),
     };
   }, [currentPeriods]);
+
+  const activeGroups: ActiveTimetableGroups = useMemo(() => {
+    return {
+      primaryMorning: timetable?.activeGroups?.primaryMorning ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.primaryMorning,
+      primaryAfternoon: timetable?.activeGroups?.primaryAfternoon ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.primaryAfternoon,
+      preschoolMorning: timetable?.activeGroups?.preschoolMorning ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.preschoolMorning,
+      preschoolAfternoon: timetable?.activeGroups?.preschoolAfternoon ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.preschoolAfternoon,
+    };
+  }, [timetable]);
+
+  const toggleGroupActive = (key: keyof ActiveTimetableGroups, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const updatedActive = {
+      ...activeGroups,
+      [key]: !activeGroups[key],
+    };
+    onUpdate({
+      ...(timetable || {
+        periods: DEFAULT_PRIMARY_MORNING_PERIODS,
+        primaryAfternoonPeriods: DEFAULT_PRIMARY_AFTERNOON_PERIODS,
+        preschoolPeriods: DEFAULT_PRESCHOOL_MORNING_PERIODS,
+        preschoolAfternoonPeriods: DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
+      }),
+      activeGroups: updatedActive,
+    });
+  };
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<BellTime>>({});
@@ -213,32 +240,81 @@ export const TimetableEditorCard: React.FC<TimetableEditorCardProps> = ({ timeta
         </div>
       </CardHeader>
 
-      {/* 4 AYRI GRUP SEÇİCİ SEKMELERİ */}
-      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 bg-slate-50/60 p-1.5 gap-1.5">
+      {/* 4 AYRI GRUP SEÇİCİ SEKMELERİ & TİK İŞARETİ KONTROLLERİ */}
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 bg-slate-50/60 p-2 gap-2">
         {GROUPS.map((group) => {
           const isActive = activeTab === group.id;
+          const isGroupEnabled = activeGroups[group.activeKey];
+
           return (
-            <button
+            <div
               key={group.id}
               onClick={() => setActiveTab(group.id)}
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition-all text-left flex flex-col justify-between ${
+              className={`p-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer flex flex-col justify-between border select-none ${
                 isActive
-                  ? 'bg-white text-indigo-700 shadow-sm border border-indigo-200 ring-2 ring-indigo-500/20'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900 border border-transparent'
-              }`}
+                  ? 'bg-white text-indigo-950 shadow-sm border-indigo-300 ring-2 ring-indigo-500/20'
+                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900 border-slate-200/60 bg-white/40'
+              } ${!isGroupEnabled ? 'opacity-65' : ''}`}
             >
-              <span>{group.shortTitle}</span>
-              <span
-                className={`text-[10px] font-semibold mt-0.5 ${
-                  isActive ? 'text-indigo-500' : 'text-slate-400'
-                }`}
-              >
-                {group.badge}
-              </span>
-            </button>
+              <div className="flex items-center justify-between gap-1 mb-1.5">
+                <span className="truncate">{group.shortTitle}</span>
+                {/* TİK İŞARETİ (CHECKBOX) */}
+                <button
+                  type="button"
+                  onClick={(e) => toggleGroupActive(group.activeKey, e)}
+                  title={
+                    isGroupEnabled
+                      ? 'Bu grubu devre dışı bırakmak için tıklayın (okulunuzda bu grup yoksa)'
+                      : 'Bu grubu aktif etmek için tıklayın (okulunuzda bu grup varsa)'
+                  }
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all shrink-0 ${
+                    isGroupEnabled
+                      ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                      : 'border-2 border-slate-300 bg-white hover:border-emerald-500 text-transparent'
+                  }`}
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] mt-1 pt-1.5 border-t border-slate-100">
+                <span
+                  className={`font-bold flex items-center gap-1 ${
+                    isGroupEnabled ? 'text-emerald-700' : 'text-slate-400'
+                  }`}
+                >
+                  {isGroupEnabled ? '✓ Okulda Aktif' : '○ Kapalı (Yok)'}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-400">
+                  {isGroupEnabled ? 'Seçili' : 'Devre Dışı'}
+                </span>
+              </div>
+            </div>
           );
         })}
       </div>
+
+      {/* SEÇİLİ DEĞİLSE BİLGİLENDİRME BANDI */}
+      {!activeGroups[currentGroupMeta.activeKey] && (
+        <div className="p-3.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-lg">⚠️</span>
+            <span>
+              <b>{currentGroupMeta.title}</b> şu anda okulunuzda <b>devre dışı (seçili değil)</b>.
+              (Örn: Okulunuzda sadece sabahçı eğitim varsa öğle grubu kapalı tutulur). Bu kademedeki tüm nöbet ve WhatsApp hatırlatmaları aktif sabah saatlerine göre işlem görür.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="success"
+            onClick={(e) => toggleGroupActive(currentGroupMeta.activeKey, e)}
+            className="shrink-0 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+            icon={<Check className="w-3.5 h-3.5" />}
+          >
+            Bu Grubu Aktif Et (Tik Koy)
+          </Button>
+        </div>
+      )}
 
       {/* CANLI HESAPLANAN DERS & NÖBET SAATLERİ KONTROL KARTI */}
       <div className="p-4 bg-gradient-to-r from-indigo-50/70 via-white to-indigo-50/50 border-b border-indigo-100">

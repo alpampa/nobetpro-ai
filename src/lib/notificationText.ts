@@ -55,6 +55,12 @@ export interface TimetableShiftLookup {
   primaryAfternoonPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
   preschoolPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
   preschoolAfternoonPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+  activeGroups?: {
+    primaryMorning?: boolean;
+    primaryAfternoon?: boolean;
+    preschoolMorning?: boolean;
+    preschoolAfternoon?: boolean;
+  };
 }
 
 export function calculateShiftTimes(
@@ -64,9 +70,11 @@ export function calculateShiftTimes(
 ): DutyShiftTimes {
   // 1. İlgili kademe ve devreye ait zaman çizelgesini seç
   let candidatePeriods: Array<{ startTime: string; endTime: string; isRecess?: boolean }> | undefined;
+  const activeGroups = timetable?.activeGroups;
 
   if (isPreschool) {
-    if (isAfternoonShift) {
+    const isAfternoonActive = activeGroups ? activeGroups.preschoolAfternoon !== false : true;
+    if (isAfternoonShift && isAfternoonActive) {
       candidatePeriods =
         timetable?.preschoolAfternoonPeriods && timetable.preschoolAfternoonPeriods.length > 0
           ? timetable.preschoolAfternoonPeriods
@@ -80,11 +88,13 @@ export function calculateShiftTimes(
           : timetable?.periods;
     }
   } else {
-    if (isAfternoonShift) {
+    // İlkokul / Temel kademe: Öğle grubu yalnızca aktif olarak seçiliyse devreye girer
+    const isPrimaryAfternoonActive = activeGroups ? activeGroups.primaryAfternoon === true : false;
+    if (isAfternoonShift && isPrimaryAfternoonActive) {
       candidatePeriods =
         timetable?.primaryAfternoonPeriods && timetable.primaryAfternoonPeriods.length > 0
           ? timetable.primaryAfternoonPeriods
-          : undefined;
+          : timetable?.periods;
     } else {
       candidatePeriods = timetable?.periods;
     }

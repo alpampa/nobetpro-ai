@@ -21,6 +21,7 @@ import {
   Copy,
   MessageSquare,
   Lock,
+  Calendar,
 } from 'lucide-react';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent, SchoolTimetable } from '../../types';
 import { WhatsAppDeskModal } from '../dutyPlans/WhatsAppDeskModal';
@@ -239,6 +240,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       return '';
     }
   });
+  /** Kişisel Odak: 'true' ise yalnızca öğretmenin kendi nöbetleri gösterilir, 'false' ise tüm okul gösterilir. */
+  const [focusTeacherOnly, setFocusTeacherOnly] = useState<boolean>(true);
   /** Telefonda resmî A4'ü ekrana sığdır (varsayılan); kapatınca tam boyut + yana kaydırma. */
   const [a4Fit, setA4Fit] = useState(true);
   /** Ekran genişliği: A4 küçültme oranını hesaplamak için (yeniden boyutlandırmada güncellenir). */
@@ -385,6 +388,48 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       });
     });
   }
+
+  const handleExportIcs = () => {
+    if (!focusTeacher || focusDuties.length === 0) return;
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//NöbetAsistan//TR',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+    ];
+
+    focusDuties.forEach((d, idx) => {
+      const cleanDate = d.date.replace(/-/g, '');
+      const dtStart = `${cleanDate}T083000`;
+      const dtEnd = `${cleanDate}T150000`;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:nobet-${d.date}-${focusTeacher.id}-${idx}@nobetpro.meb`,
+        `DTSTAMP:${cleanDate}T000000Z`,
+        `DTSTART:${dtStart}`,
+        `DTEND:${dtEnd}`,
+        `SUMMARY:Nöbet Görevi: ${d.areaName}`,
+        `DESCRIPTION:${focusTeacher.name} - ${d.areaName} (${d.block}) nöbet görevi. İyi nöbetler dileriz.`,
+        `LOCATION:${d.areaName} - ${school.okulAdi || 'Okul'}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT15M',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:Nöbet göreviniz 15 dakika sonra başlıyor.',
+        'END:VALARM',
+        'END:VEVENT'
+      );
+    });
+
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safePdfFileName(focusTeacher.name)}-nobet-takvimi.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   /** Paylaşılan bağlantı ile birlikte gösterilecek "son güncelleme" bilgisi. */
   const lastUpdatedLabel = formatDateTimeTR(plan.updatedAt || plan.createdAt);
@@ -555,12 +600,47 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                 {hasMultipleVps ? 'haftalık dönerli (aşağıda günlük)' : singleVpName}
               </p>
             </div>
+
+            {/* KİŞİSEL HAFTALIK ÖZET BANDI */}
+            {focusTeacher && (() => {
+              const myDutiesInGroup = plan.assignments.filter(
+                (a) => a.teacherId === focusTeacher.id && group.dates.includes(a.date)
+              );
+              if (myDutiesInGroup.length === 0) {
+                if (focusTeacherOnly) {
+                  return (
+                    <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 text-xs text-slate-500 flex items-center gap-2">
+                      <span>☕ Bu hafta adınıza kayıtlı nöbet görevi bulunmamaktadır. İyi dinlenmeler dileriz.</span>
+                    </div>
+                  );
+                }
+                return null;
+              }
+              return (
+                <div className="px-4 py-2 bg-gradient-to-r from-indigo-50/90 via-emerald-50/80 to-white border-b border-indigo-200/60 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="font-extrabold">
+                      🎯 Sayın {focusTeacher.name}, bu hafta {myDutiesInGroup.length} nöbet göreviniz var:
+                    </span>
+                    <span className="font-bold text-emerald-800">
+                      {myDutiesInGroup.map((d) => `${getDayNameTR(d.date)} (${d.areaName})`).join(' • ')}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* TELEFON: alt alta gün listesi — yana kaydırma GEREKMEZ, adlar tam yazılır */}
             <div className="divide-y divide-slate-100 sm:hidden">
               {group.dates.map((dStr) => {
                 const mebHoliday = calendar.find(
                   (h) => dStr >= h.startDate && dStr <= h.endDate && h.isNoDutyDay
                 );
+                const hasMyDuty = focusTeacher
+                  ? plan.assignments.some((a) => a.date === dStr && a.teacherId === focusTeacher.id)
+                  : false;
+                if (focusTeacher && focusTeacherOnly && !hasMyDuty && !mebHoliday) return null;
                 return (
                   <div key={`wm-${dStr}`} className={`px-3 py-2.5 ${mebHoliday ? 'bg-rose-50' : ''}`}>
                     {/* Gün başlığı — koyu şerit */}
@@ -710,6 +790,42 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const cells = monthCalendarCells(uniqueDates);
     return (
       <div className="no-print w-full space-y-3 font-sans">
+        {/* KİŞİSEL AYLIK NÖBET KARNESİ VE TAKVİM BUTONU */}
+        {focusTeacher && (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-white to-emerald-50 border border-indigo-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-600 text-white uppercase">
+                  Aylık Nöbet Karneniz
+                </span>
+                <span className="text-xs font-black text-slate-900">{focusTeacher.name}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                <span>Toplam Nöbet: <b>{focusDuties.length} gün</b></span>
+                <span>•</span>
+                <span>
+                  Alan Dağılımı: <b>{Array.from(new Set(focusDuties.map((d) => d.areaName))).map((name) => `${focusDuties.filter((d) => d.areaName === name).length} ${name}`).join(', ') || '-'}</b>
+                </span>
+                <span>•</span>
+                <span className="text-emerald-700 font-bold flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Dönerli Alan Rotasyonu Tam
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleExportIcs}
+                className="px-3 py-2 rounded-xl bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50 font-bold text-xs flex items-center gap-1.5 shadow-xs"
+                title="Tüm ayın nöbetlerini telefon takviminize kaydedin"
+              >
+                <Calendar className="w-4 h-4 text-indigo-600" />
+                <span>📅 Telefon Takvimine Ekle (.ics)</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="hidden md:block rounded-2xl bg-white border border-slate-200 p-3">
           <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-700">
             🗓️ Ay Takvimi
@@ -803,7 +919,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             <p className="text-[10px] text-slate-500">Kim hangi gün nöbetçi (tüm kadro).</p>
           </div>
           <div className="divide-y-2 divide-slate-200">
-            {rows.map(({ teacher, duties }) => (
+            {(focusTeacher && focusTeacherOnly
+              ? rows.filter(({ teacher }) => teacher.id === focusTeacher.id)
+              : rows
+            ).map(({ teacher, duties }) => (
               <div
                 key={`mt-${teacher.id}`}
                 className={`border-l-4 px-4 py-3 ${
@@ -1709,36 +1828,68 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               );
             })}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            <div className="flex items-center gap-2">
               <label className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 👤 Ben kimim?
               </label>
-            <select
-              value={myTeacherId}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSelfTeacherId(val);
-                if (val === 'okul-idaresi') {
-                  setTeacherViewMode('mine');
-                }
-                try {
-                  localStorage.setItem(VIEWER_TEACHER_KEY, val);
-                } catch {
-                  /* yoksay — yalnızca kolaylık */
-                }
-              }}
-              className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 sm:max-w-[220px]"
-            >
-              <option value="">Adınızı seçin (opsiyonel)</option>
-              <option value="okul-idaresi" className="font-extrabold text-indigo-700 bg-indigo-50">
-                🏛️ Okul İdaresi
-              </option>
-              {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
-                <option key={`self-${t.id}`} value={t.id}>
-                  {t.name}
+              <select
+                value={myTeacherId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelfTeacherId(val);
+                  if (val === 'okul-idaresi') {
+                    setTeacherViewMode('mine');
+                  }
+                  try {
+                    localStorage.setItem(VIEWER_TEACHER_KEY, val);
+                  } catch {
+                    /* yoksay — yalnızca kolaylık */
+                  }
+                }}
+                className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 sm:max-w-[220px]"
+              >
+                <option value="">Adınızı seçin (opsiyonel)</option>
+                <option value="okul-idaresi" className="font-extrabold text-indigo-700 bg-indigo-50">
+                  🏛️ Okul İdaresi
                 </option>
-              ))}
-            </select>
+                {sortTeachersForReport(teachers.filter((t) => t.active)).map((t) => (
+                  <option key={`self-${t.id}`} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* KİŞİSEL ODAK VE FİLTRELEME BUTONLARI */}
+            {focusTeacher && (
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setFocusTeacherOnly(true)}
+                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 ${
+                    focusTeacherOnly
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  title="Sadece adınıza yazılmış olan görevleri gösterir"
+                >
+                  🎯 Sadece Görevlerim
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFocusTeacherOnly(false)}
+                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 ${
+                    !focusTeacherOnly
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  title="Tüm personelin görevlerini gösterir ve sizi renklendirir"
+                >
+                  🏫 Tüm Okul (Beni Vurgula)
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1801,6 +1952,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   school.mudurYrdAdi
                 );
 
+                const hasMyDutyOnDate = focusTeacher
+                  ? plan.assignments.some((x) => x.date === dStr && x.teacherId === focusTeacher.id)
+                  : false;
+                if (focusTeacher && focusTeacherOnly && !hasMyDutyOnDate && !mebHoliday) return null;
+
                 return (
                   <div key={`mobile-${dStr}`} className="px-3 py-3">
                     {/* Gün başlığı — koyu şerit (satır ayrımı net olsun) */}
@@ -1814,6 +1970,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                         </span>
                       )}
                     </div>
+
+                    {/* KİŞİSEL GÜNÜN NÖBET EKİBİ KARTI */}
+                    {hasMyDutyOnDate && focusTeacher && (
+                      <div className="mb-2 p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/90 to-emerald-50/90 border border-indigo-200 text-xs text-indigo-950 space-y-1">
+                        <div className="flex items-center justify-between font-black">
+                          <span className="flex items-center gap-1.5 text-indigo-900">
+                            👮 Bugün Nöbet Yeriniz: <b className="text-indigo-700 underline">{plan.assignments.find((x) => x.date === dStr && x.teacherId === focusTeacher.id)?.areaName}</b>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black border border-emerald-300">
+                            ✓ Nöbetçisiniz
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pt-1 border-t border-indigo-100/70">
+                          <span>Nöbetçi İdareci: <b>{vpName}</b></span>
+                          <span>•</span>
+                          <span>
+                            Nöbet Arkadaşlarınız: {plan.assignments.filter((x) => x.date === dStr && x.teacherId !== focusTeacher.id).map((x) => `${x.teacherName} (${shortAreaLabel(x.areaName)})`).join(' • ') || 'Yalnız'}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {mebHoliday ? (
                       <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700">
                         🏛️ MEB RESMİ TATİL — {mebHoliday.title} (nöbet verilmez)

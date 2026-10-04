@@ -302,11 +302,20 @@ export interface BellTime {
   isRecess: boolean;
 }
 
+export interface ActiveTimetableGroups {
+  primaryMorning: boolean;
+  primaryAfternoon: boolean;
+  preschoolMorning: boolean;
+  preschoolAfternoon: boolean;
+}
+
 export interface SchoolTimetable {
   periods: BellTime[]; // İlkokul / Ortaokul (Sabah / Normal)
   primaryAfternoonPeriods?: BellTime[]; // İlkokul (Öğle Grubu)
   preschoolPeriods?: BellTime[]; // Anasınıfı / Okul Öncesi (Sabah Grubu)
   preschoolAfternoonPeriods?: BellTime[]; // Anasınıfı / Okul Öncesi (Öğle Grubu)
+  /** Okulda aktif olarak uygulanan zaman çizelgesi grupları (seçili/tikli olanlar) */
+  activeGroups?: ActiveTimetableGroups;
 }
 
 export interface DutyAssistantSettings {

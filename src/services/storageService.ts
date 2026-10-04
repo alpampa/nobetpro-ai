@@ -12,6 +12,7 @@ import {
   SchoolTimetable,
   DutyAssistantSettings,
   BellTime,
+  ActiveTimetableGroups,
 } from '../types';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from './demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../lib/constants';
@@ -279,11 +280,19 @@ export const DEFAULT_PRESCHOOL_AFTERNOON_PERIODS: BellTime[] = [
   { id: 'pre_a6', name: '6. Etkinlik', startTime: '17:20', endTime: '18:10', isRecess: false },
 ];
 
+export const DEFAULT_ACTIVE_TIMETABLE_GROUPS: ActiveTimetableGroups = {
+  primaryMorning: true,
+  primaryAfternoon: false, // Kullanıcı okulu ve çoğu okul sadece sabahçı/normal öğretimdir
+  preschoolMorning: true,
+  preschoolAfternoon: true,
+};
+
 export const DEFAULT_TIMETABLE: SchoolTimetable = {
   periods: DEFAULT_PRIMARY_MORNING_PERIODS,
   primaryAfternoonPeriods: DEFAULT_PRIMARY_AFTERNOON_PERIODS,
   preschoolPeriods: DEFAULT_PRESCHOOL_MORNING_PERIODS,
   preschoolAfternoonPeriods: DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
+  activeGroups: DEFAULT_ACTIVE_TIMETABLE_GROUPS,
 };
 
 const DEFAULT_ASSISTANT_SETTINGS: DutyAssistantSettings = {
@@ -370,6 +379,12 @@ export function normalizeState(parsed: unknown): AppState {
           preschoolAfternoonPeriods: Array.isArray(src.timetable.preschoolAfternoonPeriods) && src.timetable.preschoolAfternoonPeriods.length > 0
             ? src.timetable.preschoolAfternoonPeriods
             : DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
+          activeGroups: {
+            primaryMorning: src.timetable.activeGroups?.primaryMorning ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.primaryMorning,
+            primaryAfternoon: src.timetable.activeGroups?.primaryAfternoon ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.primaryAfternoon,
+            preschoolMorning: src.timetable.activeGroups?.preschoolMorning ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.preschoolMorning,
+            preschoolAfternoon: src.timetable.activeGroups?.preschoolAfternoon ?? DEFAULT_ACTIVE_TIMETABLE_GROUPS.preschoolAfternoon,
+          },
         }
       : DEFAULT_TIMETABLE,
     dutyAssistantSettings: src.dutyAssistantSettings || DEFAULT_ASSISTANT_SETTINGS,
