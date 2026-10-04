@@ -11,6 +11,7 @@ import {
   Settings,
   GraduationCap,
   Bell,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -23,6 +24,7 @@ export type NavTabId =
   | 'dashboard'
   | 'notifications'
   | 'dutyPlans'
+  | 'approvedPlans'
   | 'teachers'
   | 'dutyAreas'
   | 'calendar'
@@ -51,6 +53,7 @@ export const ADMIN_NAV_GROUPS: NavGroupMeta[] = [
     items: [
       { id: 'dashboard', label: 'Ana Ekran', icon: LayoutDashboard },
       { id: 'dutyPlans', label: 'Nöbet Çizelgesi', icon: CalendarDays },
+      { id: 'approvedPlans', label: 'Onaylı Çizelgeler', icon: ShieldCheck },
     ],
   },
   {
@@ -83,6 +86,7 @@ export const TEACHER_NAV_GROUPS: NavGroupMeta[] = [
     items: [
       { id: 'teacherPortal', label: 'Nöbetlerim & Durum', icon: GraduationCap },
       { id: 'dutyPlans', label: 'Genel Çizelge', icon: CalendarDays },
+      { id: 'approvedPlans', label: 'Onaylı Çizelgeler', icon: ShieldCheck },
       { id: 'exportHub', label: 'Yazdır / İndir', icon: Printer },
     ],
   },
@@ -104,6 +108,11 @@ export const PAGE_META: Record<NavTabId, { title: string; description: string; i
     title: 'Nöbet Çizelgesi',
     description: 'Dönemlik plan oluşturma, düzenleme ve yayınlama',
     icon: CalendarDays,
+  },
+  approvedPlans: {
+    title: 'Onaylı Çizelgeler Arşivi',
+    description: 'Mevcut ve önceki resmî onaylı nöbet çizelgeleri ve okul e-posta gönderimi',
+    icon: ShieldCheck,
   },
   teachers: {
     title: 'Öğretmenler',

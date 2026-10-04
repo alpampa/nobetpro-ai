@@ -4,6 +4,7 @@ import {
   Sparkles,
   Lock,
   Unlock,
+  ShieldCheck,
   CheckCircle2,
   AlertTriangle,
   HelpCircle,
@@ -96,6 +97,7 @@ interface DutyPlansViewProps {
   onDeletePlan?: (planId: string) => void;
   onClearAllPlans?: () => void;
   onNavigateToExport: () => void;
+  onNavigateToApprovedPlans?: () => void;
 }
 
 export type ViewTab = 'week' | 'day' | 'month' | 'area' | 'teacher';
@@ -123,6 +125,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   onDeletePlan,
   onClearAllPlans,
   onNavigateToExport,
+  onNavigateToApprovedPlans,
 }) => {
   const [activeViewTab, setActiveViewTab] = useState<ViewTab>('week');
   const [selectedDate, setSelectedDate] = useState<string>('');
@@ -1153,11 +1156,24 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               </p>
             </div>
           </div>
-          {allPublishedPlans.length > 0 && (
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 w-fit">
-              🛡️ Resmî ve Korumalı
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onNavigateToApprovedPlans && (
+              <Button
+                onClick={onNavigateToApprovedPlans}
+                size="sm"
+                variant="outline"
+                className="text-xs font-bold text-emerald-700 border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100"
+                icon={<ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />}
+              >
+                📂 Onaylı Çizelgeler & E-Posta Modülü
+              </Button>
+            )}
+            {allPublishedPlans.length > 0 && (
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 w-fit">
+                🛡️ Resmî ve Korumalı
+              </span>
+            )}
+          </div>
         </div>
 
         {allPublishedPlans.length === 0 ? (
@@ -1207,6 +1223,17 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                       {p.assignments.length} görev
                     </span>
                     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <a
+                        href={`mailto:zeynepkamililkokulu@gmail.com?subject=${encodeURIComponent(
+                          `[${school.okulAdi || 'Zeynep Kamil İlkokulu'}] ${planTitleForMonth(p.startDate)} — Resmî Onaylı Nöbet Çizelgesi`
+                        )}&body=${encodeURIComponent(
+                          `Sayın Okul Müdürlüğü,\n\n${school.okulAdi} ${planTitleForMonth(p.startDate)} (${formatDateTR(p.startDate)} — ${formatDateTR(p.endDate)}) resmî nöbet çizelgesi hazırlanmış ve onaylanmıştır.\n\nİzleme Bağlantısı: https://nobetpro-ai.vercel.app/p/${p.id}\n\nİyi çalışmalar dileriz.`
+                        )}`}
+                        className="text-[10px] font-bold text-emerald-700 hover:underline px-2 py-1 rounded bg-emerald-50 border border-emerald-200"
+                        title="Okul Hesabına Gönder (zeynepkamililkokulu@gmail.com)"
+                      >
+                        📧 Okula Gönder
+                      </a>
                       {onOpenExportForPlan && (
                         <button
                           type="button"

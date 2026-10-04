@@ -28,6 +28,7 @@ import { TeacherPortalView } from './features/teacherPortal/TeacherPortalView';
 import { ReportsView } from './features/reports/ReportsView';
 import { ExportHubView } from './features/exportHub/ExportHubView';
 import { SettingsView } from './features/settings/SettingsView';
+import { ApprovedPlansView } from './features/approvedPlans/ApprovedPlansView';
 import { NotificationCenterView } from './features/notifications/NotificationCenterView';
 import { SchedulingWizardModal } from './features/dutyPlans/SchedulingWizardModal';
 import { DataMismatchModal } from './features/settings/DataMismatchModal';
@@ -1289,12 +1290,53 @@ export const App: React.FC = () => {
                   setState((prev) => ({ ...prev, savedPlans: [], currentPlan: null }));
                 }}
                 onNavigateToExport={() => setActiveTab('exportHub')}
+                onNavigateToApprovedPlans={() => setActiveTab('approvedPlans')}
                 onApplySwap={handleApplySwap}
                 timetable={state.timetable}
                 onUpdateTeacher={(updatedTeacher) => {
                   setState((prev) => ({
                     ...prev,
                     teachers: prev.teachers.map((t) => (t.id === updatedTeacher.id ? updatedTeacher : t)),
+                  }));
+                }}
+              />
+            )}
+
+            {activeTab === 'approvedPlans' && (
+              <ApprovedPlansView
+                school={state.school}
+                currentPlan={state.currentPlan}
+                savedPlans={state.savedPlans}
+                teachers={state.teachers}
+                areas={state.areas}
+                onSelectPlan={(planId) => {
+                  const target = state.savedPlans.find((p) => p.id === planId);
+                  if (target) {
+                    setState((prev) => ({ ...prev, currentPlan: target }));
+                  }
+                }}
+                onOpenExportForPlan={(planId) => {
+                  const target = state.savedPlans.find((p) => p.id === planId);
+                  if (target) {
+                    setState((prev) => ({ ...prev, currentPlan: target }));
+                  }
+                  setActiveTab('exportHub');
+                }}
+                onNavigateToDutyPlans={() => setActiveTab('dutyPlans')}
+                onRecordAuditLog={(action, details) => {
+                  setState((prev) => ({
+                    ...prev,
+                    auditLogs: [
+                      {
+                        id: generateId(),
+                        timestamp: new Date().toISOString(),
+                        user: adminSession?.adminName || prev.school.mudurAdi,
+                        action,
+                        category: 'system',
+                        details,
+                      },
+                      ...prev.auditLogs,
+                    ],
                   }));
                 }}
               />
