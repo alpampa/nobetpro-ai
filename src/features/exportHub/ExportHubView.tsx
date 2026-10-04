@@ -19,8 +19,10 @@ import {
   Presentation,
   X,
   Copy,
+  MessageSquare,
 } from 'lucide-react';
-import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent } from '../../types';
+import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent, SchoolTimetable } from '../../types';
+import { WhatsAppDeskModal } from '../dutyPlans/WhatsAppDeskModal';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -147,6 +149,8 @@ interface ExportHubViewProps {
   adminRequestId?: string;
   /** KİŞİSEL GÖRÜNÜM — Paylaşılan bağlantıda `#cizelge=<planId>&t=<teacherId>` varsa dolar. */
   focusTeacherId?: string;
+  timetable?: SchoolTimetable;
+  onUpdateTeacher?: (teacher: Teacher) => void;
   /** Yeniden planlama sihirbazını doğrudan açar */
   onOpenScheduler?: () => void;
   /** Çıktı/Rapor ekranındayken anında farklı bir adil senaryo/alternatif çizelge hesaplar */
@@ -194,7 +198,7 @@ const SignatureBlock: React.FC<{
 );
 
 export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
-  const { school, plan, focusTeacherId, adminRequestId, onOpenScheduler, onRegenerateAlternative } = props;
+  const { school, plan, focusTeacherId, adminRequestId, timetable, onUpdateTeacher, onOpenScheduler, onRegenerateAlternative } = props;
     const teacherView = props.teacherView || false;
   const teachers = Array.isArray(props.teachers) ? props.teachers : [];
   const areas = Array.isArray(props.areas) ? props.areas : [];
@@ -205,6 +209,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   }
   // ÖNEMLİ: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).: Hook'lar koşullu return'den ÖNCE çağrılmalıdır (React hooks kuralı).
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [isWhatsAppDeskOpen, setIsWhatsAppDeskOpen] = useState(false);
   const [isDirectiveOpen, setIsDirectiveOpen] = useState(false);
   /** Paylaşılacak kişisel izleme bağlantısı için seçilen öğretmen ("" = genel link). */
   const [linkTeacherId, setLinkTeacherId] = useState('');
@@ -1586,6 +1591,15 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             Öğretmenlere E-Postayla Gönder
           </Button>
           <Button
+            onClick={() => setIsWhatsAppDeskOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
+            className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
+          >
+            📲 WhatsApp Masası
+          </Button>
+          <Button
             onClick={handleExportExcel}
             variant="outline"
             size="sm"
@@ -2246,7 +2260,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
       )}
 
-      
+      {/* WhatsApp Nöbet Masası */}
+      <WhatsAppDeskModal
+        isOpen={isWhatsAppDeskOpen}
+        onClose={() => setIsWhatsAppDeskOpen(false)}
+        plan={plan}
+        teachers={teachers}
+        areas={areas}
+        timetable={timetable}
+        school={school}
+        onUpdateTeacher={onUpdateTeacher}
+      />
     </div>
   );
 };

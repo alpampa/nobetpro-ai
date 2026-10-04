@@ -203,8 +203,8 @@ export function generateDutyNotification(
 
     case 'end': {
       title = `🏁 Tebrikler ${honorific}`;
-      body = `Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Tüm gün gösterdiğiniz özveri için teşekkür ederiz.`;
-      fullParagraph = `Tebrikler ${honorific}. ${body}`;
+      body = `Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız. İyi dinlenmeler dileriz.`;
+      fullParagraph = `İyi akşamlar ${honorific}. Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız. İyi dinlenmeler dileriz.`;
       break;
     }
   }

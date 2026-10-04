@@ -25,9 +25,11 @@ import {
   RotateCcw,
   ShieldAlert,
   Repeat,
+  MessageSquare,
 } from 'lucide-react';
 import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
 import { SwapRequestsCard } from './SwapRequestsCard';
+import { WhatsAppDeskModal } from './WhatsAppDeskModal';
 import type { SwapRequest } from '../../lib/swapRequests';
 import {
   DutyPlan,
@@ -37,6 +39,7 @@ import {
   HardConstraints,
   SchoolProfile,
   CalendarEvent,
+  SchoolTimetable,
 } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -76,6 +79,8 @@ interface DutyPlansViewProps {
   calendar?: CalendarEvent[];
   savedPlans?: DutyPlan[];
   hardRules: HardConstraints;
+  timetable?: SchoolTimetable;
+  onUpdateTeacher?: (teacher: Teacher) => void;
   onOpenScheduler: () => void;
   onOpenStaffChangeScheduler?: () => void;
   onUpdatePlan: (plan: DutyPlan) => void;
@@ -106,6 +111,8 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   calendar = [],
   savedPlans = [],
   hardRules,
+  timetable,
+  onUpdateTeacher,
   onOpenScheduler,
   onOpenStaffChangeScheduler,
   onUpdatePlan,
@@ -123,6 +130,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
   const [isViolationModalOpen, setIsViolationModalOpen] = useState(false);
   const [isDoubleDutyModalOpen, setIsDoubleDutyModalOpen] = useState(false);
+  const [isWhatsAppDeskOpen, setIsWhatsAppDeskOpen] = useState(false);
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
   const [isApprovedCheck, setIsApprovedCheck] = useState(false);
   /** Paylaşım bağlantısı hazırlanırken (çizelge sunucuya yüklenirken) düğme kilitlenir. */
@@ -954,6 +962,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             icon={<Link className="w-4 h-4 text-indigo-600" />}
           >
             {isSharePublishing ? 'Paylaşıma hazırlanıyor…' : 'Öğretmen İzleme Linki'}
+          </Button>
+          <Button
+            onClick={() => setIsWhatsAppDeskOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
+            className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
+          >
+            📲 WhatsApp Masası
           </Button>
           <Button
             onClick={() => setIsDoubleDutyModalOpen(true)}
@@ -2395,6 +2412,18 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           onClose={() => setIsViolationModalOpen(false)}
         />
       )}
+
+      {/* WhatsApp Nöbet Masası */}
+      <WhatsAppDeskModal
+        isOpen={isWhatsAppDeskOpen}
+        onClose={() => setIsWhatsAppDeskOpen(false)}
+        plan={plan}
+        teachers={teachers}
+        areas={areas}
+        timetable={timetable}
+        school={school}
+        onUpdateTeacher={onUpdateTeacher}
+      />
     </div>
   );
 };

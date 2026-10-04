@@ -1256,6 +1256,13 @@ export const App: React.FC = () => {
                 }}
                 onNavigateToExport={() => setActiveTab('exportHub')}
                 onApplySwap={handleApplySwap}
+                timetable={state.timetable}
+                onUpdateTeacher={(updatedTeacher) => {
+                  setState((prev) => ({
+                    ...prev,
+                    teachers: prev.teachers.map((t) => (t.id === updatedTeacher.id ? updatedTeacher : t)),
+                  }));
+                }}
               />
             )}
 
@@ -1365,6 +1372,13 @@ export const App: React.FC = () => {
                 areas={state.areas}
                 calendar={state.calendar}
                 savedPlans={state.savedPlans}
+                timetable={state.timetable}
+                onUpdateTeacher={(updatedTeacher) => {
+                  setState((prev) => ({
+                    ...prev,
+                    teachers: prev.teachers.map((t) => (t.id === updatedTeacher.id ? updatedTeacher : t)),
+                  }));
+                }}
                 onOpenScheduler={() => setIsSchedulerOpen(true)}
                 onRegenerateAlternative={handleRegenerateAlternativeFromExportHub}
               />

@@ -266,8 +266,8 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
           setActivePopup({
             id: endKey,
             type: 'end',
-            title: `🏁 ${namePrefix}Nöbet Göreviniz Tamamlandı` ,
-            message: 'Tüm gün gösterdiğiniz özveri için teşekkür ederiz.',
+            title: `🏁 ${namePrefix}Nöbet Göreviniz Tamamlandı`,
+            message: 'Tüm gün gösterdiğiniz özveri için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız.',
             areaName: dutyAreaName,
             timestamp: now
           });
