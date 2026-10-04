@@ -1282,19 +1282,19 @@ console.log('================================================================');
 
 // ---------------------------------------------------------------- F30
 {
-  // Resmî çizelge başlığı İLGİLİ AYA göre üretilmeli: "EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"
+  // Resmî çizelge başlığı İLGİLİ YIL VE AYA göre üretilmeli: "{YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi"
   const sept = planTitleForMonth('2026-09-14');
   const oct = planTitleForMonth('2026-10-05');
   const feb = planTitleForMonth('2027-02-01');
   const empty = planTitleForMonth('');
 
   const ok =
-    sept === 'EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ' &&
-    oct === 'EKİM ÖĞRETMEN NÖBET ÇİZELGESİ' &&
-    feb === 'ŞUBAT ÖĞRETMEN NÖBET ÇİZELGESİ' &&
-    empty === 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+    sept === '2026 Eylül Ayı Öğretmen Nöbet Çizelgesi' &&
+    oct === '2026 Ekim Ayı Öğretmen Nöbet Çizelgesi' &&
+    feb === '2027 Şubat Ayı Öğretmen Nöbet Çizelgesi' &&
+    empty === 'Öğretmen Nöbet Çizelgesi';
 
-  record('F30', 'Çizelge başlığı ilgili aya göre üretiliyor (AY ÖĞRETMEN NÖBET ÇİZELGESİ)', ok, [
+  record('F30', 'Çizelge başlığı ilgili yıl ve aya göre üretiliyor ({YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi)', ok, [
     `2026-09-14 → ${sept}`,
     `2026-10-05 → ${oct}`,
     `2027-02-01 → ${feb}`,

@@ -59,7 +59,7 @@ export default async function handler(req, res) {
     const year = (yearPart || '').trim();
     const monthNo = parseInt(monthPart || '', 10);
     if (year && monthNo >= 1 && monthNo <= 12) {
-      baslik = `${year} ${TR_MONTHS[monthNo - 1]} Öğretmen Nöbet Çizelgesi`;
+      baslik = `${year} ${TR_MONTHS[monthNo - 1]} Ayı Öğretmen Nöbet Çizelgesi`;
     }
   } else {
     planId = (url.searchParams.get('cizelge') || url.searchParams.get('plan') || '').trim();

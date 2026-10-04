@@ -126,8 +126,8 @@ console.log('================================================================');
 
 // ---------------------------------------------------------------- S4
 {
-  // KESİN KURAL: başlık "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
-  const expected = 'Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi';
+  // KESİN KURAL: başlık "{Okul} - {YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi"
+  const expected = 'Zeynep Kamil İlkokulu - 2026 Eylül Ayı Öğretmen Nöbet Çizelgesi';
   const actual = shareTitleForPlan('Zeynep Kamil İlkokulu', '2026-09-14');
   const payloadBaslik = payload.baslik === shareHeadingForPlan(plan.startDate);
   const noBrand = !/NÖBET ?AI|NOBETPRO|Akıllı/i.test(actual + payload.baslik);

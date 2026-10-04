@@ -11,6 +11,7 @@ import {
   UserRole,
   SchoolTimetable,
   DutyAssistantSettings,
+  BellTime,
 } from '../types';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from './demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../lib/constants';
@@ -232,20 +233,57 @@ değiştirmez** (yalnızca o alan hiç yoksa varsayılana düşer). Hata fırlat
 bu yüzden çağıran taraf gömülü veriye düşmek zorunda kalmaz.
  */
 
-const DEFAULT_TIMETABLE: SchoolTimetable = {
-  periods: [
-    { id: 'p1', name: '1. Ders', startTime: '09:00', endTime: '09:40', isRecess: false },
-    { id: 'r1', name: '1. Teneffüs', startTime: '09:40', endTime: '09:55', isRecess: true },
-    { id: 'p2', name: '2. Ders', startTime: '09:55', endTime: '10:35', isRecess: false },
-    { id: 'r2', name: '2. Teneffüs', startTime: '10:35', endTime: '10:50', isRecess: true },
-    { id: 'p3', name: '3. Ders', startTime: '10:50', endTime: '11:30', isRecess: false },
-    { id: 'r3', name: '3. Teneffüs', startTime: '11:30', endTime: '11:45', isRecess: true },
-    { id: 'p4', name: '4. Ders', startTime: '11:45', endTime: '12:25', isRecess: false },
-    { id: 'r4', name: 'Öğle Arası', startTime: '12:25', endTime: '13:05', isRecess: true },
-    { id: 'p5', name: '5. Ders', startTime: '13:05', endTime: '13:45', isRecess: false },
-    { id: 'r5', name: '5. Teneffüs', startTime: '13:45', endTime: '14:00', isRecess: true },
-    { id: 'p6', name: '6. Ders', startTime: '14:00', endTime: '14:40', isRecess: false },
-  ]
+export const DEFAULT_PRIMARY_MORNING_PERIODS: BellTime[] = [
+  { id: 'p1', name: '1. Ders', startTime: '09:00', endTime: '09:40', isRecess: false },
+  { id: 'r1', name: '1. Teneffüs', startTime: '09:40', endTime: '09:55', isRecess: true },
+  { id: 'p2', name: '2. Ders', startTime: '09:55', endTime: '10:35', isRecess: false },
+  { id: 'r2', name: '2. Teneffüs', startTime: '10:35', endTime: '10:50', isRecess: true },
+  { id: 'p3', name: '3. Ders', startTime: '10:50', endTime: '11:30', isRecess: false },
+  { id: 'r3', name: '3. Teneffüs', startTime: '11:30', endTime: '11:45', isRecess: true },
+  { id: 'p4', name: '4. Ders', startTime: '11:45', endTime: '12:25', isRecess: false },
+  { id: 'r4', name: 'Öğle Arası', startTime: '12:25', endTime: '13:05', isRecess: true },
+  { id: 'p5', name: '5. Ders', startTime: '13:05', endTime: '13:45', isRecess: false },
+  { id: 'r5', name: '5. Teneffüs', startTime: '13:45', endTime: '14:00', isRecess: true },
+  { id: 'p6', name: '6. Ders', startTime: '14:00', endTime: '14:40', isRecess: false },
+];
+
+export const DEFAULT_PRIMARY_AFTERNOON_PERIODS: BellTime[] = [
+  { id: 'pa1', name: '1. Ders (Öğle)', startTime: '13:10', endTime: '13:50', isRecess: false },
+  { id: 'ra1', name: '1. Teneffüs', startTime: '13:50', endTime: '14:05', isRecess: true },
+  { id: 'pa2', name: '2. Ders', startTime: '14:05', endTime: '14:45', isRecess: false },
+  { id: 'ra2', name: '2. Teneffüs', startTime: '14:45', endTime: '15:00', isRecess: true },
+  { id: 'pa3', name: '3. Ders', startTime: '15:00', endTime: '15:40', isRecess: false },
+  { id: 'ra3', name: '3. Teneffüs', startTime: '15:40', endTime: '15:55', isRecess: true },
+  { id: 'pa4', name: '4. Ders', startTime: '15:55', endTime: '16:35', isRecess: false },
+  { id: 'ra4', name: '4. Teneffüs', startTime: '16:35', endTime: '16:50', isRecess: true },
+  { id: 'pa5', name: '5. Ders', startTime: '16:50', endTime: '17:30', isRecess: false },
+  { id: 'ra5', name: '5. Teneffüs', startTime: '17:30', endTime: '17:45', isRecess: true },
+  { id: 'pa6', name: '6. Ders', startTime: '17:45', endTime: '18:25', isRecess: false },
+];
+
+export const DEFAULT_PRESCHOOL_MORNING_PERIODS: BellTime[] = [
+  { id: 'pre_m1', name: '1. Etkinlik (Sabah)', startTime: '08:00', endTime: '08:50', isRecess: false },
+  { id: 'pre_m2', name: '2. Etkinlik', startTime: '08:50', endTime: '09:40', isRecess: false },
+  { id: 'pre_m3', name: '3. Etkinlik / Kahvaltı', startTime: '09:40', endTime: '10:30', isRecess: false },
+  { id: 'pre_m4', name: '4. Etkinlik', startTime: '10:30', endTime: '11:20', isRecess: false },
+  { id: 'pre_m5', name: '5. Etkinlik', startTime: '11:20', endTime: '12:10', isRecess: false },
+  { id: 'pre_m6', name: '6. Etkinlik', startTime: '12:10', endTime: '13:00', isRecess: false },
+];
+
+export const DEFAULT_PRESCHOOL_AFTERNOON_PERIODS: BellTime[] = [
+  { id: 'pre_a1', name: '1. Etkinlik (Öğle)', startTime: '13:10', endTime: '14:00', isRecess: false },
+  { id: 'pre_a2', name: '2. Etkinlik', startTime: '14:00', endTime: '14:50', isRecess: false },
+  { id: 'pre_a3', name: '3. Etkinlik / İkindi', startTime: '14:50', endTime: '15:40', isRecess: false },
+  { id: 'pre_a4', name: '4. Etkinlik', startTime: '15:40', endTime: '16:30', isRecess: false },
+  { id: 'pre_a5', name: '5. Etkinlik', startTime: '16:30', endTime: '17:20', isRecess: false },
+  { id: 'pre_a6', name: '6. Etkinlik', startTime: '17:20', endTime: '18:10', isRecess: false },
+];
+
+export const DEFAULT_TIMETABLE: SchoolTimetable = {
+  periods: DEFAULT_PRIMARY_MORNING_PERIODS,
+  primaryAfternoonPeriods: DEFAULT_PRIMARY_AFTERNOON_PERIODS,
+  preschoolPeriods: DEFAULT_PRESCHOOL_MORNING_PERIODS,
+  preschoolAfternoonPeriods: DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
 };
 
 const DEFAULT_ASSISTANT_SETTINGS: DutyAssistantSettings = {
@@ -318,7 +356,22 @@ export function normalizeState(parsed: unknown): AppState {
 
   return {
     school,
-    timetable: src.timetable || DEFAULT_TIMETABLE,
+    timetable: src.timetable
+      ? {
+          periods: Array.isArray(src.timetable.periods) && src.timetable.periods.length > 0
+            ? src.timetable.periods
+            : DEFAULT_PRIMARY_MORNING_PERIODS,
+          primaryAfternoonPeriods: Array.isArray(src.timetable.primaryAfternoonPeriods) && src.timetable.primaryAfternoonPeriods.length > 0
+            ? src.timetable.primaryAfternoonPeriods
+            : DEFAULT_PRIMARY_AFTERNOON_PERIODS,
+          preschoolPeriods: Array.isArray(src.timetable.preschoolPeriods) && src.timetable.preschoolPeriods.length > 0
+            ? src.timetable.preschoolPeriods
+            : DEFAULT_PRESCHOOL_MORNING_PERIODS,
+          preschoolAfternoonPeriods: Array.isArray(src.timetable.preschoolAfternoonPeriods) && src.timetable.preschoolAfternoonPeriods.length > 0
+            ? src.timetable.preschoolAfternoonPeriods
+            : DEFAULT_PRESCHOOL_AFTERNOON_PERIODS,
+        }
+      : DEFAULT_TIMETABLE,
     dutyAssistantSettings: src.dutyAssistantSettings || DEFAULT_ASSISTANT_SETTINGS,
     teachers: teachers.map((t: Teacher) => ({
       ...t,

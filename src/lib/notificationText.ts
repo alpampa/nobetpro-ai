@@ -50,40 +50,101 @@ export function addMinutesToTime(timeStr: string, mins: number): string {
   return `${newH}:${newM}`;
 }
 
-export function calculateShiftTimes(
-  timetable?: {
-    periods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
-    preschoolPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
-  },
-  isAfternoonShift = false
-): DutyShiftTimes {
-  const periods = (timetable?.periods || []).filter((p) => !p.isRecess);
-  const defaultMorning = periods.length > 0 ? periods[0].startTime : '09:00';
-  const defaultEnd = periods.length > 0 ? periods[periods.length - 1].endTime : '14:40';
+export interface TimetableShiftLookup {
+  periods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+  primaryAfternoonPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+  preschoolPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+  preschoolAfternoonPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+}
 
-  if (isAfternoonShift) {
-    const afternoonPeriod = periods.find((p) => {
-      const [h] = p.startTime.split(':').map(Number);
-      return h >= 12;
-    });
-    const lessonStart = afternoonPeriod ? afternoonPeriod.startTime : '13:05';
+export function calculateShiftTimes(
+  timetable?: TimetableShiftLookup,
+  isAfternoonShift = false,
+  isPreschool = false
+): DutyShiftTimes {
+  // 1. İlgili kademe ve devreye ait zaman çizelgesini seç
+  let candidatePeriods: Array<{ startTime: string; endTime: string; isRecess?: boolean }> | undefined;
+
+  if (isPreschool) {
+    if (isAfternoonShift) {
+      candidatePeriods =
+        timetable?.preschoolAfternoonPeriods && timetable.preschoolAfternoonPeriods.length > 0
+          ? timetable.preschoolAfternoonPeriods
+          : timetable?.primaryAfternoonPeriods && timetable.primaryAfternoonPeriods.length > 0
+            ? timetable.primaryAfternoonPeriods
+            : timetable?.preschoolPeriods;
+    } else {
+      candidatePeriods =
+        timetable?.preschoolPeriods && timetable.preschoolPeriods.length > 0
+          ? timetable.preschoolPeriods
+          : timetable?.periods;
+    }
+  } else {
+    if (isAfternoonShift) {
+      candidatePeriods =
+        timetable?.primaryAfternoonPeriods && timetable.primaryAfternoonPeriods.length > 0
+          ? timetable.primaryAfternoonPeriods
+          : undefined;
+    } else {
+      candidatePeriods = timetable?.periods;
+    }
+  }
+
+  // Teneffüs olmayan ders/etkinlik saatleri
+  const nonRecess = (candidatePeriods || []).filter((p) => !p.isRecess);
+
+  if (nonRecess.length > 0) {
+    const lessonStart = nonRecess[0].startTime;
+    const lessonEnd = nonRecess[nonRecess.length - 1].endTime;
     return {
       lessonStartTime: lessonStart,
       dutyReadyTime: subtractMinutesFromTime(lessonStart, 15),
       reminderSendTime: subtractMinutesFromTime(lessonStart, 30),
-      lastLessonEndTime: defaultEnd,
-      dutyEndTime: addMinutesToTime(defaultEnd, 15),
+      lastLessonEndTime: lessonEnd,
+      dutyEndTime: addMinutesToTime(lessonEnd, 15),
+      isAfternoonShift,
+    };
+  }
+
+  // Liste henüz tanımlanmamışsa MEB standart saatleri
+  if (isPreschool) {
+    if (isAfternoonShift) {
+      return {
+        lessonStartTime: '13:10',
+        dutyReadyTime: '12:55',
+        reminderSendTime: '12:40',
+        lastLessonEndTime: '18:10',
+        dutyEndTime: '18:25',
+        isAfternoonShift: true,
+      };
+    }
+    return {
+      lessonStartTime: '08:00',
+      dutyReadyTime: '07:45',
+      reminderSendTime: '07:30',
+      lastLessonEndTime: '13:00',
+      dutyEndTime: '13:15',
+      isAfternoonShift: false,
+    };
+  }
+
+  if (isAfternoonShift) {
+    return {
+      lessonStartTime: '13:10',
+      dutyReadyTime: '12:55',
+      reminderSendTime: '12:40',
+      lastLessonEndTime: '18:25',
+      dutyEndTime: '18:40',
       isAfternoonShift: true,
     };
   }
 
-  const lessonStart = defaultMorning;
   return {
-    lessonStartTime: lessonStart,
-    dutyReadyTime: subtractMinutesFromTime(lessonStart, 15),
-    reminderSendTime: subtractMinutesFromTime(lessonStart, 30),
-    lastLessonEndTime: defaultEnd,
-    dutyEndTime: addMinutesToTime(defaultEnd, 15),
+    lessonStartTime: '09:00',
+    dutyReadyTime: '08:45',
+    reminderSendTime: '08:30',
+    lastLessonEndTime: '14:40',
+    dutyEndTime: '14:55',
     isAfternoonShift: false,
   };
 }

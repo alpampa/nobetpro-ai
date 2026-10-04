@@ -215,7 +215,21 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     const honorific = formatTeacherHonorific(item.teacher.name);
     const areaList = item.areaNames.join(' ve ');
     const hasOutdoorArea = item.areaNames.some((a) => a.toLowerCase().includes('bahçe'));
-    const isAfternoon = activeTab === 'afternoon' || (activeTab === 'morning' && item.isPreschoolOrAfternoon);
+    const isPreschool =
+      item.teacher.fixedBlock === 'Okul Öncesi' ||
+      item.teacher.branch.toLowerCase().includes('okul öncesi') ||
+      item.teacher.branch.toLowerCase().includes('anasınıfı') ||
+      item.areaNames.some(
+        (n) => n.toLowerCase().includes('anasınıfı') || n.toLowerCase().includes('okul öncesi')
+      );
+
+    const isAfternoon =
+      activeTab === 'afternoon' ||
+      (activeTab === 'morning' && item.isPreschoolOrAfternoon) ||
+      item.teacher.branch.toLowerCase().includes('öğle') ||
+      item.areaNames.some((n) => n.toLowerCase().includes('öğle'));
+
+    const times = calculateShiftTimes(timetable, isAfternoon, isPreschool);
 
     if (activeTab === 'evening') {
       const dayName = getDayNameTR(effectiveDate);
@@ -233,7 +247,6 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
         weatherPart = ` Yarın hava durumu ${weather.temp}°C ${weatherDescription(weather.code)} görünüyor.`;
       }
 
-      const times = item.isPreschoolOrAfternoon ? afternoonTimes : morningTimes;
       const dutyText = item.isDouble
         ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır; MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız rica olunur.`
         : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır; MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız rica olunur.`;
@@ -242,7 +255,6 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     }
 
     if (activeTab === 'morning' || activeTab === 'afternoon') {
-      const times = isAfternoon ? afternoonTimes : morningTimes;
       const greetingWord = isAfternoon ? 'İyi günler' : 'Günaydın';
       let weatherPart = '';
       if (weather) {

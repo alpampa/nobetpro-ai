@@ -378,13 +378,13 @@ const canTakeDouble = (t: Teacher): boolean => {
 
 // ---------------------------------------------------------------- G11
 {
-  // KESİN KURAL: paylaşım/bağlantı başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
+  // KESİN KURAL: paylaşım/bağlantı başlığı "{Okul} - {YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi".
   // Yıl ve ay adı planın BAŞLANGIÇ tarihinden gelir; her ay kendiliğinden değişir.
   const cases: { start: string; expected: string }[] = [
-    { start: '2026-09-14', expected: 'Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi' },
-    { start: '2026-10-05', expected: 'Zeynep Kamil İlkokulu - 2026 Ekim Öğretmen Nöbet Çizelgesi' },
-    { start: '2027-02-01', expected: 'Zeynep Kamil İlkokulu - 2027 Şubat Öğretmen Nöbet Çizelgesi' },
-    { start: '2027-01-04', expected: 'Zeynep Kamil İlkokulu - 2027 Ocak Öğretmen Nöbet Çizelgesi' },
+    { start: '2026-09-14', expected: 'Zeynep Kamil İlkokulu - 2026 Eylül Ayı Öğretmen Nöbet Çizelgesi' },
+    { start: '2026-10-05', expected: 'Zeynep Kamil İlkokulu - 2026 Ekim Ayı Öğretmen Nöbet Çizelgesi' },
+    { start: '2027-02-01', expected: 'Zeynep Kamil İlkokulu - 2027 Şubat Ayı Öğretmen Nöbet Çizelgesi' },
+    { start: '2027-01-04', expected: 'Zeynep Kamil İlkokulu - 2027 Ocak Ayı Öğretmen Nöbet Çizelgesi' },
   ];
   const results = cases.map((c) => ({
     ...c,
@@ -392,11 +392,11 @@ const canTakeDouble = (t: Teacher): boolean => {
   }));
   const allOk = results.every((r) => r.actual === r.expected);
   // Okul adı hariç başlık (bağlantının `baslik` parametresi) da doğru olmalı
-  const headingOk = shareHeadingForPlan('2026-09-14') === '2026 Eylül Öğretmen Nöbet Çizelgesi';
+  const headingOk = shareHeadingForPlan('2026-09-14') === '2026 Eylül Ayı Öğretmen Nöbet Çizelgesi';
   // Platform adı ("NÖBET AI") önizleme başlığında ASLA görünmez
   const noBrand = results.every((r) => !/NÖBET ?AI|NOBETPRO|Akıllı/i.test(r.actual));
 
-  record('G11', 'Paylaşım başlığı: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi" (ay/yıl otomatik)', allOk && headingOk && noBrand, [
+  record('G11', 'Paylaşım başlığı: "{Okul} - {YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi" (ay/yıl otomatik)', allOk && headingOk && noBrand, [
     ...results.map((r) =>
       r.actual === r.expected ? `✅ ${r.start} → ${r.actual}` : `❌ ${r.start} → ${r.actual} (beklenen: ${r.expected})`
     ),

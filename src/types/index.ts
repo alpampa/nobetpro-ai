@@ -303,8 +303,10 @@ export interface BellTime {
 }
 
 export interface SchoolTimetable {
-  periods: BellTime[];
-  preschoolPeriods?: BellTime[];
+  periods: BellTime[]; // İlkokul / Ortaokul (Sabah / Normal)
+  primaryAfternoonPeriods?: BellTime[]; // İlkokul (Öğle Grubu)
+  preschoolPeriods?: BellTime[]; // Anasınıfı / Okul Öncesi (Sabah Grubu)
+  preschoolAfternoonPeriods?: BellTime[]; // Anasınıfı / Okul Öncesi (Öğle Grubu)
 }
 
 export interface DutyAssistantSettings {

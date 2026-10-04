@@ -873,6 +873,39 @@ export const App: React.FC = () => {
         </div>
       );
     }
+    // ÖĞRETMEN HER ZAMAN ONAYLANMIŞ ÇİZELGE VERİLERİNİ GÖRSÜN
+    if (view && view.plan && view.plan.status !== 'published') {
+      const fallbackPublished =
+        state.savedPlans.find((p) => p.status === 'published' && p.id === standalonePlanId) ||
+        (state.currentPlan && state.currentPlan.status === 'published' ? state.currentPlan : null) ||
+        state.savedPlans
+          .filter((p) => p.status === 'published')
+          .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0] ||
+        null;
+
+      if (fallbackPublished) {
+        view.plan = fallbackPublished;
+      } else {
+        return (
+          <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
+            <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-200 p-8 text-center animate-in fade-in duration-300">
+              <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl mx-auto mb-4">
+                🔒
+              </div>
+              <h1 className="text-lg font-black text-slate-900">
+                Onaylanmış Nöbet Çizelgesi Bulunmuyor
+              </h1>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                Okul idaresi tarafından henüz resmî olarak onaylanıp kilitlenmiş bir nöbet çizelgesi yayınlanmamıştır.
+              </p>
+              <div className="text-xs text-amber-800 bg-amber-50 p-3.5 rounded-xl border border-amber-200 mt-4 leading-relaxed">
+                🛡️ MEB kuralları gereği öğretmen izleme ekranı yalnızca resmî onaylı ve kilitli çizelgeleri görüntüler. Çizelge okul idaresi tarafından onaylandığında bu ekranda otomatik olarak açılacaktır.
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
     // KESİN KURAL: paylaşım başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
     // Üst şeritte okul adı bir satır üstte yazıldığı için burada okul dışı kısım gösterilir.
     const shareTitle = shareHeadingForPlan(view.plan.startDate);
@@ -991,6 +1024,7 @@ export const App: React.FC = () => {
             teachers={view.teachers}
             areas={view.areas}
             calendar={view.calendar}
+            timetable={state.timetable}
             teacherView
             focusTeacherId={focusTeacher?.id}
             adminRequestId={adminSwapRequestId || undefined}

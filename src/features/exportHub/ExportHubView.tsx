@@ -20,6 +20,7 @@ import {
   X,
   Copy,
   MessageSquare,
+  Lock,
 } from 'lucide-react';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent, SchoolTimetable } from '../../types';
 import { WhatsAppDeskModal } from '../dutyPlans/WhatsAppDeskModal';
@@ -176,23 +177,23 @@ const SignatureBlock: React.FC<{
       compact ? 'w-48 pt-1' : 'w-56 pt-2'
     }`}
   >
-    {/* ARKA KATMAN — İMZA / MÜHÜR GÖRSELİ (büyütülmüş) */}
+    {/* ARKA KATMAN — İMZA / MÜHÜR GÖRSELİ */}
     {signature && (
       <img
         src={signature}
         alt="İmza"
         aria-hidden="true"
-        className={`absolute left-1/2 -translate-x-1/2 bottom-0 object-contain mix-blend-multiply contrast-[1.15] brightness-[1.02] pointer-events-none select-none ${
-          compact ? 'h-[28mm] max-w-[240px]' : 'h-[38mm] max-w-[330px]'
+        className={`absolute left-1/2 -translate-x-1/2 bottom-0 object-contain mix-blend-multiply contrast-[1.1] pointer-events-none select-none ${
+          compact ? 'h-[24mm] max-w-[190px]' : 'h-[30mm] max-w-[240px]'
         }`}
       />
     )}
 
     {/* ÖN KATMAN — TARİH / AD SOYAD / UNVAN (boşluklar daraltıldı) */}
     <div className="relative z-10 w-full leading-[1.15]">
-      <p className="text-[9.5pt] font-bold text-slate-800">{date}</p>
+      <p className="text-[9pt] font-bold text-slate-800">{date}</p>
       <p className="font-bold text-xs">{name}</p>
-      <p className="text-[9.5pt]">{title}</p>
+      <p className="text-[9pt]">{title}</p>
     </div>
   </div>
 );
@@ -1462,6 +1463,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
    * (ör. ağ yok) bağlantı yine kopyalanır ve durum açıkça bildirilir.
    */
   const handleCopyShareLink = async () => {
+    if (plan.status !== 'published') {
+      alert(
+        '⚠️ Öğretmen İzleme Ekranı Aktif Değil!\n\n' +
+        'Öğretmen izleme bağlantısı yalnızca resmî olarak ONAYLANMIŞ ve KİLİTLENMİŞ çizelgeler için kullanılabilir.\n\n' +
+        'Lütfen önce yönetim panelinden çizelgeyi inceleyip onaylayınız.'
+      );
+      return;
+    }
     const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
     setSharePublishing(true);
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
@@ -1564,15 +1573,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           <Button
             onClick={handleCopyShareLink}
             disabled={sharePublishing}
-            variant="outline"
+            variant={plan.status === 'published' ? 'outline' : 'secondary'}
             size="sm"
-            icon={<Link className="w-4 h-4 text-indigo-600" />}
+            icon={
+              plan.status === 'published' ? (
+                <Link className="w-4 h-4 text-indigo-600" />
+              ) : (
+                <Lock className="w-4 h-4 text-slate-400" />
+              )
+            }
+            title={
+              plan.status === 'published'
+                ? 'Öğretmen izleme bağlantısını kopyalar'
+                : 'Çizelge henüz onaylanmadığı için izleme bağlantısı aktif değildir (tıklayınca uyarı verir)'
+            }
           >
             {sharePublishing
               ? 'Paylaşıma hazırlanıyor…'
-              : linkTeacherId
+              : plan.status === 'published'
+              ? linkTeacherId
                 ? 'Kişisel Linki Kopyala'
-                : 'Öğretmen İzleme Linki'}
+                : 'Öğretmen İzleme Linki'
+              : '🔒 Öğretmen İzleme Linki (Onay Bekliyor)'}
           </Button>
           <Button
             onClick={() => setIsDirectiveOpen(true)}
@@ -1729,7 +1751,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           teacherId={myTeacherId || null}
           teacherName={focusTeacher?.name}
           settings={getInitialState().dutyAssistantSettings}
-          timetable={getInitialState().timetable}
+          timetable={timetable || getInitialState().timetable}
           plan={plan}
           areas={areas}
         />
@@ -1914,9 +1936,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                     </th>
                   )}
                   {areas.map((area) => (
-                    <th key={area.id} className={`border border-black px-1 ${isCompact ? 'py-0.5' : 'py-1'}`}>
-                      <div className="text-[7pt] font-normal leading-none">{area.block}</div>
-                      <div className="text-[8.5pt] font-bold leading-tight max-h-[2.4em] overflow-hidden">
+                    <th key={area.id} className={`border border-black px-1.5 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                      <div className="text-[7pt] font-semibold text-slate-700 leading-none mb-0.5">{area.block}</div>
+                      <div className="text-[8.5pt] font-bold leading-snug">
                         {area.name}
                       </div>
                     </th>
@@ -2083,7 +2105,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
 
         {/* SAYFA 2: NÖBET İSTATİSTİK VE ALAN ÖZET RAPORU */}
-        <div className="w-[210mm] min-h-[297mm] bg-white p-[15mm] shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page">
+        <div className="w-[210mm] min-h-[297mm] bg-white p-[12mm] shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page">
           <div>
             {/* Header */}
             <div className="text-center font-serif mb-4 leading-tight">

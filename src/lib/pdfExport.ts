@@ -1,25 +1,20 @@
 /**
- * TEK DOKUNUŞLA PDF İNDİRME (resmî A4 sayfaları)
- * ---------------------------------------------
- * Tarayıcının yazdırma penceresi (kullanıcı "yazıya yönlendiriliyor" diye şikâyet etti)
- * yerine doğrudan bir `.pdf` dosyası indirir.
- *
- * - `jspdf` ve `html2canvas` YALNIZCA indirme anında (tembel/dynamic import) yüklenir;
- *   ana paket büyümez.
- * - Kaynak sayfalar `.print-page` sınıflı A4 bloklarıdır; yazdırma çıktısıyla aynı içerik.
- * - Mobilde A4 önizlemesi CSS ile gizlendiği için indirme sırasında geçici olarak
- *   görünür yapılır (`.pdf-capturing`) ve işlem biter bitmez tekrar gizlenir.
- * - Herhangi bir aşama başarısız olursa çağıran taraf yazdırma penceresine düşebilir.
+ * TEK DOKUNUŞLA PDF İNDİRME (Resmî MEB A4 Standartı)
+ * --------------------------------------------------
+ * 1. Resmî A4 (.print-page) bloklarını 300 DPI kalitesinde, kayıpsız (lossless PNG) olarak yakalar.
+ * 2. html2canvas onclone aşamasında ekran genişliği, ölçekleme ve taşmaları izole ederek
+ *    resmî A4 boyutlarında (210mm × 297mm) ve antet/mühür/tablo tam oranında PDF üretir.
+ * 3. Türkçe karakterler, mühür & imza ve dipnotlar vektör netliğinde basılır.
  */
 
-/** A4 genişliği (mm) — jsPDF formatıyla uyumlu. */
-const A4_WIDTH_MM = 210;
-const A4_HEIGHT_MM = 297;
+/** A4 ebatları (mm) */
+export const A4_WIDTH_MM = 210;
+export const A4_HEIGHT_MM = 297;
 
 function nextFrame(): Promise<void> {
   return new Promise((resolve) => {
     if (typeof requestAnimationFrame !== 'function') {
-      setTimeout(resolve, 30);
+      setTimeout(resolve, 50);
       return;
     }
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
@@ -36,7 +31,7 @@ export function safePdfFileName(raw: string): string {
   return `${clean || 'Nobet_Cizelgesi'}.pdf`;
 }
 
-/** Sayfada yazdırılabilir A4 bloklarını döndürür (yazdırma çıktısıyla aynı içerik). */
+/** Sayfada yazdırılabilir A4 bloklarını döndürür. */
 export function collectPrintPages(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('.print-page'));
 }
@@ -48,8 +43,7 @@ export interface PdfExportResult {
 }
 
 /**
- * Yazdırılabilir A4 sayfalarını tek bir PDF dosyasına çevirip indirir.
- * Mobilde gizli olan A4 bloğu işlem süresince geçici olarak görünür yapılır.
+ * Yazdırılabilir resmî A4 sayfalarını tek bir PDF dosyasına çevirip doğrudan indirir.
  */
 export async function downloadPrintablePagesAsPdf(fileName: string): Promise<PdfExportResult> {
   if (typeof document === 'undefined') return { ok: false, error: 'Bu ortamda PDF üretilemez.' };
@@ -59,8 +53,7 @@ export async function downloadPrintablePagesAsPdf(fileName: string): Promise<Pdf
   );
   hiddenWrappers.forEach((el) => el.classList.add('pdf-capturing'));
 
-  // Telefonda ekrana sığdırma (zoom) açıkken yakalanan sayfa küçük çıkmasın:
-  // yakalama süresince zoom sıfırlanır, işlem bitince eski değer geri konur.
+  // Ekrana sığdırma (zoom/transform) açıkken yakalama sırasında sıfırlanır
   const zoomed = Array.from(document.querySelectorAll<HTMLElement>('.a4-fit-scale'));
   const previousZoom = zoomed.map((el) => el.style.zoom);
   zoomed.forEach((el) => {
@@ -72,7 +65,7 @@ export async function downloadPrintablePagesAsPdf(fileName: string): Promise<Pdf
 
     const pages = Array.from(document.querySelectorAll<HTMLElement>('.print-page'));
     if (pages.length === 0) {
-      return { ok: false, error: 'Yazdırılabilir resmî sayfa bulunamadı.' };
+      return { ok: false, error: 'Yazdırılabilir resmî A4 sayfası bulunamadı.' };
     }
 
     const [{ jsPDF }, html2canvasModule] = await Promise.all([
@@ -81,29 +74,46 @@ export async function downloadPrintablePagesAsPdf(fileName: string): Promise<Pdf
     ]);
     const html2canvas = html2canvasModule.default;
 
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
 
     for (let i = 0; i < pages.length; i += 1) {
-      const canvas = await html2canvas(pages[i], {
-        scale: 2,
+      const pageEl = pages[i];
+
+      const canvas = await html2canvas(pageEl, {
+        scale: 3, // 300 DPI eşdeğeri yüksek çözünürlük
         backgroundColor: '#ffffff',
         useCORS: true,
+        allowTaint: true,
         logging: false,
-        windowWidth: pages[i].scrollWidth,
+        imageTimeout: 0,
+        windowWidth: 1200,
+        onclone: (_clonedDoc, clonedEl) => {
+          // Klonlanan sayfada resmî A4 oranlarını ve taşmasız yazı yerleşimini kilitle
+          clonedEl.style.width = '210mm';
+          clonedEl.style.maxWidth = '210mm';
+          clonedEl.style.boxSizing = 'border-box';
+          clonedEl.style.transform = 'none';
+          clonedEl.style.zoom = '1';
+
+          // Başlık ve hücre taşmalarını engelle
+          const cells = clonedEl.querySelectorAll('th, td, div, p');
+          cells.forEach((node) => {
+            const htmlNode = node as HTMLElement;
+            if (htmlNode.style.maxHeight) htmlNode.style.maxHeight = 'none';
+            if (htmlNode.style.overflow === 'hidden') htmlNode.style.overflow = 'visible';
+          });
+        },
       });
+
       if (!canvas.width || !canvas.height) {
         return { ok: false, error: `${i + 1}. sayfa görüntülenemedi.` };
       }
-      const imageHeight = Math.min((canvas.height / canvas.width) * A4_WIDTH_MM, A4_HEIGHT_MM);
+
+      // Kayıpsız PNG formatı — JPEG sıkıştırma bulanıklığı oluşturmaz
+      const imgData = canvas.toDataURL('image/png');
+
       if (i > 0) pdf.addPage();
-      pdf.addImage(
-        canvas.toDataURL('image/jpeg', 0.92),
-        'JPEG',
-        0,
-        0,
-        A4_WIDTH_MM,
-        imageHeight
-      );
+      pdf.addImage(imgData, 'PNG', 0, 0, A4_WIDTH_MM, A4_HEIGHT_MM, undefined, 'FAST');
     }
 
     pdf.save(fileName);

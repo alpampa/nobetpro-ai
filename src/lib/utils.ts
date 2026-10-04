@@ -406,22 +406,21 @@ function isImageDataUrl(dataUrl: string): boolean {
  * Ay, planın BAŞLANGIÇ tarihinden alınır (iki aya taşan planlarda çizelge başladığı ayın adını taşır).
  */
 export function planTitleForMonth(startDate: string): string {
-  if (!startDate) return 'ÖĞRETMEN NÖBET ÇİZELGESİ';
+  if (!startDate) return 'Öğretmen Nöbet Çizelgesi';
   const dt = new Date(startDate + 'T00:00:00');
-  if (isNaN(dt.getTime())) return 'ÖĞRETMEN NÖBET ÇİZELGESİ';
-  const month = dt.toLocaleString('tr-TR', { month: 'long' }).toLocaleUpperCase('tr-TR');
-  return `${month} ÖĞRETMEN NÖBET ÇİZELGESİ`;
+  if (isNaN(dt.getTime())) return 'Öğretmen Nöbet Çizelgesi';
+  const year = dt.getFullYear();
+  const month = dt.toLocaleString('tr-TR', { month: 'long' });
+  return `${year} ${month} Ayı Öğretmen Nöbet Çizelgesi`;
 }
 
 /**
  * PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL
  * -----------------------------------------
- * Biçim:  "{Okul Adı} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi"
- * Örnek:  "Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi"
+ * Biçim:  "{Okul Adı} - {YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi"
+ * Örnek:  "Zeynep Kamil İlkokulu - 2026 Ekim Ayı Öğretmen Nöbet Çizelgesi"
  *
  * Yıl ve ay adı, çizelgenin BAŞLANGIÇ tarihinden alınır; her ay kendiliğinden değişir.
- * (Yazdırılan resmî evrak başlığı `planTitleForMonth` ile AYRI kalır: "EYLÜL ÖĞRETMEN
- * NÖBET ÇİZELGESİ".)
  */
 export function shareTitleForPlan(okulAdi: string, startDate: string): string {
   const okul = (okulAdi || '').trim();
@@ -430,15 +429,16 @@ export function shareTitleForPlan(okulAdi: string, startDate: string): string {
 }
 
 /**
- * Paylaşım başlığının okul adı DIŞINDAKİ kısmı: "{YIL} {Ay} Öğretmen Nöbet Çizelgesi".
+ * Paylaşım başlığının okul adı DIŞINDAKİ kısmı: "{YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi".
  * Bağlantının `baslik` parametresinde bu kullanılır; sunucu önizleme kartı okul adını
  * bu başlığın önüne ekler.
  */
 export function shareHeadingForPlan(startDate: string): string {
   const dt = startDate ? new Date(startDate + 'T00:00:00') : new Date(NaN);
   if (isNaN(dt.getTime())) return 'Öğretmen Nöbet Çizelgesi';
+  const year = dt.getFullYear();
   const month = dt.toLocaleString('tr-TR', { month: 'long' });
-  return `${dt.getFullYear()} ${month} Öğretmen Nöbet Çizelgesi`;
+  return `${year} ${month} Ayı Öğretmen Nöbet Çizelgesi`;
 }
 
 /**

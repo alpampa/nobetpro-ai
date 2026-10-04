@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   CalendarDays,
   Sparkles,
@@ -146,6 +146,13 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   const handleRegenerateAlternative = () => {
     if (!plan) return;
+    if (plan.status === 'published' && isTableLocked) {
+      alert(
+        '⚠️ Bu çizelge resmî olarak ONAYLANMIŞ ve KİLİTLENMİŞTİR.\n\n' +
+        'Onaylı çizelge üzerinde doğrudan alternatif üretilemez. Değişiklik yapmak için önce "Tablo Kilidini Aç" veya "Yayından Kaldır" butonunu kullanınız.'
+      );
+      return;
+    }
     setIsGeneratingAlternative(true);
     setTimeout(() => {
       try {
@@ -290,26 +297,28 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     });
 
   // ---- ÇİZELGE KİLİDİ (tüm tabloyu dondurma) ----
-  // Kilitliyken hücre düzenlemeleri (sürükle-bırak, değiştir, temizle, çift nöbet işareti) engellenir.
-  const isTableLocked = !!plan.isTableLocked;
+  // Onaylanmış (yayında) çizelgeler kilit açıkça kaldırılmadığı sürece KİLİTLİDİR.
+  const isTableLocked = plan.isTableLocked !== false && (plan.status === 'published' || !!plan.isTableLocked);
   const requireUnlocked = (): boolean => {
     if (!isTableLocked) return true;
     alert(
-      'Nöbet tablosu kilitli. Hücrelerin yanlışlıkla değiştirilmesini engellemek için kilit kapatılmıştır.\n\nDüzenleme yapmak için önce "Kilidi Aç" düğmesini kullanın.'
+      '⚠️ Nöbet tablosu kilitli!\n\n' +
+      (plan.status === 'published'
+        ? 'Bu çizelge resmî olarak ONAYLANMIŞ ve KİLİTLENMİŞTİR. Yetkisiz veya kazara değişiklik yapılmaması için koruma altındadır.\n\nDeğişiklik yapmak için önce "Tablo Kilidini Aç" düğmesini kullanınız.'
+        : 'Hücrelerin yanlışlıkla değiştirilmesini engellemek için kilit kapatılmıştır.\n\nDüzenleme yapmak için önce "Kilidi Aç" düğmesini kullanınız.')
     );
     return false;
   };
 
   const handleToggleTableLock = () => {
     const next = !isTableLocked;
-    if (
-      !confirm(
-        next
-          ? 'Nöbet tablosunun tamamı kilitlenecek.\n\nKilitliyken hücrelerde sürükle-bırak, öğretmen değiştirme ve hücre temizleme yapılamaz. Onaylıyor musunuz?'
-          : 'Nöbet tablosunun kilidi açılacak ve hücreler yeniden düzenlenebilir hale gelecek. Onaylıyor musunuz?'
-      )
-    )
-      return;
+    const confirmMsg = next
+      ? 'Nöbet tablosunun tamamı kilitlenecek.\n\nKilitliyken hücrelerde sürükle-bırak, öğretmen değiştirme ve hücre temizleme yapılamaz. Onaylıyor musunuz?'
+      : plan.status === 'published'
+      ? '⚠️ DİKKAT: Bu çizelge resmî olarak ONAYLANMIŞTIR.\n\nTablo kilidini açarak hücrelerde değişiklik yapılmasına izin vermek istiyor musunuz?'
+      : 'Nöbet tablosunun kilidi açılacak ve hücreler yeniden düzenlenebilir hale gelecek. Onaylıyor musunuz?';
+
+    if (!confirm(confirmMsg)) return;
     onUpdatePlan({
       ...plan,
       isTableLocked: next,
@@ -319,6 +328,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   /** Arşivden bir planın paylaşım bağlantısını hazırlar ve kopyalar. */
   const copyShareLinkForPlan = async (target: DutyPlan) => {
+    if (target.status !== 'published') {
+      alert('⚠️ Yalnızca onaylanmış çizelgeler için öğretmen izleme bağlantısı paylaşılabilir.');
+      return;
+    }
     const fullTitle = shareTitleForPlan(school.okulAdi, target.startDate);
     setIsSharePublishing(true);
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, target);
@@ -336,12 +349,26 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   /**
    * ÖĞRETMEN İZLEME BAĞLANTISI
    * --------------------------
-   * Bağlantı kopyalanmadan önce çizelge sunucu deposuna yüklenir; böylece öğretmenin
-   * telefonunda / WhatsApp tarayıcısında da açılır. Yükleme başarısız olursa durum
-   * açıkça bildirilir ve eski (yalnızca bu cihazda açılan) bağlantı kopyalanır.
+   * Onaylama ve kilitleme yapılmadan bağlantı verilmez.
    */
   const handleCopyShareLink = async () => {
     if (!plan) return;
+    if (plan.status !== 'published') {
+      alert(
+        '⚠️ Öğretmen İzleme Listesi Aktif Değil!\n\n' +
+        'Öğretmen izleme bağlantısı yalnızca resmî olarak ONAYLANMIŞ ve KİLİTLENMİŞ çizelgeler için kullanılabilir.\n\n' +
+        'Lütfen önce "İncele & Onayla" düğmesine basarak çizelgeyi onaylayınız.'
+      );
+      return;
+    }
+    if (!isTableLocked) {
+      alert(
+        '⚠️ Çizelge Kilitli Değil!\n\n' +
+        'Öğretmenlerin kesinleşmiş nöbet listesini görmesi için çizelgenin kilitli olması gerekmektedir.\n\n' +
+        'Lütfen önce "Çizelgeyi Kilitle" düğmesine basarak kilidi kapatınız.'
+      );
+      return;
+    }
     const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
     setIsSharePublishing(true);
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
@@ -915,6 +942,20 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     alert('Çizelgeler başarıyla birleştirildi! Artık tüm haftalar tek bir çizelgede eksiksiz yer almaktadır.');
   };
 
+  // Tüm onaylanmış resmî çizelgeler (mevcut plan ve geçmiş planlar)
+  const allPublishedPlans = useMemo(() => {
+    const map = new Map<string, DutyPlan>();
+    if (plan && plan.status === 'published') {
+      map.set(plan.id, plan);
+    }
+    (savedPlans || []).forEach((p) => {
+      if (p.status === 'published') {
+        map.set(p.id, p);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+  }, [plan, savedPlans]);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header Bar */}
@@ -957,11 +998,26 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           <Button
             onClick={handleCopyShareLink}
             disabled={isSharePublishing}
-            variant="outline"
+            variant={plan.status === 'published' ? 'outline' : 'secondary'}
             size="sm"
-            icon={<Link className="w-4 h-4 text-indigo-600" />}
+            icon={
+              plan.status === 'published' ? (
+                <Link className="w-4 h-4 text-indigo-600" />
+              ) : (
+                <Lock className="w-4 h-4 text-slate-400" />
+              )
+            }
+            title={
+              plan.status === 'published'
+                ? 'Öğretmen izleme bağlantısını kopyalar'
+                : 'Çizelge henüz onaylanmadığı için izleme bağlantısı aktif değildir (tıklayınca uyarı verir)'
+            }
           >
-            {isSharePublishing ? 'Paylaşıma hazırlanıyor…' : 'Öğretmen İzleme Linki'}
+            {isSharePublishing
+              ? 'Paylaşıma hazırlanıyor…'
+              : plan.status === 'published'
+              ? 'Öğretmen İzleme Linki'
+              : '🔒 Öğretmen İzleme Linki (Onay Bekliyor)'}
           </Button>
           <Button
             onClick={() => setIsWhatsAppDeskOpen(true)}
@@ -1080,6 +1136,106 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           <span>{plan.alternativeWarning}</span>
         </div>
       )}
+
+      {/* 📋 TÜM ONAYLANMIŞ RESMÎ NÖBET ÇİZELGELERİ LİSTESİ */}
+      <div className="bg-white rounded-2xl border border-indigo-100 p-4 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 text-sm font-bold">
+              📋
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Onaylanmış Resmî Nöbet Çizelgeleri ({allPublishedPlans.length})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Okul idaresi tarafından onaylanıp kilitlenmiş mevcut ve geçmiş tüm nöbet dönemleri.
+              </p>
+            </div>
+          </div>
+          {allPublishedPlans.length > 0 && (
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 w-fit">
+              🛡️ Resmî ve Korumalı
+            </span>
+          )}
+        </div>
+
+        {allPublishedPlans.length === 0 ? (
+          <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>Henüz resmî olarak onaylanmış bir çizelge bulunmamaktadır. Şu anki planı inceleyip onaylayabilirsiniz.</span>
+            <Button onClick={() => setIsApprovalModalOpen(true)} size="sm" variant="success" className="shrink-0 text-xs">
+              İncele & Onayla
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {allPublishedPlans.map((p: DutyPlan) => {
+              const isCurrent = p.id === plan.id;
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => onSelectPlanFromArchive && onSelectPlanFromArchive(p.id)}
+                  className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
+                    isCurrent
+                      ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-300 shadow-xs'
+                      : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100/70'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-1 mb-1">
+                    <div>
+                      <span className="font-bold text-xs text-slate-900 block">
+                        📅 {planTitleForMonth(p.startDate)}
+                      </span>
+                      <span className="text-[10px] text-slate-500 block">
+                        {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Badge variant="success" size="sm">
+                        🔒 Onaylı
+                      </Badge>
+                      {isCurrent && (
+                        <Badge variant="brand" size="sm">
+                          Görüntülenen
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 mt-1 text-[11px]">
+                    <span className="text-slate-600 font-medium">
+                      {p.assignments.length} görev
+                    </span>
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      {onOpenExportForPlan && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenExportForPlan(p.id)}
+                          className="text-[10px] font-bold text-indigo-600 hover:underline px-2 py-1 rounded bg-white border border-indigo-200"
+                          title="Resmî A4 Çıktı / PDF İndir"
+                        >
+                          📄 A4 / PDF
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlanFromArchive && onSelectPlanFromArchive(p.id)}
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded ${
+                          isCurrent
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {isCurrent ? 'Seçili' : 'Görüntüle'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* View Switcher Tabs */}
       <div className="flex items-center justify-between border-b border-slate-200">

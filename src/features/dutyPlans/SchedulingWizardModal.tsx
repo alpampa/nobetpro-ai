@@ -150,7 +150,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
   // kullanıcı kendi başlığını yazdıysa dokunma.
   useEffect(() => {
     setTitle((prev) =>
-      /NÖBET ÇİZELGESİ\s*$/i.test(prev.trim()) ? planTitleForMonth(startDate) : prev
+      /(NÖBET ÇİZELGESİ|Öğretmen Nöbet Çizelgesi)\s*$/i.test(prev.trim()) ? planTitleForMonth(startDate) : prev
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate]);
