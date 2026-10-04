@@ -24,6 +24,70 @@ export interface DutyInfo {
   areaNames: string[];
 }
 
+export interface DutyShiftTimes {
+  lessonStartTime: string;
+  dutyReadyTime: string;
+  reminderSendTime: string;
+  lastLessonEndTime: string;
+  dutyEndTime: string;
+  isAfternoonShift?: boolean;
+}
+
+export function subtractMinutesFromTime(timeStr: string, mins: number): string {
+  const [h, m] = (timeStr || '09:00').split(':').map(Number);
+  const total = (h * 60 + m) - mins;
+  const clamped = Math.max(0, total);
+  const newH = Math.floor(clamped / 60).toString().padStart(2, '0');
+  const newM = (clamped % 60).toString().padStart(2, '0');
+  return `${newH}:${newM}`;
+}
+
+export function addMinutesToTime(timeStr: string, mins: number): string {
+  const [h, m] = (timeStr || '14:40').split(':').map(Number);
+  const total = (h * 60 + m) + mins;
+  const newH = Math.floor(total / 60).toString().padStart(2, '0');
+  const newM = (total % 60).toString().padStart(2, '0');
+  return `${newH}:${newM}`;
+}
+
+export function calculateShiftTimes(
+  timetable?: {
+    periods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+    preschoolPeriods?: Array<{ startTime: string; endTime: string; isRecess?: boolean }>;
+  },
+  isAfternoonShift = false
+): DutyShiftTimes {
+  const periods = (timetable?.periods || []).filter((p) => !p.isRecess);
+  const defaultMorning = periods.length > 0 ? periods[0].startTime : '09:00';
+  const defaultEnd = periods.length > 0 ? periods[periods.length - 1].endTime : '14:40';
+
+  if (isAfternoonShift) {
+    const afternoonPeriod = periods.find((p) => {
+      const [h] = p.startTime.split(':').map(Number);
+      return h >= 12;
+    });
+    const lessonStart = afternoonPeriod ? afternoonPeriod.startTime : '13:05';
+    return {
+      lessonStartTime: lessonStart,
+      dutyReadyTime: subtractMinutesFromTime(lessonStart, 15),
+      reminderSendTime: subtractMinutesFromTime(lessonStart, 30),
+      lastLessonEndTime: defaultEnd,
+      dutyEndTime: addMinutesToTime(defaultEnd, 15),
+      isAfternoonShift: true,
+    };
+  }
+
+  const lessonStart = defaultMorning;
+  return {
+    lessonStartTime: lessonStart,
+    dutyReadyTime: subtractMinutesFromTime(lessonStart, 15),
+    reminderSendTime: subtractMinutesFromTime(lessonStart, 30),
+    lastLessonEndTime: defaultEnd,
+    dutyEndTime: addMinutesToTime(defaultEnd, 15),
+    isAfternoonShift: false,
+  };
+}
+
 export interface NotificationTextResult {
   title: string;
   body: string;
@@ -109,7 +173,8 @@ export function generateDutyNotification(
   teacherName: string | undefined,
   duty: DutyInfo,
   weather: WeatherInfo | null,
-  mode: NotificationMode
+  mode: NotificationMode,
+  timingInfo?: Partial<DutyShiftTimes>
 ): NotificationTextResult {
   const greeting = getTimeBasedGreeting();
   const honorific = formatTeacherHonorific(teacherName);
@@ -117,6 +182,10 @@ export function generateDutyNotification(
   const dateStr = formatDateTR(duty.date);
   const areaList = duty.areaNames.join(' ve ');
   const isDouble = duty.areaNames.length > 1;
+
+  const lessonStart = timingInfo?.lessonStartTime || '09:00';
+  const dutyReady = timingInfo?.dutyReadyTime || '08:45';
+  const isAfternoon = !!timingInfo?.isAfternoonShift;
 
   let title = '';
   let body = '';
@@ -128,9 +197,13 @@ export function generateDutyNotification(
       priority = 'today';
       title = `${greeting}, ${honorific}`;
       
-      const dutySentence = isDouble
-        ? `Bugün ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır.`
-        : `Bugün ${areaList} alanında nöbet göreviniz bulunmaktadır.`;
+      const dutySentence = isAfternoon
+        ? (isDouble
+            ? `Bugün ${areaList} alanlarında 2 ayrı öğle grubu nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${lessonStart}'dır. MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${dutyReady}'de) nöbet alanınızda hazır bulunmanız gerekmektedir.`
+            : `Bugün ${areaList} alanında öğle grubu nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${lessonStart}'dır. MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${dutyReady}'de) nöbet alanınızda hazır bulunmanız gerekmektedir.`)
+        : (isDouble
+            ? `Bugün ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${lessonStart}'dır. MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${dutyReady}'de) nöbet alanınızda hazır bulunmanız gerekmektedir.`
+            : `Bugün ${areaList} alanında nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${lessonStart}'dır. MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${dutyReady}'de) nöbet alanınızda hazır bulunmanız gerekmektedir.`);
 
       let weatherSentence = '';
       const hasOutdoorArea = duty.areaNames.some((a) => a.toLowerCase().includes('bahçe'));
@@ -148,7 +221,7 @@ export function generateDutyNotification(
         }
       }
 
-      const closingSentence = ' İyi nöbetler dileriz. Nöbetçi yaka kartınızı takmayı unutmayınız.';
+      const closingSentence = ' Nöbetçi öğretmen yaka kartınızı takmayı unutmayınız. İyi ve verimli bir nöbet günü dileriz.';
 
       fullParagraph = `${greeting} ${honorific}. ${dutySentence}${weatherSentence}${closingSentence}`;
       body = `${dutySentence}${weatherSentence}\n\n${closingSentence.trim()}`;
@@ -159,8 +232,8 @@ export function generateDutyNotification(
       title = `${greeting}, ${honorific}`;
       
       const dutySentence = isDouble
-        ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır.`
-        : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır.`;
+        ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${lessonStart}'dır; ders başlamadan 15 dakika önce (saat ${dutyReady}'de) nöbet alanınızda hazır bulunmanız rica olunur.`
+        : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${lessonStart}'dır; ders başlamadan 15 dakika önce (saat ${dutyReady}'de) nöbet alanınızda hazır bulunmanız rica olunur.`;
 
       let weatherSentence = '';
       const hasOutdoorArea = duty.areaNames.some((a) => a.toLowerCase().includes('bahçe'));

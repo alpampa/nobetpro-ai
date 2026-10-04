@@ -9,18 +9,25 @@ import {
   Phone,
   CloudSun,
   X,
-  AlertTriangle,
   ExternalLink,
   Edit2,
   Save,
   CheckCircle2,
   Sparkles,
+  Sun,
+  Sunset,
 } from 'lucide-react';
 import { DutyPlan, DutyAssignment, Teacher, DutyArea, SchoolTimetable, SchoolProfile } from '../../types';
-import { formatTeacherHonorific, weatherDescription, isAdverseWeather, type WeatherInfo } from '../../lib/notificationText';
+import {
+  formatTeacherHonorific,
+  weatherDescription,
+  isAdverseWeather,
+  calculateShiftTimes,
+  type DutyShiftTimes,
+} from '../../lib/notificationText';
 import { toLocalDateISO, groupDatesByWeek, getWeekNumber, getDayNameTR, formatDateTR } from '../../lib/utils';
 
-export type WhatsAppDeskTab = 'evening' | 'morning' | 'end' | 'weekend';
+export type WhatsAppDeskTab = 'evening' | 'morning' | 'afternoon' | 'end' | 'weekend';
 
 interface WhatsAppDeskModalProps {
   isOpen: boolean;
@@ -98,24 +105,11 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     fetchWeather();
   }, [isOpen]);
 
-  // Timetable duty end calculation: last period end time + 15 min
-  const dutyEndTimeInfo = useMemo(() => {
-    const periods = timetable?.periods || [];
-    if (periods.length === 0) {
-      return { lastPeriodEnd: '14:40', dutyEndTime: '14:55' };
-    }
-    const lastPeriod = periods[periods.length - 1];
-    const [h, m] = (lastPeriod.endTime || '14:40').split(':').map(Number);
-    const totalM = (h || 14) * 60 + (m || 40) + 15;
-    const endH = Math.floor(totalM / 60).toString().padStart(2, '0');
-    const endM = (totalM % 60).toString().padStart(2, '0');
-    return {
-      lastPeriodEnd: lastPeriod.endTime || '14:40',
-      dutyEndTime: `${endH}:${endM}`,
-    };
-  }, [timetable]);
+  // Timetable shift calculations
+  const morningTimes: DutyShiftTimes = useMemo(() => calculateShiftTimes(timetable, false), [timetable]);
+  const afternoonTimes: DutyShiftTimes = useMemo(() => calculateShiftTimes(timetable, true), [timetable]);
 
-  // Target date depending on tab
+  // Target dates
   const todayIso = useMemo(() => toLocalDateISO(new Date()), []);
   const tomorrowIso = useMemo(() => {
     const d = new Date();
@@ -156,6 +150,7 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     assignments: DutyAssignment[];
     areaNames: string[];
     isDouble: boolean;
+    isPreschoolOrAfternoon: boolean;
   }
 
   const groupedTeachers = useMemo(() => {
@@ -169,7 +164,7 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
 
     const result: TeacherDutyGroup[] = [];
     map.forEach((assignments, teacherId) => {
-      const teacher = teachers.find((t) => t.id === teacherId) || {
+      const teacher = teachers.find((t) => t.id === teacherId) || ({
         id: teacherId,
         name: assignments[0]?.teacherName || 'Öğretmen',
         branch: 'Sınıf Öğretmeni',
@@ -183,20 +178,35 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
         unavailableDays: [],
         role: 'teacher' as const,
         block: 'İlkokul' as const,
-      } as unknown as Teacher;
+      } as unknown as Teacher);
+
       const areaNames = assignments.map((a) => {
         const area = areas.find((ar) => ar.id === a.areaId);
         return area ? area.name : 'Nöbet Alanı';
       });
+
+      const isPreschoolOrAfternoon =
+        teacher.branch.toLowerCase().includes('anasınıfı') ||
+        teacher.branch.toLowerCase().includes('okul öncesi') ||
+        teacher.branch.toLowerCase().includes('öğle') ||
+        teacher.fixedBlock === 'Okul Öncesi' ||
+        areaNames.some(
+          (n) =>
+            n.toLowerCase().includes('anasınıfı') ||
+            n.toLowerCase().includes('okul öncesi') ||
+            n.toLowerCase().includes('öğle')
+        );
+
       result.push({
         teacher,
         assignments,
         areaNames,
         isDouble: assignments.length > 1,
+        isPreschoolOrAfternoon,
       });
     });
 
-    // Sort by name or report order
+    // If activeTab === 'afternoon', we prioritize or show afternoon teachers
     return result.sort((a, b) => a.teacher.name.localeCompare(b.teacher.name, 'tr'));
   }, [targetDuties, teachers, areas]);
 
@@ -205,6 +215,7 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     const honorific = formatTeacherHonorific(item.teacher.name);
     const areaList = item.areaNames.join(' ve ');
     const hasOutdoorArea = item.areaNames.some((a) => a.toLowerCase().includes('bahçe'));
+    const isAfternoon = activeTab === 'afternoon' || (activeTab === 'morning' && item.isPreschoolOrAfternoon);
 
     if (activeTab === 'evening') {
       const dayName = getDayNameTR(effectiveDate);
@@ -222,14 +233,17 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
         weatherPart = ` Yarın hava durumu ${weather.temp}°C ${weatherDescription(weather.code)} görünüyor.`;
       }
 
+      const times = item.isPreschoolOrAfternoon ? afternoonTimes : morningTimes;
       const dutyText = item.isDouble
-        ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır.`
-        : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır.`;
+        ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır; MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız rica olunur.`
+        : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır; MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız rica olunur.`;
 
       return `İyi akşamlar ${honorific}.\n\n${dutyText}${weatherPart}\n\nŞimdiden iyi nöbetler dileriz.`;
     }
 
-    if (activeTab === 'morning') {
+    if (activeTab === 'morning' || activeTab === 'afternoon') {
+      const times = isAfternoon ? afternoonTimes : morningTimes;
+      const greetingWord = isAfternoon ? 'İyi günler' : 'Günaydın';
       let weatherPart = '';
       if (weather) {
         weatherPart = ` Hava durumu ${weather.temp}°C ${weatherDescription(weather.code)} görünüyor.`;
@@ -240,11 +254,12 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
         }
       }
 
+      const shiftPrefix = isAfternoon ? 'öğle grubu ' : '';
       const dutyText = item.isDouble
-        ? `Bugün ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır.`
-        : `Bugün ${areaList} alanında nöbet göreviniz bulunmaktadır.`;
+        ? `Bugün ${areaList} alanlarında 2 ayrı ${shiftPrefix}nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır. MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız gerekmektedir.`
+        : `Bugün ${areaList} alanında ${shiftPrefix}nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır. MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız gerekmektedir.`;
 
-      return `Günaydın ${honorific}.\n\n${dutyText}${weatherPart}\n\nNöbetçi öğretmen yaka kartınızı takmayı unutmayınız. İyi ve verimli bir nöbet günü dileriz.`;
+      return `${greetingWord} ${honorific}.\n\n${dutyText}${weatherPart}\n\nNöbetçi öğretmen yaka kartınızı takmayı unutmayınız. İyi ve verimli bir nöbet günü dileriz.`;
     }
 
     if (activeTab === 'end') {
@@ -338,20 +353,20 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
 
         {/* Tab Navigation & Status Strip */}
         <div className="px-6 pt-4 pb-3 bg-slate-50 border-b border-slate-200">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
             <button
               onClick={() => {
                 setActiveTab('evening');
                 setSelectedDate(tomorrowIso);
               }}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl font-bold text-xs transition-all ${
                 activeTab === 'evening'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                   : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <span>🌙</span>
-              <span>17:00 Akşam Hatırlatması</span>
+              <span>17:00 Akşam</span>
             </button>
 
             <button
@@ -359,14 +374,29 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
                 setActiveTab('morning');
                 setSelectedDate(todayIso);
               }}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl font-bold text-xs transition-all ${
                 activeTab === 'morning'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                   : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <span>☀️</span>
-              <span>08:00 Sabah (+Yaka Kartı)</span>
+              <span>Sabahçı ({morningTimes.reminderSendTime})</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('afternoon');
+                setSelectedDate(todayIso);
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl font-bold text-xs transition-all ${
+                activeTab === 'afternoon'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <span>🌤️</span>
+              <span>Öğleci ({afternoonTimes.reminderSendTime})</span>
             </button>
 
             <button
@@ -374,14 +404,14 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
                 setActiveTab('end');
                 setSelectedDate(todayIso);
               }}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl font-bold text-xs transition-all ${
                 activeTab === 'end'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                   : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <span>🏁</span>
-              <span>Çıkış ({dutyEndTimeInfo.dutyEndTime} Teşekkür)</span>
+              <span>Çıkış ({morningTimes.dutyEndTime})</span>
             </button>
 
             <button
@@ -389,14 +419,14 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
                 setActiveTab('weekend');
                 setSelectedDate(todayIso);
               }}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl font-bold text-xs transition-all ${
                 activeTab === 'weekend'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                   : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <span>☕</span>
-              <span>Hafta Sonu Özeti</span>
+              <span>Hafta Sonu</span>
             </button>
           </div>
 
@@ -415,27 +445,41 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
               />
             </div>
 
-            <div className="flex items-center gap-4">
-              {activeTab === 'end' && (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+            <div className="flex items-center gap-2 flex-wrap">
+              {activeTab === 'morning' && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-900 border border-sky-200 font-bold">
+                  <Clock className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Ders Başlangıcı: {morningTimes.lessonStartTime} • Nöbet Yeri Hazır: {morningTimes.dutyReadyTime} (15 dk önce)</span>
+                </div>
+              )}
+
+              {activeTab === 'afternoon' && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-bold">
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Ders Sonu: {dutyEndTimeInfo.lastPeriodEnd} → Çıkış: {dutyEndTimeInfo.dutyEndTime} (+15 dk)</span>
+                  <span>Öğle Grubu • Ders: {afternoonTimes.lessonStartTime} • Nöbet Yeri Hazır: {afternoonTimes.dutyReadyTime} (15 dk önce)</span>
+                </div>
+              )}
+
+              {activeTab === 'end' && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold">
+                  <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Ders Sonu: {morningTimes.lastLessonEndTime} → Nöbet Çıkış & Teşekkür: {morningTimes.dutyEndTime} (+15 dk)</span>
                 </div>
               )}
 
               {weather && (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
-                  <CloudSun className="w-3.5 h-3.5 text-sky-600" />
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 font-semibold">
+                  <CloudSun className="w-3.5 h-3.5 text-slate-600" />
                   <span>
                     {activeTab === 'evening' && weather.forecastTemp
                       ? `Yarın: ${weather.forecastTemp.min}–${weather.forecastTemp.max}°C ${weatherDescription(weather.forecastCode ?? weather.code)}`
-                      : `Bugün: ${weather.temp}°C ${weatherDescription(weather.code)}`}
+                      : `${weather.temp}°C ${weatherDescription(weather.code)}`}
                   </span>
                 </div>
               )}
 
               <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">
-                {groupedTeachers.length} Nöbetçi Öğretmen
+                {groupedTeachers.length} Nöbetçi
               </span>
             </div>
           </div>
@@ -476,6 +520,11 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
                       <span className="text-[11px] text-slate-500 font-medium">
                         {item.teacher.branch}
                       </span>
+                      {item.isPreschoolOrAfternoon && (
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-200">
+                          🌤️ Öğle Grubu
+                        </span>
+                      )}
                       {item.isDouble && (
                         <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-black text-[10px] border border-amber-300">
                           ⚡ Çift Nöbet
@@ -589,7 +638,7 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
         {/* Footer */}
         <div className="px-6 py-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-500 font-medium">
-            💡 <span className="font-bold text-slate-700">İpucu:</span> Numarası kayıtlı olmayan öğretmenlerde "WhatsApp Aç" tıklandığında WhatsApp kişi listesinden doğrudan öğretmen seçilebilir.
+            💡 <span className="font-bold text-slate-700">Hatırlatma Kuralları:</span> Sabahçı nöbetçilere dersten 30 dk önce ({morningTimes.reminderSendTime}), öğlecilere dersten 30 dk önce ({afternoonTimes.reminderSendTime}) gönderilir. Öğretmenler ders başlamadan 15 dk önce nöbet alanında hazır bulunur.
           </div>
 
           <div className="flex items-center gap-3">
