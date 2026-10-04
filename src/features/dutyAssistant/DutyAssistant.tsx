@@ -4,7 +4,7 @@ import { DutyAssignment, DutyPlan, DutyAssistantSettings, SchoolTimetable, DutyA
 import { toLocalDateISO } from '../../lib/utils';
 import { playDutyChime, isChimeMuted, setChimeMuted } from '../../lib/chime';
 import { showBrowserNotification, requestNotificationPermission, isBrowserNotificationSupported } from '../../lib/browserNotification';
-import { generateDutyNotification, type WeatherInfo } from '../../lib/notificationText';
+import { generateDutyNotification, formatTeacherHonorific, type WeatherInfo } from '../../lib/notificationText';
 
 interface DutyAssistantProps {
   teacherId: string | null;
@@ -183,12 +183,27 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
   useEffect(() => {
     if (!teacherId || !settings || !timetable || !plan || !plan.assignments) return;
 
+    const isDismissed = (key: string) => {
+      try {
+        return sessionStorage.getItem(`nobetpro_dismissed_${key}`) === '1';
+      } catch {
+        return false;
+      }
+    };
+
+    const markDismissed = (key: string) => {
+      try {
+        sessionStorage.setItem(`nobetpro_dismissed_${key}`, '1');
+      } catch {}
+    };
+
     const checkSchedule = () => {
       const now = new Date();
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
         setCurrentMins(currentMinutes);
       const todayStr = toLocalDateISO(now);
-      const namePrefix = teacherName ? `Sayın ${teacherName}, ` : '';
+      const honorific = formatTeacherHonorific(teacherName);
+      const namePrefix = honorific ? `${honorific}, ` : '';
 
       // Play morning chime at 15 mins before if enabled (we don't popup, just chime)
       const isPreschool = dutyAreaName.toLowerCase().includes('anasınıfı') || dutyAreaName.toLowerCase().includes('okul öncesi');
@@ -218,7 +233,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             const recessStartMins = pStart[0] * 60 + pStart[1];
             const reminderTimeMins = recessStartMins - (settings.reminderMinutesBefore || 2);
 
-            if (!notifiedEventsRef.current.has(recessKey) && currentMinutes === reminderTimeMins) {
+            if (!notifiedEventsRef.current.has(recessKey) && !isDismissed(recessKey) && currentMinutes === reminderTimeMins) {
               if (settings.recessSoundEnabled && !isChimeMuted()) playRecessChime();
               
               setActivePopup({
@@ -230,7 +245,10 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
               });
               notifiedEventsRef.current.add(recessKey);
               sendOsNotification('recess', myDuties.map(d => d.areaName), todayStr);
-              setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
+              setTimeout(() => {
+                markDismissed(recessKey);
+                setActivePopup(null);
+              }, (settings.notificationDurationSeconds || 8) * 1000);
               return;
             }
           }
@@ -244,7 +262,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
         const endParts = lastPeriod.endTime.split(':').map(Number);
         const dutyEndMins = (endParts[0] * 60 + endParts[1]) + 15;
 
-        if (!notifiedEventsRef.current.has(endKey) && currentMinutes === dutyEndMins) {
+        if (!notifiedEventsRef.current.has(endKey) && !isDismissed(endKey) && currentMinutes === dutyEndMins) {
           setActivePopup({
             id: endKey,
             type: 'end',
@@ -256,7 +274,10 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
           notifiedEventsRef.current.add(endKey);
           sendOsNotification('end', myDuties.map(d => d.areaName), todayStr);
           if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
-          setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
+          setTimeout(() => {
+            markDismissed(endKey);
+            setActivePopup(null);
+          }, (settings.notificationDurationSeconds || 8) * 1000);
           return;
         }
       }
@@ -264,7 +285,7 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
       // Check Tomorrow Reminder
       if (tomorrowDuties.length > 0) {
         const tomorrowKey = `${todayStr}-tomorrow-alert`;
-        if (!notifiedEventsRef.current.has(tomorrowKey) && currentMinutes >= 900) {
+        if (!notifiedEventsRef.current.has(tomorrowKey) && !isDismissed(tomorrowKey) && currentMinutes >= 900) {
           const tArea = areas.find(a => a.id === tomorrowDuties[0].areaId);
           setActivePopup({
             id: tomorrowKey,
@@ -277,7 +298,10 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
           notifiedEventsRef.current.add(tomorrowKey);
           sendOsNotification('tomorrow', tomorrowDuties.map(d => d.areaName), tomorrowIso);
           if (settings.morningMusicEnabled && !isChimeMuted()) playDutyChime();
-          setTimeout(() => setActivePopup(null), (settings.notificationDurationSeconds || 8) * 1000);
+          setTimeout(() => {
+            markDismissed(tomorrowKey);
+            setActivePopup(null);
+          }, (settings.notificationDurationSeconds || 8) * 1000);
           return;
         }
       }
@@ -338,19 +362,19 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             {/* TODAY ACTIVE DUTY */}
             {isDutyActive && todayNotif && (
               <div className="no-print w-full rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-indigo-600 p-0.5 shadow-md font-sans mb-3">
-                <div className="rounded-[14px] bg-white px-4 py-3.5 flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-2xl shadow-inner border border-indigo-100">
+                <div className="rounded-[14px] bg-white px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-start gap-3 sm:gap-3.5">
+                  <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-xl sm:text-2xl shadow-inner border border-indigo-100">
                     🔔
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-black uppercase tracking-wider text-indigo-700">
-                      {todayNotif.title}
+                    <p className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-indigo-700">
+                      🔔 BUGÜNKÜ NÖBET GÖREVİNİZ
                     </p>
-                    <p className="mt-1 text-[13px] font-bold text-slate-800 leading-snug">
+                    <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-800 leading-snug">
                       {todayNotif.fullParagraph}
                     </p>
                   </div>
-                  <div className="flex flex-col items-end gap-2 shrink-0">
+                  <div className="flex flex-col items-end gap-1.5 sm:gap-2 shrink-0">
                     <button
                       onClick={toggleMute}
                       title={muted ? 'Bildirim sesini aç' : 'Bildirim sesini kapat'}
@@ -359,9 +383,9 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
                       {muted ? '🔕' : '🔔'}
                     </button>
                     {weather && (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/90 px-2.5 py-1 text-sky-700 shadow-xs" title="Şu anki hava durumu">
-                        <span className="text-[14px] leading-none">{getWeatherIcon(weather.code)}</span>
-                        <span className="text-[11px] font-bold">{weather.temp}°C</span>
+                      <div className="flex items-center gap-1.5 rounded-lg border border-sky-100 bg-sky-50/90 px-2 sm:px-2.5 py-1 text-sky-700 shadow-xs" title="Şu anki hava durumu">
+                        <span className="text-[13px] sm:text-[14px] leading-none">{getWeatherIcon(weather.code)}</span>
+                        <span className="text-[10px] sm:text-[11px] font-bold">{weather.temp}°C</span>
                       </div>
                     )}
                   </div>
@@ -372,15 +396,15 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             {/* TODAY ENDED DUTY */}
             {isDutyEnded && todayNotif && (
               <div className="no-print w-full rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 p-0.5 shadow-sm font-sans mb-3">
-                <div className="rounded-[14px] bg-white px-4 py-3.5 flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-2xl shadow-inner border border-emerald-100">
+                <div className="rounded-[14px] bg-white px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-start gap-3 sm:gap-3.5">
+                  <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-xl sm:text-2xl shadow-inner border border-emerald-100">
                     ✨
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-black uppercase tracking-wider text-emerald-700">
-                      {todayNotif.title}
+                    <p className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-700">
+                      ✨ GÜNLÜK NÖBETİNİZ TAMAMLANDI
                     </p>
-                    <p className="mt-1 text-[13px] font-bold text-slate-800 leading-snug">
+                    <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-800 leading-snug">
                       {todayNotif.fullParagraph}
                     </p>
                   </div>
@@ -391,23 +415,23 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
             {/* TOMORROW DUTY (After 15:00) */}
             {showTomorrow && tomorrowNotif && (
               <div className="no-print w-full rounded-2xl bg-gradient-to-br from-fuchsia-500 to-pink-500 p-0.5 shadow-sm font-sans mb-3">
-                <div className="rounded-[14px] bg-white px-4 py-3.5 flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fuchsia-50 text-2xl shadow-inner border border-fuchsia-100">
+                <div className="rounded-[14px] bg-white px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-start gap-3 sm:gap-3.5">
+                  <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-fuchsia-50 text-xl sm:text-2xl shadow-inner border border-fuchsia-100">
                     📅
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-black uppercase tracking-wider text-fuchsia-700">
-                      {tomorrowNotif.title}
+                    <p className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-fuchsia-700">
+                      📅 YARINKİ NÖBET GÖREVİNİZ
                     </p>
-                    <p className="mt-1 text-[13px] font-bold text-slate-800 leading-snug">
+                    <p className="mt-1 text-xs sm:text-[13px] font-medium text-slate-800 leading-snug">
                       {tomorrowNotif.fullParagraph}
                     </p>
                   </div>
-                  <div className="flex flex-col items-end gap-2 shrink-0">
+                  <div className="flex flex-col items-end gap-1.5 sm:gap-2 shrink-0">
                     {weather && (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-fuchsia-100 bg-fuchsia-50/80 px-2.5 py-1 text-fuchsia-700 shadow-xs" title="Hava durumu">
-                        <span className="text-[14px] leading-none">{getWeatherIcon(weather.code)}</span>
-                        <span className="text-[11px] font-bold">{weather.temp}°C</span>
+                      <div className="flex items-center gap-1.5 rounded-lg border border-fuchsia-100 bg-fuchsia-50/80 px-2 sm:px-2.5 py-1 text-fuchsia-700 shadow-xs" title="Hava durumu">
+                        <span className="text-[13px] sm:text-[14px] leading-none">{getWeatherIcon(weather.code)}</span>
+                        <span className="text-[10px] sm:text-[11px] font-bold">{weather.temp}°C</span>
                       </div>
                     )}
                   </div>
@@ -420,23 +444,36 @@ export const DutyAssistant: React.FC<DutyAssistantProps> = ({ teacherId, teacher
 
       {/* POPUP TOAST FOR EVENTS (Recess, End, Tomorrow) */}
       {activePopup && typeof document !== 'undefined' && createPortal(
-        <div className="fixed bottom-6 right-6 z-[9999] animate-in slide-in-from-bottom-8 fade-in duration-500">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden w-[360px] pointer-events-auto flex flex-col">
+        <div className="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[360px] z-[9999] pointer-events-none animate-in slide-in-from-bottom-5 fade-in duration-300">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden w-full max-w-[calc(100vw-24px)] pointer-events-auto flex flex-col relative">
+            <button
+              onClick={() => {
+                try {
+                  sessionStorage.setItem(`nobetpro_dismissed_${activePopup.id}`, '1');
+                } catch {}
+                setActivePopup(null);
+              }}
+              className="absolute top-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition-colors"
+              title="Kapat"
+              aria-label="Kapat"
+            >
+              ✕
+            </button>
             <div className={`h-1.5 w-full ${
               activePopup.type === 'end' ? 'bg-gradient-to-r from-emerald-400 to-teal-500' :
               activePopup.type === 'tomorrow' ? 'bg-gradient-to-r from-purple-400 to-pink-500' :
               'bg-gradient-to-r from-amber-400 to-orange-500'
             }`} />
-            <div className="p-5 relative">
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">NÖBET ASİSTANI</p>
-              <h3 className="text-base font-extrabold text-slate-900 leading-tight mb-2">
+            <div className="p-4 sm:p-5 relative pr-10">
+              <p className="text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-slate-400 mb-1">NÖBET ASİSTANI</p>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight mb-2">
                 {activePopup.title}
               </h3>
-              <p className="text-sm font-bold text-indigo-700 bg-indigo-50 inline-block px-2.5 py-1 rounded-md mb-2">
+              <p className="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 inline-block px-2.5 py-1 rounded-md mb-2">
                 📍 {activePopup.areaName}
               </p>
               {activePopup.message && (
-                <p className="text-xs font-medium text-slate-500 leading-relaxed">
+                <p className="text-xs font-medium text-slate-600 leading-relaxed">
                   {activePopup.message}
                 </p>
               )}

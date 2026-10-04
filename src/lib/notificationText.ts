@@ -43,6 +43,39 @@ export function getTimeBasedGreeting(): string {
 }
 
 /**
+ * Öğretmenin yalnızca adını (çift isimliyse iki adını birden) alıp
+ * soyadını çıkarır.
+ * Örnek: "Filiz YOKUŞ" -> "Filiz"
+ *        "Pınar Ece ALPASLAN" -> "Pınar Ece"
+ *        "Özlem ÖZOĞLU BOYRAZ" -> "Özlem"
+ */
+export function extractTeacherFirstName(fullName?: string): string {
+  if (!fullName || !fullName.trim()) return '';
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length <= 1) return parts[0];
+  if (parts.length === 2) return parts[0];
+
+  const isAllUpper = (w: string) => w.length > 1 && w === w.toLocaleUpperCase('tr-TR');
+  if (!isAllUpper(parts[0]) && isAllUpper(parts[1]) && isAllUpper(parts[2])) {
+    return parts[0];
+  }
+  const lower1 = parts[1].toLocaleLowerCase('tr-TR');
+  if (lower1.endsWith('oğlu') || lower1.endsWith('zade')) {
+    return parts[0];
+  }
+
+  return `${parts[0]} ${parts[1]}`;
+}
+
+/**
+ * Samimi ve nazik hitap: "Filiz Öğretmenim", "Pınar Ece Öğretmenim"
+ */
+export function formatTeacherHonorific(fullName?: string): string {
+  const first = extractTeacherFirstName(fullName);
+  return first ? `${first} Öğretmenim` : 'Değerli Öğretmenimiz';
+}
+
+/**
  * Hava durumu WMO kodundan kısa Türkçe açıklama üretir.
  */
 export function weatherDescription(code: number): string {
@@ -79,7 +112,7 @@ export function generateDutyNotification(
   mode: NotificationMode
 ): NotificationTextResult {
   const greeting = getTimeBasedGreeting();
-  const displayName = teacherName ? `${teacherName} öğretmenim` : 'Değerli öğretmenimiz';
+  const honorific = formatTeacherHonorific(teacherName);
   const dayName = getDayNameTR(duty.date);
   const dateStr = formatDateTR(duty.date);
   const areaList = duty.areaNames.join(' ve ');
@@ -93,7 +126,7 @@ export function generateDutyNotification(
   switch (mode) {
     case 'today': {
       priority = 'today';
-      title = `${greeting} ${displayName}`;
+      title = `${greeting}, ${honorific}`;
       
       const dutySentence = isDouble
         ? `Bugün ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır.`
@@ -109,13 +142,13 @@ export function generateDutyNotification(
 
       const closingSentence = ' İyi nöbetler dileriz. Nöbetçi yaka kartınızı takmayı unutmayınız.';
 
-      fullParagraph = `${greeting} ${displayName}. ${dutySentence}${weatherSentence}${closingSentence}`;
+      fullParagraph = `${greeting} ${honorific}. ${dutySentence}${weatherSentence}${closingSentence}`;
       body = `${dutySentence}${weatherSentence}\n\n${closingSentence.trim()}`;
       break;
     }
 
     case 'tomorrow': {
-      title = `${greeting} ${displayName}`;
+      title = `${greeting}, ${honorific}`;
       
       const dutySentence = isDouble
         ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır.`
@@ -136,22 +169,22 @@ export function generateDutyNotification(
 
       const closingSentence = ' Şimdiden iyi nöbetler dileriz.';
 
-      fullParagraph = `${greeting} ${displayName}. ${dutySentence}${weatherSentence}${closingSentence}`;
+      fullParagraph = `${greeting} ${honorific}. ${dutySentence}${weatherSentence}${closingSentence}`;
       body = `${dutySentence}${weatherSentence}\n\n${closingSentence.trim()}`;
       break;
     }
 
     case 'recess': {
-      title = `✨ ${greeting} ${displayName}`;
+      title = `✨ ${greeting} ${honorific}`;
       body = `Birazdan teneffüs başlıyor. ${areaList} nöbet alanınıza doğru hareket ediniz.`;
-      fullParagraph = `${title}. ${body}`;
+      fullParagraph = `${greeting} ${honorific}. ${body}`;
       break;
     }
 
     case 'end': {
-      title = `🏁 Tebrikler ${displayName}`;
+      title = `🏁 Tebrikler ${honorific}`;
       body = `Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Tüm gün gösterdiğiniz özveri için teşekkür ederiz.`;
-      fullParagraph = `${title}. ${body}`;
+      fullParagraph = `Tebrikler ${honorific}. ${body}`;
       break;
     }
   }
