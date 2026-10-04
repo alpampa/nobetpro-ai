@@ -133,10 +133,18 @@ export function generateDutyNotification(
         : `Bugün ${areaList} alanında nöbet göreviniz bulunmaktadır.`;
 
       let weatherSentence = '';
+      const hasOutdoorArea = duty.areaNames.some((a) => a.toLowerCase().includes('bahçe'));
       if (weather) {
-        weatherSentence = ` Hava durumu ${weather.temp}°C ${weatherDescription(weather.code)} görünüyor. Lütfen planınızı ve hazırlığınızı buna göre yapınız.`;
+        weatherSentence = ` Hava durumu ${weather.temp}°C ${weatherDescription(weather.code)} görünüyor.`;
         if (isAdverseWeather(weather.code)) {
           priority = 'weather_warning';
+          if (hasOutdoorArea) {
+            weatherSentence += ' Hava yağışlı; durumu takip ediniz, gerekirse öğrencileri bahçeye çıkarmayabilirsiniz, bina içinde bulunabilirsiniz.';
+          } else {
+            weatherSentence += ' Lütfen planınızı ve hazırlığınızı buna göre yapınız.';
+          }
+        } else {
+          weatherSentence += ' Lütfen planınızı ve hazırlığınızı buna göre yapınız.';
         }
       }
 
@@ -155,16 +163,28 @@ export function generateDutyNotification(
         : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır.`;
 
       let weatherSentence = '';
+      const hasOutdoorArea = duty.areaNames.some((a) => a.toLowerCase().includes('bahçe'));
       if (weather?.forecastTemp) {
         const desc = weather.forecastCode !== undefined
           ? weatherDescription(weather.forecastCode)
           : weatherDescription(weather.code);
-        weatherSentence = ` Yarın hava durumu ${weather.forecastTemp.min}°–${weather.forecastTemp.max}°C ${desc} görünüyor. Lütfen hazırlığınızı buna göre yapınız.`;
-        if (weather.forecastCode !== undefined && isAdverseWeather(weather.forecastCode)) {
+        weatherSentence = ` Yarın hava durumu ${weather.forecastTemp.min}°–${weather.forecastTemp.max}°C ${desc} görünüyor.`;
+        const codeToCheck = weather.forecastCode !== undefined ? weather.forecastCode : weather.code;
+        if (isAdverseWeather(codeToCheck)) {
           priority = 'weather_warning';
+          if (hasOutdoorArea) {
+            weatherSentence += ' Hava yağışlı; durumu takip ediniz, gerekirse öğrencileri bahçeye çıkarmayabilirsiniz, bina içinde bulunabilirsiniz.';
+          } else {
+            weatherSentence += ' Lütfen hazırlığınızı buna göre yapınız.';
+          }
+        } else {
+          weatherSentence += ' Lütfen hazırlığınızı buna göre yapınız.';
         }
       } else if (weather) {
         weatherSentence = ` Hava durumu ${weather.temp}°C ${weatherDescription(weather.code)} görünüyor.`;
+        if (isAdverseWeather(weather.code) && hasOutdoorArea) {
+          weatherSentence += ' Hava yağışlı; durumu takip ediniz, gerekirse öğrencileri bahçeye çıkarmayabilirsiniz, bina içinde bulunabilirsiniz.';
+        }
       }
 
       const closingSentence = ' Şimdiden iyi nöbetler dileriz.';

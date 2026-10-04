@@ -929,7 +929,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               </h3>
             </div>
             <span className="text-[11px] font-bold text-slate-500">
-              {todayAssignments.length > 0 ? `${todayAssignments.length} Görevli` : 'Bugün nöbet görevi yok'}
+              {todayAssignments.length > 0
+                ? `${todayAssignments.length} Görevli`
+                : [0, 6].includes(new Date().getDay()) && !plan.includeWeekends
+                  ? '☕ Hafta Sonu Tatili'
+                  : 'Bugün nöbet görevi yok'}
             </span>
           </div>
 
@@ -1074,6 +1078,64 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const pastDuties = focusDuties.filter((d) => d.date < todayIso);
     const hasDutyToday = todayDutiesInMyView.length > 0;
     const nextDuty = focusDuties.find((d) => d.date >= todayIso);
+    const isWeekendDay = [0, 6].includes(new Date().getDay());
+    const isWeekendQuiet = !plan.includeWeekends && isWeekendDay;
+
+    const handleExportIcs = () => {
+      if (!focusTeacher || focusDuties.length === 0) return;
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//NöbetAsistan//TR',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+      ];
+
+      focusDuties.forEach((d, idx) => {
+        const cleanDate = d.date.replace(/-/g, '');
+        const dtStart = `${cleanDate}T083000`;
+        const dtEnd = `${cleanDate}T150000`;
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:nobet-${d.date}-${focusTeacher.id}-${idx}@nobetpro.meb`,
+          `DTSTAMP:${cleanDate}T000000Z`,
+          `DTSTART:${dtStart}`,
+          `DTEND:${dtEnd}`,
+          `SUMMARY:Nöbet Görevi: ${d.areaName}`,
+          `DESCRIPTION:${focusTeacher.name} - ${d.areaName} (${d.block}) nöbet görevi. İyi nöbetler dileriz.`,
+          `LOCATION:${d.areaName} - ${school.okulAdi || 'Okul'}`,
+          'BEGIN:VALARM',
+          'TRIGGER:-PT15M',
+          'ACTION:DISPLAY',
+          'DESCRIPTION:Nöbet göreviniz 15 dakika sonra başlıyor.',
+          'END:VALARM',
+          'END:VEVENT'
+        );
+      });
+
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safePdfFileName(focusTeacher.name)}-nobet-takvimi.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const handleShareWhatsApp = () => {
+      if (!focusTeacher) return;
+      let text = `🏫 *${school.okulAdi || 'Nöbet Görevi'}*\n👤 *${focusTeacher.name}*\n\n`;
+      if (hasDutyToday) {
+        text += `🔔 *Bugün Nöbetiniz Var!*\n📍 *Alan:* ${todayDutiesInMyView.map((d) => d.areaName).join(', ')}\n📅 *Tarih:* ${formatDateTR(todayIso)} (${getDayNameTR(todayIso)})\n\nİyi ve huzurlu nöbetler dileriz.`;
+      } else if (nextDuty) {
+        text += `📅 *Yaklaşan Nöbet Göreviniz:*\n📍 *Alan:* ${nextDuty.areaName} (${nextDuty.block})\n🗓️ *Tarih:* ${formatDateTR(nextDuty.date)} • ${getDayNameTR(nextDuty.date)}\n\nİyi nöbetler dileriz.`;
+      } else {
+        text += `Bu dönem için planlanmış nöbet göreviniz bulunmamaktadır.`;
+      }
+      const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank');
+    };
 
     return (
       <div className="no-print w-full space-y-3 font-sans">
@@ -1087,27 +1149,52 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
       ) : (
         <>
-          {/* ──── HERO KART: Sonraki Nöbet Önizlemesi (Bugün nöbet yoksa) ──── */}
-          {!hasDutyToday && nextDuty && (
-            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 p-0.5 shadow-sm">
+          {/* ──── HERO KART: Hafta Sonu veya Bugün Nöbet Yoksa Önizleme ──── */}
+          {!hasDutyToday && (
+            <div className={`rounded-2xl ${isWeekendQuiet ? 'bg-gradient-to-br from-amber-500 to-orange-500' : 'bg-gradient-to-br from-emerald-500 to-teal-500'} p-0.5 shadow-sm`}>
               <div className="rounded-[14px] bg-white px-5 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600">
-                      ✅ BUGÜN NÖBETİNİZ YOK
+                    <p className={`text-[10px] font-black uppercase tracking-widest ${isWeekendQuiet ? 'text-amber-700' : 'text-emerald-600'}`}>
+                      {isWeekendQuiet ? '☕ İYİ HAFTA SONLARI' : '✅ BUGÜN NÖBETİNİZ YOK'}
                     </p>
                     <p className="mt-1.5 text-sm font-extrabold text-slate-900">
-                      Sonraki nöbetiniz: {formatDateTR(nextDuty.date)} • {getDayNameTR(nextDuty.date)}
+                      {isWeekendQuiet
+                        ? 'Hafta sonu okulda nöbet görevi bulunmamaktadır. İyi dinlenmeler dileriz.'
+                        : nextDuty
+                          ? `Sonraki nöbetiniz: ${formatDateTR(nextDuty.date)} • ${getDayNameTR(nextDuty.date)}`
+                          : 'Bu dönem için başka nöbet göreviniz bulunmuyor.'}
                     </p>
-                    <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                      📍 {nextDuty.areaName} ({nextDuty.block})
-                    </p>
+                    {nextDuty && (
+                      <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                        {isWeekendQuiet ? 'Yaklaşan ilk nöbetiniz: 📍 ' : '📍 '}
+                        {nextDuty.areaName} ({nextDuty.block}) {isWeekendQuiet && `• ${formatDateTR(nextDuty.date)} ${getDayNameTR(nextDuty.date)}`}
+                      </p>
+                    )}
                   </div>
-                  <div className="text-3xl">☀️</div>
+                  <div className="text-3xl">{isWeekendQuiet ? '☕' : '☀️'}</div>
                 </div>
               </div>
             </div>
           )}
+
+          {/* ──── HIZLI EYLEMLER: Takvime Ekle & WhatsApp Paylaş ──── */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleExportIcs}
+              className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-800 px-3 py-2 text-xs font-bold transition-colors shadow-xs"
+              title="Nöbetlerinizi telefonunuzun veya bilgisayarınızın takvimine (.ics) ekler"
+            >
+              <span>📅</span> Takvimime Ekle (.ics)
+            </button>
+            <button
+              onClick={handleShareWhatsApp}
+              className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-bold transition-colors shadow-xs"
+              title="Nöbet bilgilerinizi WhatsApp üzerinden paylaşın"
+            >
+              <span>💬</span> WhatsApp'ta Paylaş
+            </button>
+          </div>
 
           {/* ──── MİNİ İSTATİSTİK ÇUBUĞU ──── */}
           <div className="grid grid-cols-4 gap-2">
