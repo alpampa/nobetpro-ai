@@ -434,10 +434,11 @@ export class ConstraintSolver {
       const consumed = new Set<string>();
       cleared.forEach((la) => {
         // Önce tarih+alan: slotId, alan yeniden yerleştirmesinden sonra bayat kalabilir.
+        const laAreaId = la.areaId || (la as any).dutyAreaId;
         const match = slots.find(
           (s) =>
             s.dateStr === la.date &&
-            s.area.id === la.areaId &&
+            s.area.id === laAreaId &&
             !consumed.has(s.key) &&
             !slotTeacher[s.key]
         );
@@ -468,8 +469,9 @@ export class ConstraintSolver {
       const consumed = new Set<string>(clearedSlotKeys);
       lockedFilled.forEach((la) => {
         // Önce tarih+alan: slotId, alan yeniden yerleştirmesinden sonra bayat kalabilir.
+        const laAreaId = la.areaId || (la as any).dutyAreaId;
         const byPlace = slots.find(
-          (s) => s.dateStr === la.date && s.area.id === la.areaId && !consumed.has(s.key)
+          (s) => s.dateStr === la.date && s.area.id === laAreaId && !consumed.has(s.key)
         );
         if (byPlace) {
           consumed.add(byPlace.key);
