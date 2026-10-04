@@ -65,6 +65,7 @@ import {
   weeklyDutyOrdinals,
 } from '../../lib/dutyViews';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from '../../lib/pdfExport';
+import { formatTeacherHonorific } from '../../lib/notificationText';
 
 /** Öğretmen görünüm modları — SIRA: Benim → Gün → Hafta → Ay → A4 (kullanıcı isteği). */
 type TeacherViewMode = 'mine' | 'daily' | 'weekly' | 'monthly' | 'a4';
@@ -1125,14 +1126,55 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
 
     const handleShareWhatsApp = () => {
       if (!focusTeacher) return;
-      let text = `🏫 *${school.okulAdi || 'Nöbet Görevi'}*\n👤 *${focusTeacher.name}*\n\n`;
-      if (hasDutyToday) {
-        text += `🔔 *Bugün Nöbetiniz Var!*\n📍 *Alan:* ${todayDutiesInMyView.map((d) => d.areaName).join(', ')}\n📅 *Tarih:* ${formatDateTR(todayIso)} (${getDayNameTR(todayIso)})\n\nİyi ve huzurlu nöbetler dileriz.`;
-      } else if (nextDuty) {
-        text += `📅 *Yaklaşan Nöbet Göreviniz:*\n📍 *Alan:* ${nextDuty.areaName} (${nextDuty.block})\n🗓️ *Tarih:* ${formatDateTR(nextDuty.date)} • ${getDayNameTR(nextDuty.date)}\n\nİyi nöbetler dileriz.`;
+      const honorific = formatTeacherHonorific(focusTeacher.name);
+      const currentOrUpcomingWeek = weekGroups.find((g) => g.dates.some((d) => d >= todayIso)) || weekGroups[0];
+      const thisWeekDuties = currentOrUpcomingWeek
+        ? focusDuties
+            .filter((d) => currentOrUpcomingWeek.dates.includes(d.date))
+            .sort((a, b) => a.date.localeCompare(b.date))
+        : [];
+      const isDouble = thisWeekDuties.length >= 2;
+
+      let text = '';
+
+      if (isWeekendQuiet) {
+        text = `☕ *İYİ HAFTA SONLARI*\n\n${honorific}, bu hafta nöbet görevleriniz:\n\n`;
+        if (thisWeekDuties.length === 0) {
+          text += `• Bu hafta nöbet göreviniz bulunmamaktadır.\n\n`;
+        } else {
+          thisWeekDuties.forEach((d, idx) => {
+            const order = isDouble ? ` (${idx + 1}. Nöbetiniz)` : '';
+            text += `📍 *${formatDateTR(d.date)} ${getDayNameTR(d.date)}:* ${d.areaName}${order}\n`;
+          });
+          text += '\n';
+        }
+        if (isDouble) {
+          text += `🔔 *Not:* Bu hafta toplam ${thisWeekDuties.length} nöbet göreviniz (Çift Nöbet) bulunmaktadır.\n\n`;
+        }
+        text += `İyi dinlenmeler dileriz. 🌿`;
+      } else if (hasDutyToday) {
+        text = `🔔 *GÜNLÜK NÖBET BİLGİLENDİRMESİ*\n\n${honorific}, bugün nöbet göreviniz bulunmaktadır:\n\n`;
+        todayDutiesInMyView.forEach((d) => {
+          text += `📍 *Alan:* ${d.areaName} (${d.block})\n📅 *Tarih:* ${formatDateTR(todayIso)} (${getDayNameTR(todayIso)})\n`;
+        });
+        text += `\nİyi ve huzurlu nöbetler dileriz.`;
       } else {
-        text += `Bu dönem için planlanmış nöbet göreviniz bulunmamaktadır.`;
+        text = `📋 *NÖBET BİLGİLENDİRMESİ*\n\n${honorific}, bu hafta nöbet görevleriniz:\n\n`;
+        if (thisWeekDuties.length === 0) {
+          text += `• Bu hafta nöbet göreviniz bulunmamaktadır.\n\n`;
+        } else {
+          thisWeekDuties.forEach((d, idx) => {
+            const order = isDouble ? ` (${idx + 1}. Nöbetiniz)` : '';
+            text += `📍 *${formatDateTR(d.date)} ${getDayNameTR(d.date)}:* ${d.areaName}${order}\n`;
+          });
+          text += '\n';
+        }
+        if (isDouble) {
+          text += `🔔 *Not:* Bu hafta toplam ${thisWeekDuties.length} nöbet göreviniz (Çift Nöbet) bulunmaktadır.\n\n`;
+        }
+        text += `İyi çalışmalar dileriz.`;
       }
+
       const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
       window.open(url, '_blank');
     };
@@ -1154,25 +1196,61 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             <div className={`rounded-2xl ${isWeekendQuiet ? 'bg-gradient-to-br from-amber-500 to-orange-500' : 'bg-gradient-to-br from-emerald-500 to-teal-500'} p-0.5 shadow-sm`}>
               <div className="rounded-[14px] bg-white px-5 py-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="flex-1">
                     <p className={`text-[10px] font-black uppercase tracking-widest ${isWeekendQuiet ? 'text-amber-700' : 'text-emerald-600'}`}>
                       {isWeekendQuiet ? '☕ İYİ HAFTA SONLARI' : '✅ BUGÜN NÖBETİNİZ YOK'}
                     </p>
                     <p className="mt-1.5 text-sm font-extrabold text-slate-900">
                       {isWeekendQuiet
-                        ? 'Hafta sonu okulda nöbet görevi bulunmamaktadır. İyi dinlenmeler dileriz.'
+                        ? `${formatTeacherHonorific(focusTeacher.name)}, bu hafta nöbet görevleriniz:`
                         : nextDuty
                           ? `Sonraki nöbetiniz: ${formatDateTR(nextDuty.date)} • ${getDayNameTR(nextDuty.date)}`
                           : 'Bu dönem için başka nöbet göreviniz bulunmuyor.'}
                     </p>
-                    {nextDuty && (
-                      <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                        {isWeekendQuiet ? 'Yaklaşan ilk nöbetiniz: 📍 ' : '📍 '}
-                        {nextDuty.areaName} ({nextDuty.block}) {isWeekendQuiet && `• ${formatDateTR(nextDuty.date)} ${getDayNameTR(nextDuty.date)}`}
-                      </p>
+                    {isWeekendQuiet ? (
+                      <div className="mt-2.5 space-y-1.5">
+                        {(() => {
+                          const currentOrUpcomingWeek = weekGroups.find((g) => g.dates.some((d) => d >= todayIso)) || weekGroups[0];
+                          const thisWeekDuties = currentOrUpcomingWeek
+                            ? focusDuties
+                                .filter((d) => currentOrUpcomingWeek.dates.includes(d.date))
+                                .sort((a, b) => a.date.localeCompare(b.date))
+                            : [];
+                          if (thisWeekDuties.length === 0) {
+                            return <p className="text-xs text-slate-600">Bu hafta nöbet göreviniz bulunmamaktadır. İyi dinlenmeler dileriz.</p>;
+                          }
+                          return (
+                            <>
+                              {thisWeekDuties.map((d, idx) => (
+                                <p key={d.date + d.areaName} className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                                  <span>📍</span>
+                                  <span><b>{formatDateTR(d.date)} {getDayNameTR(d.date)}:</b> {d.areaName}</span>
+                                  {thisWeekDuties.length >= 2 && (
+                                    <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md">
+                                      {idx + 1}. Nöbet (Çift Nöbet)
+                                    </span>
+                                  )}
+                                </p>
+                              ))}
+                              {thisWeekDuties.length >= 2 && (
+                                <p className="text-[11px] font-bold text-amber-800 mt-1">
+                                  🔔 Bu hafta toplam {thisWeekDuties.length} nöbet göreviniz (Çift Nöbet) bulunmaktadır.
+                                </p>
+                              )}
+                              <p className="text-xs text-slate-500 mt-1">İyi dinlenmeler dileriz. 🌿</p>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    ) : (
+                      nextDuty && (
+                        <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                          📍 {nextDuty.areaName} ({nextDuty.block})
+                        </p>
+                      )
                     )}
                   </div>
-                  <div className="text-3xl">{isWeekendQuiet ? '☕' : '☀️'}</div>
+                  <div className="text-3xl shrink-0">{isWeekendQuiet ? '☕' : '☀️'}</div>
                 </div>
               </div>
             </div>
