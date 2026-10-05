@@ -109,13 +109,14 @@ const getTeacherViewTabs = (isAdmin: boolean): {
  * - Emoji/kutu DEĞİL, sade sayı: eski yazıcı ve fotokopide bozulmaz, göze batmaz.
  */
 const DutyOrdinalBadge: React.FC<{ n: number; className?: string }> = ({ n, className = '' }) => (
-  <sup
+  <span
     title={`Bu haftanın ${n}. nöbeti`}
     aria-label={`Bu haftanın ${n}. nöbeti`}
-    className={`ml-px select-none align-super font-black leading-none text-red-600 ${className}`}
+    className={`inline-block font-black text-red-600 select-none align-super leading-none ${className}`}
+    style={{ fontSize: '0.68em', verticalAlign: 'super', marginLeft: '1px' }}
   >
     {n}
-  </sup>
+  </span>
 );
 
 /**
@@ -170,7 +171,7 @@ interface ExportHubViewProps {
  * ------------------
  * İmza/mühür görseli **arka katmandadır** (metinlerin arkasında). Bu sayede tarih ile
  * ad soyad arasındaki boşluk kapanır ve ıslak imza/mühür görünümü gerçekçi olur.
- * Görsel büyütülmüştür; metinler onun üzerine biner.
+ * Görsel üst çizginin altına, tarih ve unvanın arkasına ortalanır; dipnota taşmaz.
  */
 const SignatureBlock: React.FC<{
   date: string;
@@ -181,7 +182,7 @@ const SignatureBlock: React.FC<{
 }> = ({ date, name, title, signature, compact }) => (
   <div
     className={`relative text-center border-t border-black ${
-      compact ? 'w-48 pt-1' : 'w-56 pt-2'
+      compact ? 'w-44 pt-1.5' : 'w-52 pt-2'
     }`}
   >
     {/* ARKA KATMAN — İMZA / MÜHÜR GÖRSELİ */}
@@ -190,17 +191,17 @@ const SignatureBlock: React.FC<{
         src={signature}
         alt="İmza"
         aria-hidden="true"
-        className={`absolute left-1/2 -translate-x-1/2 bottom-0 object-contain mix-blend-multiply contrast-[1.1] pointer-events-none select-none ${
-          compact ? 'h-[24mm] max-w-[190px]' : 'h-[30mm] max-w-[240px]'
+        className={`absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 object-contain mix-blend-multiply pointer-events-none select-none z-0 ${
+          compact ? 'max-h-[22mm] max-w-[150px]' : 'max-h-[26mm] max-w-[180px]'
         }`}
       />
     )}
 
-    {/* ÖN KATMAN — TARİH / AD SOYAD / UNVAN (boşluklar daraltıldı) */}
-    <div className="relative z-10 w-full leading-[1.15]">
-      <p className="text-[9pt] font-bold text-slate-800">{date}</p>
+    {/* ÖN KATMAN — TARİH / AD SOYAD / UNVAN */}
+    <div className="relative z-10 w-full leading-[1.2]">
+      <p className="text-[8.5pt] font-bold text-slate-800">{date}</p>
       <p className="font-bold text-xs">{name}</p>
-      <p className="text-[9pt]">{title}</p>
+      <p className="text-[8.5pt]">{title}</p>
     </div>
   </div>
 );
@@ -2269,13 +2270,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         >
         {/* SAYFA 1: RESMİ MEB NÖBET ÇİZELGESİ */}
         <div
-          className={`w-[210mm] ${
-            isCompact ? 'min-h-0 p-[8mm]' : 'min-h-[297mm] p-[12mm]'
+          className={`w-[210mm] min-h-[297mm] ${
+            isCompact ? 'p-[8mm]' : 'p-[10mm]'
           } bg-white shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page`}
         >
           <div>
             {/* Header / Antet */}
-            <div className={`text-center font-serif ${isCompact ? 'mb-2' : 'mb-4'} leading-tight`}>
+            <div className={`text-center font-serif ${isCompact ? 'mb-2' : 'mb-3'} leading-tight`}>
               <p className="text-xs font-bold">T.C.</p>
               <p className="text-sm font-bold">{formatDistrictLine(school.ilce)}</p>
               <p className="text-sm font-bold">{school.okulAdi}</p>
@@ -2292,17 +2293,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             >
               <thead>
                 <tr className="bg-slate-100 font-bold">
-                  <th className={`border border-black px-1 w-8 ${isCompact ? 'py-0.5' : 'py-1.5'}`}>No</th>
-                  <th className={`border border-black px-1 w-16 ${isCompact ? 'py-0.5' : 'py-1.5'}`}>Tarih</th>
-                  <th className={`border border-black px-1 w-16 ${isCompact ? 'py-0.5' : 'py-1.5'}`}>Gün</th>
+                  <th className={`border border-black px-1 w-8 align-middle ${isCompact ? 'py-0.5' : 'py-1.5'}`}>No</th>
+                  <th className={`border border-black px-1 w-16 align-middle ${isCompact ? 'py-0.5' : 'py-1.5'}`}>Tarih</th>
+                  <th className={`border border-black px-1 w-16 align-middle ${isCompact ? 'py-0.5' : 'py-1.5'}`}>Gün</th>
                   {hasMultipleVps && (
-                    <th className={`border border-black px-1 bg-slate-200 w-28 ${isCompact ? 'py-0.5' : 'py-1.5'}`}>
+                    <th className={`border border-black px-1 bg-slate-200 w-28 align-middle ${isCompact ? 'py-0.5' : 'py-1.5'}`}>
                       <div className="text-[7pt] font-normal leading-none">Yönetim</div>
                       <div className="text-[8.5pt] font-bold leading-tight">Nöbetçi Md. Yrd.</div>
                     </th>
                   )}
                   {areas.map((area) => (
-                    <th key={area.id} className={`border border-black px-1.5 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                    <th key={area.id} className={`border border-black px-1.5 align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                       <div className="text-[7pt] font-semibold text-slate-700 leading-none mb-0.5">{area.block}</div>
                       <div className="text-[8.5pt] font-bold leading-snug">
                         {area.name}
@@ -2325,7 +2326,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                           colSpan={areas.length + (hasMultipleVps ? 4 : 3)}
                           className={`${
                             isCompact ? 'py-0.5 px-2 text-[8pt]' : 'py-1 px-2 text-[8.5pt]'
-                          } text-left bg-slate-200 font-black uppercase tracking-wider border border-black`}
+                          } text-left bg-slate-200 font-black uppercase tracking-wider border border-black align-middle`}
                         >
                           📌 {group.weekIndex}. HAFTA ({formatDateTR(group.startDate)} — {formatDateTR(group.endDate)})
                           {!hasMultipleVps && (
@@ -2354,18 +2355,18 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                         if (mebHoliday) {
                           return (
                             <tr key={dStr} className="bg-slate-100 font-bold text-rose-800">
-                              <td className={`border border-black px-1 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                              <td className={`border border-black px-1 align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                                 {currentDayNum}
                               </td>
-                              <td className={`border border-black px-1 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                              <td className={`border border-black px-1 align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                                 {formatDateTR(dStr)}
                               </td>
-                              <td className={`border border-black px-1 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                              <td className={`border border-black px-1 align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                                 {dayName}
                               </td>
                               <td
                                 colSpan={areas.length + (hasMultipleVps ? 1 : 0)}
-                                className={`border border-black px-1 text-center font-extrabold ${
+                                className={`border border-black px-1 text-center font-extrabold align-middle ${
                                   isCompact ? 'py-0.5 text-[7.5pt]' : 'py-1 text-[8pt]'
                                 } uppercase tracking-wide text-rose-800`}
                               >
@@ -2377,17 +2378,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
 
                         return (
                           <tr key={dStr} className={isWeekend ? 'bg-slate-100 text-rose-700' : ''}>
-                            <td className={`border border-black px-1 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                            <td className={`border border-black px-1 align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                               {currentDayNum}
                             </td>
-                            <td className={`border border-black px-1 ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                            <td className={`border border-black px-1 align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                               {formatDateTR(dStr)}
                             </td>
-                            <td className={`border border-black px-1 font-semibold ${isCompact ? 'py-0.5' : 'py-1'}`}>
+                            <td className={`border border-black px-1 font-semibold align-middle ${isCompact ? 'py-0.5' : 'py-1'}`}>
                               {dayName}
                             </td>
                             {hasMultipleVps && (
-                              <td className={`border border-black px-1 font-bold bg-slate-50 ${isCompact ? 'py-0.5 text-[7.5pt]' : 'py-1 text-[8.5pt]'}`}>
+                              <td className={`border border-black px-1 font-bold bg-slate-50 align-middle ${isCompact ? 'py-0.5 text-[7.5pt]' : 'py-1 text-[8.5pt]'}`}>
                                 {vpName}
                               </td>
                             )}
@@ -2405,20 +2406,20 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                               return (
                                 <td
                                   key={area.id}
-                                  className={`border border-black px-1 ${
-                                    isCompact ? 'py-0.5 text-[7.5pt]' : 'py-1 text-[8.5pt]'
+                                  className={`border border-black px-1 text-center align-middle ${
+                                    isCompact ? 'py-0.5 text-[7.5pt] leading-snug' : 'py-1 text-[8.5pt] leading-snug'
                                   }`}
                                 >
                                   {assignment?.teacherName ? (
-                                    <div className="flex items-center justify-center gap-0.5 flex-wrap">
-                                      <span className="font-semibold">{assignment.teacherName}</span>
+                                    <span className="inline-block font-semibold">
+                                      {assignment.teacherName}
                                       {assignment.swapApproved && (
                                         <SwapApprovedMark className="ml-0.5 text-[7pt]" />
                                       )}
                                       {ord !== null && (
                                         <DutyOrdinalBadge n={ord} className="ml-0.5 text-[6pt]" />
                                       )}
-                                    </div>
+                                    </span>
                                   ) : (
                                     '-'
                                   )}
@@ -2435,7 +2436,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             </table>
 
             {/* Dipnot / Açıklama Notu */}
-            <div className="mt-1 text-[7.5pt] font-serif text-slate-600 border-t border-slate-300 pt-1">
+            <div className="mt-1.5 text-[7.5pt] font-serif text-slate-700 border-t border-slate-300 pt-1 leading-normal">
               <span>
                 📌 <b>Dipnot:</b>{' '}
                 <DutyOrdinalBadge n={2} className="mx-0.5 text-[6pt]" />{' '}
@@ -2449,8 +2450,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           </div>
 
           {/* Signature Block (Sayfa 1 Altı) */}
-          <div className={`flex justify-between items-end ${isCompact ? 'pt-2' : 'pt-5'} font-serif`}>
-            {/* Hazırlayan — rapor sayfasıyla AYNI boyut (mühür büyütüldü) */}
+          <div className="flex justify-between items-end pt-3 font-serif">
+            {/* Hazırlayan */}
             <SignatureBlock
               date={documentDate}
               name={singleVpName}
@@ -2471,10 +2472,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
 
         {/* SAYFA 2: NÖBET İSTATİSTİK VE ALAN ÖZET RAPORU */}
-        <div className="w-[210mm] min-h-[297mm] bg-white p-[12mm] shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page">
+        <div className="w-[210mm] min-h-[297mm] bg-white p-[10mm] shadow-2xl rounded-sm text-black flex flex-col justify-between font-serif print-page">
           <div>
             {/* Header */}
-            <div className="text-center font-serif mb-4 leading-tight">
+            <div className="text-center font-serif mb-3 leading-tight">
               <p className="text-xs font-bold">T.C.</p>
               <p className="text-sm font-bold">{formatDistrictLine(school.ilce)}</p>
               <p className="text-sm font-bold">{school.okulAdi}</p>
@@ -2487,11 +2488,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             <table className="w-full text-[8.5pt] border-collapse border border-black font-serif text-center">
               <thead>
                 <tr className="bg-slate-100 font-bold">
-                  <th className="border border-black py-1.5 px-1 w-8">No</th>
-                  <th className="border border-black py-1.5 px-2 text-left">Ad Soyad</th>
-                  <th className="border border-black py-1.5 px-1 text-left">Sınıf / Şube</th>
-                  <th className="border border-black py-1.5 px-1 text-left">Branş / Rol</th>
-                  <th className="border border-black py-1.5 px-1">Sabit Konum</th>
+                  <th className="border border-black py-1.5 px-1 w-8 align-middle">No</th>
+                  <th className="border border-black py-1.5 px-2 text-left align-middle">Ad Soyad</th>
+                  <th className="border border-black py-1.5 px-1 text-left align-middle">Sınıf / Şube</th>
+                  <th className="border border-black py-1.5 px-1 text-left align-middle">Branş / Rol</th>
+                  <th className="border border-black py-1.5 px-1 align-middle">Sabit Konum</th>
                   {areas.map((area) => (
                     <th key={area.id} className="border border-black py-1 px-1 text-[7.5pt] leading-tight break-words">
                       {area.name}
