@@ -674,13 +674,22 @@ export class ConstraintSolver {
       const consecutiveDoublePenalty = (t: Teacher): number =>
         !monFriExempt.has(t.id) && (weekCount[t.id] || 0) >= 1 && prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
 
+      const getSubeRank = (t: Teacher): number => {
+        const text = `${t.branch || ''} ${t.sinifSube || ''}`.toUpperCase();
+        if (text.includes('/A') || text.includes('-A') || /\bA\b/.test(text)) return 0;
+        if (text.includes('/B') || text.includes('-B') || /\bB\b/.test(text)) return 1;
+        if (text.includes('/C') || text.includes('-C') || /\bC\b/.test(text)) return 2;
+        if (text.includes('/D') || text.includes('-D') || /\bD\b/.test(text)) return 3;
+        return 5;
+      };
+
       const doubleDutyRank = (t: Teacher): number => {
         const isDouble = (weekCount[t.id] || 0) >= 1;
         const consecutive = consecutiveDoublePenalty(t) * 1_000_000_000;
         const isSecondDutyPenalty = isDouble ? 100_000_000 : 0;
         const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000_000;
         const doubleCount = (doubleDutyCount[t.id] || 0) * 10_000;
-        const gradeRank = (4 - getGradeLevel(t)) * 10;
+        const gradeRank = (4 - getGradeLevel(t)) * 10 + getSubeRank(t);
         return consecutive + isSecondDutyPenalty + cumulative + doubleCount + gradeRank;
       };
 
