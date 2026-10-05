@@ -168,13 +168,31 @@ export interface NotificationTextResult {
 }
 
 /**
- * Saate göre selamlaşma (Günaydın / İyi günler / İyi akşamlar)
+ * Saate göre selamlaşma (Günaydın / İyi günler / İyi akşamlar / İyi geceler)
+ * - 06:00 - 11:59 -> Günaydın (Sabah)
+ * - 12:00 - 16:59 -> İyi günler (Öğle & Öğleden sonra, ör. saat 15:00)
+ * - 17:00 - 21:59 -> İyi akşamlar (Akşam)
+ * - 22:00 - 05:59 -> İyi geceler (Gece)
  */
-export function getTimeBasedGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 12) return 'Günaydın';
-  if (hour >= 12 && hour < 18) return 'İyi günler';
-  return 'İyi akşamlar';
+export function getTimeBasedGreeting(date?: Date): string {
+  const hour = (date || new Date()).getHours();
+  if (hour >= 6 && hour < 12) return 'Günaydın';
+  if (hour >= 12 && hour < 17) return 'İyi günler';
+  if (hour >= 17 && hour < 22) return 'İyi akşamlar';
+  return 'İyi geceler';
+}
+
+/**
+ * Saate göre nöbet tamamlama ve teşekkür kapanış dileği
+ * - 06:00 - 16:59: "İyi dinlenmeler dileriz." (Gündüz & öğleden sonra)
+ * - 17:00 - 21:59: "İyi akşamlar ve iyi dinlenmeler dileriz." (Akşam)
+ * - 22:00 - 05:59: "Hayırlı geceler ve iyi dinlenmeler dileriz." (Gece)
+ */
+export function getTimeBasedDutyClosing(date?: Date): string {
+  const hour = (date || new Date()).getHours();
+  if (hour >= 17 && hour < 22) return 'İyi akşamlar ve iyi dinlenmeler dileriz.';
+  if (hour >= 22 || hour < 6) return 'Hayırlı geceler ve iyi dinlenmeler dileriz.';
+  return 'İyi dinlenmeler dileriz.';
 }
 
 /**
@@ -347,8 +365,9 @@ export function generateDutyNotification(
 
     case 'end': {
       title = `🏁 Tebrikler ${honorific}`;
-      body = `Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız. İyi dinlenmeler dileriz.`;
-      fullParagraph = `İyi akşamlar ${honorific}. Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız. İyi dinlenmeler dileriz.`;
+      const closing = getTimeBasedDutyClosing();
+      body = `Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız. ${closing}`;
+      fullParagraph = `${greeting} ${honorific}. Bugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz. Lütfen nöbet defterini imzalamayı unutmayınız. ${closing}`;
       break;
     }
   }

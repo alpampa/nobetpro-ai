@@ -24,6 +24,8 @@ import {
   isAdverseWeather,
   calculateShiftTimes,
   type DutyShiftTimes,
+  getTimeBasedGreeting,
+  getTimeBasedDutyClosing,
 } from '../../lib/notificationText';
 import { toLocalDateISO, groupDatesByWeek, getWeekNumber, getDayNameTR, formatDateTR } from '../../lib/utils';
 
@@ -251,7 +253,8 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
         ? `Yarın (${dayName}) ${areaList} alanlarında 2 ayrı nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır; MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız rica olunur.`
         : `Yarın (${dayName}) ${areaList} alanında nöbet göreviniz bulunmaktadır. Ders başlangıç saati ${times.lessonStartTime}'dır; MEB Nöbet Yönetmeliği gereği ders başlamadan 15 dakika önce (saat ${times.dutyReadyTime}'de) nöbet alanınızda hazır bulunmanız rica olunur.`;
 
-      return `İyi akşamlar ${honorific}.\n\n${dutyText}${weatherPart}\n\nŞimdiden iyi nöbetler dileriz.`;
+      const eveningGreeting = getTimeBasedGreeting();
+      return `${eveningGreeting} ${honorific}.\n\n${dutyText}${weatherPart}\n\nŞimdiden iyi nöbetler dileriz.`;
     }
 
     if (activeTab === 'morning' || activeTab === 'afternoon') {
@@ -275,7 +278,9 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
     }
 
     if (activeTab === 'end') {
-      return `İyi akşamlar ${honorific}.\n\nBugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz.\n\nLütfen nöbet defterini imzalamayı unutmayınız. İyi dinlenmeler dileriz.`;
+      const endGreeting = getTimeBasedGreeting();
+      const endClosing = getTimeBasedDutyClosing();
+      return `${endGreeting} ${honorific}.\n\nBugünkü ${areaList} nöbet göreviniz başarıyla tamamlandı. Öğrencilerimiz ve okulumuz için gün boyu gösterdiğiniz özveri ve emekleriniz için teşekkür ederiz.\n\nLütfen nöbet defterini imzalamayı unutmayınız. ${endClosing}`;
     }
 
     if (activeTab === 'weekend') {
