@@ -619,8 +619,13 @@ export class ConstraintSolver {
         }
       }
 
-      // En son haftayı bul ve o haftada 2+ nöbet alan öğretmenleri doubleDutyLastWeek'e yaz
+      // Geçmiş onaylı planlardaki toplam çift nöbet sayısını dinamik hesapla ve en son haftayı bul
       for (const [teacherId, weekCounts] of Object.entries(pastWeekDutyCount)) {
+        // Geçmişte kaç haftada 2 veya daha fazla nöbet (çift nöbet) tutmuş?
+        const pastDoubleCount = Object.values(weekCounts).filter((cnt) => cnt >= 2).length;
+        // Kalıcı nesneye güvenmeyip dinamik çift nöbet sayısını set ediyoruz (AGENTS.md Tek Doğruluk Kaynağı Kuralı):
+        doubleDutyCount[teacherId] = pastDoubleCount;
+
         // Öğretmenin geçmiş haftalarını sırala, en son haftayı al
         const sortedWeeks = Object.keys(weekCounts).sort();
         if (sortedWeeks.length === 0) continue;

@@ -12,6 +12,7 @@ import {
   getAcademicYearsList,
   planTitleForMonth,
   teacherBlock,
+  getWeekNumber,
 } from '../../lib/utils';
 import { FAIRNESS_PRESETS, matchFairnessPresetId } from '../../lib/constants';
 
@@ -261,29 +262,40 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             : undefined;
         }
 
-        // Geçmiş nöbet sayılarını (totalPastDuties) onaylanmış/kayıtlı çizelgelerden ve
+        // Geçmiş nöbet ve çift nöbet sayılarını onaylanmış/kayıtlı çizelgelerden ve
         // mevcut plandan plan başlangıç tarihinden (effectiveStart) öncesi için dinamik senkronize et.
         // Bu sayede motor, kimin geçmişte kaç nöbet tuttuğunu, kimin çift nöbet borcu/hakkı olduğunu kesin bilir.
         const teachersWithSyncedPast = teachers.map((t) => {
           const earlierDates = new Set<string>();
+          const pastWeekDutyCounts: Record<string, number> = {};
+
+          const recordDutyDate = (dateStr: string) => {
+            earlierDates.add(dateStr);
+            const dt = new Date(dateStr + 'T00:00:00');
+            const wkKey = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+            pastWeekDutyCounts[wkKey] = (pastWeekDutyCounts[wkKey] || 0) + 1;
+          };
+
           // 1) Onaylanmış planlardan effectiveStart öncesi tarihler:
           (savedPlans || []).filter(p => p.status === 'published').forEach((p) => {
             p.assignments?.forEach((a) => {
               if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
-                earlierDates.add(a.date);
+                recordDutyDate(a.date);
               }
             });
           });
           // 2) Mevcut çizelgeden (varsa) effectiveStart öncesi tarihler:
           (existingAssignments || []).forEach((a) => {
             if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
-              earlierDates.add(a.date);
+              recordDutyDate(a.date);
             }
           });
           const pastCount = earlierDates.size;
+          const pastDoubleCount = Object.values(pastWeekDutyCounts).filter((cnt) => cnt >= 2).length;
           return {
             ...t,
             totalPastDuties: pastCount,
+            totalPastDoubleDuties: pastDoubleCount,
           };
         });
 
