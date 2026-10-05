@@ -874,37 +874,46 @@ export const App: React.FC = () => {
         </div>
       );
     }
-    // ÖĞRETMEN HER ZAMAN ONAYLANMIŞ ÇİZELGE VERİLERİNİ GÖRSÜN
-    if (view && view.plan && view.plan.status !== 'published') {
-      const fallbackPublished =
-        state.savedPlans.find((p) => p.status === 'published' && p.id === standalonePlanId) ||
-        (state.currentPlan && state.currentPlan.status === 'published' ? state.currentPlan : null) ||
-        state.savedPlans
-          .filter((p) => p.status === 'published')
-          .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0] ||
-        null;
+    // ÖĞRETMEN HER ZAMAN EN GÜNCEL ONAYLANMIŞ ÇİZELGE VERİLERİNİ GÖRSÜN — ESKİSİ ASLA GÖSTERİLMEZ
+    // (Örn. Ekim ayı onaylandıysa 30 Ekim'e kadar Ekim, Kasım onaylanınca Kasım gösterilir; eski aylar öğretmen linkinde yer almaz)
+    const latestPublishedPlan =
+      state.savedPlans
+        .filter((p) => p.status === 'published')
+        .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0] ||
+      (state.currentPlan && state.currentPlan.status === 'published' ? state.currentPlan : null);
 
-      if (fallbackPublished) {
-        view.plan = fallbackPublished;
-      } else {
-        return (
-          <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
-            <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-200 p-8 text-center animate-in fade-in duration-300">
-              <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl mx-auto mb-4">
-                🔒
-              </div>
-              <h1 className="text-lg font-black text-slate-900">
-                Onaylanmış Nöbet Çizelgesi Bulunmuyor
-              </h1>
-              <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-                Okul idaresi tarafından henüz resmî olarak onaylanıp kilitlenmiş bir nöbet çizelgesi yayınlanmamıştır.
-              </p>
-              <div className="text-xs text-amber-800 bg-amber-50 p-3.5 rounded-xl border border-amber-200 mt-4 leading-relaxed">
-                🛡️ MEB kuralları gereği öğretmen izleme ekranı yalnızca resmî onaylı ve kilitli çizelgeleri görüntüler. Çizelge okul idaresi tarafından onaylandığında bu ekranda otomatik olarak açılacaktır.
+    if (view && view.plan) {
+      if (view.plan.status !== 'published') {
+        if (latestPublishedPlan) {
+          view.plan = latestPublishedPlan;
+        } else {
+          return (
+            <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">
+              <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-200 p-8 text-center animate-in fade-in duration-300">
+                <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl mx-auto mb-4">
+                  🔒
+                </div>
+                <h1 className="text-lg font-black text-slate-900">
+                  Onaylanmış Nöbet Çizelgesi Bulunmuyor
+                </h1>
+                <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                  Okul idaresi tarafından henüz resmî olarak onaylanıp kilitlenmiş bir nöbet çizelgesi yayınlanmamıştır.
+                </p>
+                <div className="text-xs text-amber-800 bg-amber-50 p-3.5 rounded-xl border border-amber-200 mt-4 leading-relaxed">
+                  🛡️ MEB kuralları gereği öğretmen izleme ekranı yalnızca resmî onaylı ve kilitli çizelgeleri görüntüler. Çizelge okul idaresi tarafından onaylandığında bu ekranda otomatik olarak açılacaktır.
+                </div>
               </div>
             </div>
-          </div>
-        );
+          );
+        }
+      } else if (latestPublishedPlan && (view.plan.startDate || '') < (latestPublishedPlan.startDate || '')) {
+        // Gelen çizelge onaylı olsa bile ESKİ BİR AYA AİT; okulda daha güncel bir onaylı çizelge var:
+        // Kesin kural: Öğretmen izleme ekranında her zaman en son onaylanmış aktif ay yayınlanır, eskisi asla gösterilmez.
+        view.plan = latestPublishedPlan;
+        view.school = state.school;
+        view.teachers = state.teachers;
+        view.areas = state.areas;
+        view.calendar = state.calendar;
       }
     }
     // KESİN KURAL: paylaşım başlığı "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".

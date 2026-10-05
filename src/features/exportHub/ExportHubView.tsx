@@ -200,12 +200,27 @@ const SignatureBlock: React.FC<{
 );
 
 export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
-  const { school, plan, focusTeacherId, adminRequestId, timetable, onUpdateTeacher, onOpenScheduler, onRegenerateAlternative } = props;
-    const teacherView = props.teacherView || false;
+  const { school, plan: inputPlan, focusTeacherId, adminRequestId, timetable, onUpdateTeacher, onOpenScheduler, onRegenerateAlternative } = props;
+  const teacherView = props.teacherView || false;
   const teachers = Array.isArray(props.teachers) ? props.teachers : [];
   const areas = Array.isArray(props.areas) ? props.areas : [];
   const calendar = Array.isArray(props.calendar) ? props.calendar : [];
   const savedPlans = Array.isArray(props.savedPlans) ? props.savedPlans : [];
+
+  // Öğretmen izleme ekranında her zaman en son onaylanmış aktif ay yayınlanır (eski aylar asla gösterilmez):
+  const latestPublished = savedPlans
+    .filter((p) => p.status === 'published')
+    .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0];
+
+  const plan: DutyPlan | null = (() => {
+    if (latestPublished) {
+      if (!inputPlan || inputPlan.status !== 'published' || (inputPlan.startDate || '') < (latestPublished.startDate || '')) {
+        return latestPublished;
+      }
+    }
+    return inputPlan;
+  })();
+
   if (plan && !Array.isArray(plan.assignments)) {
     plan.assignments = [];
   }
