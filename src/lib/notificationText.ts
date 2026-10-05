@@ -191,7 +191,7 @@ export function getTimeBasedGreeting(date?: Date): string {
 export function getTimeBasedDutyClosing(date?: Date): string {
   const hour = (date || new Date()).getHours();
   if (hour >= 17 && hour < 22) return 'İyi akşamlar ve iyi dinlenmeler dileriz.';
-  if (hour >= 22 || hour < 6) return 'Hayırlı geceler ve iyi dinlenmeler dileriz.';
+  if (hour >= 22 || hour < 6) return 'İyi geceler ve iyi dinlenmeler dileriz.';
   return 'İyi dinlenmeler dileriz.';
 }
 

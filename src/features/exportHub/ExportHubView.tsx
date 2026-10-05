@@ -22,6 +22,11 @@ import {
   MessageSquare,
   Lock,
   Calendar,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { DutyPlan, SchoolProfile, Teacher, DutyArea, CalendarEvent, SchoolTimetable } from '../../types';
 import { WhatsAppDeskModal } from '../dutyPlans/WhatsAppDeskModal';
@@ -49,6 +54,7 @@ import {
   sortTeachersForReport,
   toLocalDateISO,
   planTitleForMonth,
+  teacherBlock,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
@@ -257,6 +263,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   });
   /** Kişisel Odak: 'true' ise yalnızca öğretmenin kendi nöbetleri gösterilir, 'false' ise tüm okul gösterilir. */
   const [focusTeacherOnly, setFocusTeacherOnly] = useState<boolean>(true);
+  /** Diğer birimlerin (Okul Öncesi, Özel Eğitim vb.) nöbetleri gösterilsin mi? (Öğretmen ekranında varsayılan: false) */
+  const [showOtherUnits, setShowOtherUnits] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('nobetpro_show_other_units_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
   /** Telefonda resmî A4'ü ekrana sığdır (varsayılan); kapatınca tam boyut + yana kaydırma. */
   const [a4Fit, setA4Fit] = useState(true);
   /** Ekran genişliği: A4 küçültme oranını hesaplamak için (yeniden boyutlandırmada güncellenir). */
@@ -352,6 +366,78 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   const myTeacherId = selfTeacherId || focusTeacherId || '';
   const isAdminViewer = myTeacherId === 'okul-idaresi';
   const focusTeacher = myTeacherId && !isAdminViewer ? teachers.find((t) => t.id === myTeacherId) : undefined;
+
+  // ── BİRİM İZOLASYONU VE AÇILIR MENÜ HESABI ──
+  // Öğretmenin kademesi (İlkokul, Okul Öncesi, Özel Eğitim) belirlenir.
+  // İdareci modunda veya genel izlemede birim kısıtı yoktur.
+  const viewerBlock = focusTeacher ? teacherBlock(focusTeacher) : null;
+  const availableBlocks = Array.from(new Set(areas.map((a) => a.block).filter(Boolean)));
+  const otherBlockLabels = viewerBlock
+    ? availableBlocks.filter((b) => b !== viewerBlock && b !== 'İdare')
+    : [];
+
+  const primaryAreas = areas.filter(
+    (a) => !viewerBlock || a.block === viewerBlock || a.block === 'İdare'
+  );
+  const otherAreas = areas.filter(
+    (a) => viewerBlock && a.block !== viewerBlock && a.block !== 'İdare'
+  );
+
+  // Öğretmen ekranında kendi birimi varsayılan olarak gösterilir; isteğe bağlı olarak diğer birimler açılır.
+  // İdareci modunda veya A4 modunda tüm alanlar eksiksiz gösterilir.
+  const displayAreas = (!teacherView || isAdminViewer || showOtherUnits || !viewerBlock)
+    ? areas
+    : primaryAreas;
+
+  /** Diğer birimleri isteğe bağlı açıp kapatan akordiyon başlık çubuğu */
+  const renderUnitAccordionBar = () => {
+    if (!teacherView || !viewerBlock || isAdminViewer || otherAreas.length === 0) return null;
+    return (
+      <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-white border border-slate-200 p-3 shadow-xs">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
+            <School className="w-3.5 h-3.5 text-indigo-600" />
+            Biriminiz: {viewerBlock}
+          </span>
+          <span className="text-[11px] text-slate-500">
+            {showOtherUnits
+              ? 'Tüm okul birimlerinin nöbetleri gösteriliyor.'
+              : `Yalnızca ${viewerBlock} birimi nöbetleri listelenmektedir.`}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const next = !showOtherUnits;
+            setShowOtherUnits(next);
+            try {
+              localStorage.setItem('nobetpro_show_other_units_v1', String(next));
+            } catch {}
+          }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
+            showOtherUnits
+              ? 'bg-slate-800 text-white hover:bg-slate-700'
+              : 'bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+          }`}
+          title="Diğer birimlerin (anasınıfı, özel eğitim vb.) nöbetlerini göster veya gizle"
+        >
+          {showOtherUnits ? (
+            <>
+              <EyeOff className="w-3.5 h-3.5" />
+              <span>Diğer Birimleri Gizle</span>
+              <ChevronUp className="w-3.5 h-3.5 ml-0.5" />
+            </>
+          ) : (
+            <>
+              <Eye className="w-3.5 h-3.5" />
+              <span>Diğer Birimlerin Nöbetleri ({otherBlockLabels.join(', ')})</span>
+              <ChevronDown className="w-3.5 h-3.5 ml-0.5" />
+            </>
+          )}
+        </button>
+      </div>
+    );
+  };
 
   /** Telefon genişliğinde miyiz? (A4 sığdırma ve masaüstü tablosu ayrımı) */
   const isNarrowScreen = viewportWidth < 768;
@@ -584,6 +670,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   // ── GÖRÜNÜM: HAFTALIK ──────────────────────────────────────────────────────
   const renderWeeklyView = () => (
     <div className="no-print w-full space-y-3 font-sans">
+      {renderUnitAccordionBar()}
       {weekGroups.map((group) => {
         const ordinals = weeklyDutyOrdinals(plan.assignments, group.dates);
         const doubleDutyCount = Object.values(ordinals).filter((o) => o.total > 1).length;
@@ -673,7 +760,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                       </p>
                     ) : (
                       <div className="mt-1.5 space-y-1">
-                        {areas.map((area) => {
+                        {displayAreas.map((area) => {
                           const a = findAssignment(plan.assignments, dStr, area.id);
                           const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
                           const ord = dutyOrdinalFor(ordinals, a?.teacherId, dStr, area.id);
@@ -716,7 +803,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                 <thead>
                   <tr className="bg-slate-50 text-slate-600">
                     <th className="border border-slate-200 px-2 py-1.5 text-left w-24">Gün</th>
-                    {areas.map((area) => (
+                    {displayAreas.map((area) => (
                       <th
                         key={`wh-${area.id}`}
                         title={area.name}
@@ -745,13 +832,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                         </td>
                         {mebHoliday ? (
                           <td
-                            colSpan={areas.length}
+                            colSpan={displayAreas.length}
                             className="border border-slate-200 px-2 py-1.5 text-rose-700 font-bold"
                           >
                             🏛️ MEB RESMİ TATİL — {mebHoliday.title}
                           </td>
                         ) : (
-                          areas.map((area) => {
+                          displayAreas.map((area) => {
                             const a = findAssignment(plan.assignments, dStr, area.id);
                             const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
                             const ord = dutyOrdinalFor(ordinals, a?.teacherId, dStr, area.id);
@@ -781,6 +868,23 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   })}
                 </tbody>
               </table>
+              {!showOtherUnits && otherAreas.length > 0 && teacherView && viewerBlock && (
+                <div className="p-2 bg-slate-50 border-t border-slate-200 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOtherUnits(true);
+                      try {
+                        localStorage.setItem('nobetpro_show_other_units_v1', 'true');
+                      } catch {}
+                    }}
+                    className="text-xs font-bold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-1.5 py-1 px-3 rounded-lg hover:bg-indigo-50"
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    <span>Diğer birimlerin ({otherBlockLabels.join(', ')}) nöbet sütunlarını göster</span>
+                  </button>
+                </div>
+              )}
             </div>
             <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-[10px] text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>
@@ -805,6 +909,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const cells = monthCalendarCells(uniqueDates);
     return (
       <div className="no-print w-full space-y-3 font-sans">
+        {renderUnitAccordionBar()}
         {/* KİŞİSEL AYLIK NÖBET KARNESİ VE TAKVİM BUTONU */}
         {focusTeacher && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 via-white to-emerald-50 border border-indigo-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -898,7 +1003,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                         </p>
                       ) : (
                         <div className="mt-1 space-y-0.5">
-                          {areas.map((area) => {
+                          {displayAreas.map((area) => {
                             const a = findAssignment(plan.assignments, dStr, area.id);
                             const mine = !!focusTeacher && a?.teacherId === focusTeacher.id;
                             return (
@@ -933,11 +1038,20 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             </p>
             <p className="text-[10px] text-slate-500">Kim hangi gün nöbetçi (tüm kadro).</p>
           </div>
-          <div className="divide-y-2 divide-slate-200">
-            {(focusTeacher && focusTeacherOnly
-              ? rows.filter(({ teacher }) => teacher.id === focusTeacher.id)
-              : rows
-            ).map(({ teacher, duties }) => (
+          {(() => {
+            const isFiltered = !!viewerBlock && !isAdminViewer && teacherView;
+            const primaryRows = rows.filter(
+              ({ teacher }) => !isFiltered || teacherBlock(teacher) === viewerBlock || teacherBlock(teacher) === 'İdare'
+            );
+            const otherRows = rows.filter(
+              ({ teacher }) => isFiltered && teacherBlock(teacher) !== viewerBlock && teacherBlock(teacher) !== 'İdare'
+            );
+
+            const renderedPrimary = focusTeacher && focusTeacherOnly
+              ? primaryRows.filter(({ teacher }) => teacher.id === focusTeacher.id)
+              : primaryRows;
+
+            const renderTeacherRow = ({ teacher, duties }: (typeof rows)[0]) => (
               <div
                 key={`mt-${teacher.id}`}
                 className={`border-l-4 px-4 py-3 ${
@@ -981,8 +1095,51 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   </div>
                 )}
               </div>
-            ))}
-          </div>
+            );
+
+            return (
+              <>
+                <div className="divide-y-2 divide-slate-200">
+                  {renderedPrimary.map(renderTeacherRow)}
+                </div>
+
+                {/* DİĞER BİRİMLERİN ÖĞRETMENLERİ (AÇILIR MENÜ / AKORDİYON) */}
+                {otherRows.length > 0 && !focusTeacherOnly && (
+                  <div className="border-t-2 border-slate-200 bg-slate-50/60">
+                    <div className="p-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showOtherUnits;
+                          setShowOtherUnits(next);
+                          try {
+                            localStorage.setItem('nobetpro_show_other_units_v1', String(next));
+                          } catch {}
+                        }}
+                        className="w-full flex items-center justify-between p-3 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/70 transition-colors shadow-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Layers className="w-4 h-4 text-indigo-600" />
+                          <span className="text-xs font-bold text-slate-800">
+                            Diğer Birimlerin Öğretmenleri ({otherBlockLabels.join(', ')}) — {otherRows.length} Öğretmen
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-600">
+                          <span>{showOtherUnits ? 'Gizle' : 'Listeyi Aç'}</span>
+                          {showOtherUnits ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </div>
+                      </button>
+                    </div>
+                    {showOtherUnits && (
+                      <div className="divide-y-2 divide-slate-200 border-t border-slate-200 bg-white">
+                        {otherRows.map(renderTeacherRow)}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
     );
@@ -1933,6 +2090,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       {/* GÜN GÜN LİSTE — yönetici mobil görünümü + öğretmen "Günlük" sekmesi */}
       {(!teacherView || teacherViewMode === 'daily') && (
       <div className={`no-print w-full space-y-3 font-sans ${teacherView ? '' : 'md:hidden'}`}>
+        {teacherView && renderUnitAccordionBar()}
         <div className="rounded-2xl bg-white border border-slate-200 px-4 py-2.5">
           <p className="text-xs font-bold text-slate-700">📱 Gün Gün Nöbet Listesi</p>
           <p className="text-[11px] text-slate-400">
@@ -2013,7 +2171,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                       </p>
                     ) : (
                       <div className="space-y-1">
-                        {areas.map((area) => {
+                        {displayAreas.map((area) => {
                           const a = plan.assignments.find(
                             (x) => x.date === dStr && x.areaId === area.id
                           );
@@ -2045,6 +2203,21 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                             </div>
                           );
                         })}
+                        {!showOtherUnits && otherAreas.length > 0 && teacherView && viewerBlock && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowOtherUnits(true);
+                              try {
+                                localStorage.setItem('nobetpro_show_other_units_v1', 'true');
+                              } catch {}
+                            }}
+                            className="mt-1 text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                          >
+                            <ChevronDown className="w-3 h-3" />
+                            <span>Diğer birimlerin ({otherBlockLabels.join(', ')}) nöbetçilerini göster</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
