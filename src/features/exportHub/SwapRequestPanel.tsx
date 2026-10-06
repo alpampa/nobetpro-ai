@@ -297,19 +297,20 @@ export const SwapRequestPanel: React.FC<SwapRequestPanelProps> = ({
             </p>
 
             {adminTarget.status === 'pending_admin' ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   value={adminCode}
                   onChange={(e) => setAdminCode(e.target.value)}
                   inputMode="numeric"
                   placeholder="İdare onay kodu"
-                  className="h-9 w-44 rounded-lg border border-amber-300 bg-white px-2 text-[12px] font-bold text-slate-800"
+                  className="h-10 sm:h-9 w-full sm:w-44 rounded-lg border border-amber-300 bg-white px-3 sm:px-2 text-[12px] font-bold text-slate-800"
                 />
                 <Button
                   onClick={() => void handleAdminApprove()}
                   variant="success"
                   size="sm"
                   disabled={busy}
+                  className="w-full sm:w-auto h-10 sm:h-9"
                 >
                   ✅ Nöbet Değişimini Onayla
                 </Button>
