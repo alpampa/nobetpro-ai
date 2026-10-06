@@ -441,10 +441,10 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     );
   };
 
-  /** Telefon genişliğinde miyiz? (A4 sığdırma ve masaüstü tablosu ayrımı) */
-  const isNarrowScreen = viewportWidth < 768;
+  /** Ekran A4 kâğıt genişliğinden (~820px) dar mı? (A4 sığdırma ve masaüstü tablosu ayrımı) */
+  const isNarrowScreen = viewportWidth < (A4_PAGE_WIDTH_PX + 40);
   /** A4'ü ekrana sığdıran küçültme oranı (0.28 altına inmez; okunamayacak kadar küçültmez). */
-  const a4Scale = Math.min(1, Math.max(0.28, (viewportWidth - 40) / A4_PAGE_WIDTH_PX));
+  const a4Scale = Math.min(1, Math.max(0.28, (viewportWidth - 32) / A4_PAGE_WIDTH_PX));
   const a4ZoomStyle: React.CSSProperties | undefined =
     teacherView && isNarrowScreen && a4Fit ? { zoom: a4Scale } : undefined;
 
@@ -1159,31 +1159,31 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const activeTeachers = teachers.filter((t) => t.active);
 
     return (
-      <div className="no-print w-full space-y-4 font-sans animate-in fade-in duration-200">
+      <div className="no-print w-full max-w-full overflow-hidden space-y-4 font-sans animate-in fade-in duration-200">
         {/* İdare Başlık Kartı */}
-        <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-900 text-white p-5 shadow-xl border border-indigo-500/30">
+        <div className="w-full max-w-full rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-900 text-white p-4 sm:p-5 shadow-xl border border-indigo-500/30">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/30 text-indigo-200 text-[10px] font-black tracking-wider uppercase border border-indigo-400/40">
                 🏛️ Okul İdaresi Nöbet Denetim & İdare Masası
               </div>
-              <h2 className="text-xl font-black text-white tracking-tight">
+              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight break-words">
                 {school.okulAdi}
               </h2>
               <p className="text-xs text-indigo-200 font-medium">
                 {plan.title} • {formatDateTR(plan.startDate)} – {formatDateTR(plan.endDate)}
               </p>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
               <button
                 onClick={() => setTeacherViewMode('a4')}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20 flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/20 flex items-center gap-1.5 shadow-sm active:scale-95"
               >
                 📄 Resmî A4 Çizelge
               </button>
               <button
                 onClick={handlePrint}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md flex items-center gap-1.5 active:scale-95"
               >
                 🖨️ Yazdır / PDF
               </button>
@@ -1191,28 +1191,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           </div>
 
           {/* İdare KPI Kartları */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5 pt-4 border-t border-indigo-800/60">
-            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
-              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Bugünkü Nöbetçi Md. Yrd.</span>
-              <p className="text-sm font-black text-white mt-1 truncate">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 mt-4 sm:mt-5 pt-3.5 sm:pt-4 border-t border-indigo-800/60">
+            <div className="bg-white/10 rounded-xl p-2.5 sm:p-3 border border-white/10 backdrop-blur-sm min-w-0">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block truncate">Bugünkü Nöbetçi Md. Yrd.</span>
+              <p className="text-xs sm:text-sm font-black text-white mt-1 truncate">
                 👔 {todayVpName || school.mudurYrdAdi || 'Belirtilmedi'}
               </p>
             </div>
-            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
-              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Bugün Nöbetçi Öğretmen</span>
-              <p className="text-sm font-black text-white mt-1">
+            <div className="bg-white/10 rounded-xl p-2.5 sm:p-3 border border-white/10 backdrop-blur-sm min-w-0">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block truncate">Bugün Nöbetçi Öğretmen</span>
+              <p className="text-xs sm:text-sm font-black text-white mt-1 truncate">
                 🛡️ {todayAssignments.length} Personel
               </p>
             </div>
-            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
-              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Aktif Nöbet Kadrosu</span>
-              <p className="text-sm font-black text-white mt-1">
+            <div className="bg-white/10 rounded-xl p-2.5 sm:p-3 border border-white/10 backdrop-blur-sm min-w-0">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block truncate">Aktif Nöbet Kadrosu</span>
+              <p className="text-xs sm:text-sm font-black text-white mt-1 truncate">
                 👥 {activeTeachers.length} Öğretmen
               </p>
             </div>
-            <div className="bg-white/10 rounded-xl p-3 border border-white/10 backdrop-blur-sm">
-              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block">Planlanan Toplam Görev</span>
-              <p className="text-sm font-black text-white mt-1">
+            <div className="bg-white/10 rounded-xl p-2.5 sm:p-3 border border-white/10 backdrop-blur-sm min-w-0">
+              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-wider block truncate">Planlanan Görev / Alan</span>
+              <p className="text-xs sm:text-sm font-black text-white mt-1 truncate">
                 📊 {plan.assignments.length} Görev / {areas.length} Alan
               </p>
             </div>
@@ -1220,15 +1220,15 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
 
         {/* Canlı Nöbet Denetimi (Bugünün Nöbetçileri) */}
-        <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+        <div className="w-full max-w-full rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+          <div className="bg-slate-50 px-3.5 sm:px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 truncate">
                 Bugünün Canlı Nöbet Denetimi ({formatDateTR(todayIso)} • {getDayNameTR(todayIso)})
               </h3>
             </div>
-            <span className="text-[11px] font-bold text-slate-500">
+            <span className="text-[11px] font-bold text-slate-500 shrink-0">
               {todayAssignments.length > 0
                 ? `${todayAssignments.length} Görevli`
                 : [0, 6].includes(new Date().getDay()) && !plan.includeWeekends
@@ -1244,9 +1244,9 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               </div>
             ) : (
               todayAssignments.map((a) => (
-                <div key={a.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                <div key={a.id} className="p-3 sm:p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                    <p className="text-xs font-black text-slate-900 flex items-center gap-1.5 flex-wrap">
                       <span>{a.teacherName}</span>
                       {a.teacherRole && a.teacherRole !== 'Öğretmen' && (
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold border border-indigo-100">
@@ -1259,7 +1259,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                     </p>
                   </div>
                   <div className="shrink-0 flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                    <span className="px-2 sm:px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
                       ✓ Nöbet Yerinde
                     </span>
                   </div>
@@ -1270,17 +1270,20 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
 
         {/* İdareye Özel: Kadro Dağılımı ve Nöbet Yükü Tablosu */}
-        <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+        <div className="w-full max-w-full rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+          <div className="bg-slate-50 px-3.5 sm:px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 truncate">
               📊 Kadro Nöbet Dağılımı ve Dönem İcmali (İdare Denetim Raporu)
             </h3>
-            <span className="text-[11px] font-bold text-indigo-600">
+            <span className="text-[11px] font-bold text-indigo-600 shrink-0">
               {activeTeachers.length} Personel
             </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div
+            className="w-full max-w-full overflow-x-auto touch-pan-x"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
+            <table className="w-full min-w-[580px] text-left text-xs">
               <thead className="bg-slate-100/70 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px]">
                 <tr>
                   <th className="py-2.5 px-3 w-8">No</th>
@@ -1300,12 +1303,12 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   return (
                     <tr key={t.id} className={`hover:bg-slate-50/70 ${isVp ? 'bg-indigo-50/30' : ''}`}>
                       <td className="py-2.5 px-3 text-slate-400 font-bold">{idx + 1}</td>
-                      <td className="py-2.5 px-3 font-bold text-slate-900">
+                      <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
                         {isVp && <span className="mr-1">👔</span>}
                         {t.name}
                       </td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-600">{t.sinifSube || '-'}</td>
-                      <td className="py-2.5 px-3 text-slate-500">{t.branch}</td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-600 whitespace-nowrap">{t.sinifSube || '-'}</td>
+                      <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{t.branch}</td>
                       <td className="py-2.5 px-3 text-center font-bold text-indigo-700">
                         {duties.length}
                       </td>
@@ -1315,7 +1318,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                       <td className="py-2.5 px-3 text-center font-black text-slate-900">
                         {duties.length}
                       </td>
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
                           {t.fixedBlock || t.role}
                         </span>
@@ -1329,8 +1332,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
         </div>
 
         {/* Haftalık İdareci Rotasyonu */}
-        <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-3 border-b border-slate-200">
+        <div className="w-full max-w-full rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+          <div className="bg-slate-50 px-3.5 sm:px-4 py-3 border-b border-slate-200">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
               👔 Haftalık Nöbetçi İdareci Takvimi
             </h3>
@@ -1339,17 +1342,17 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             {weekGroups.map((g) => {
               const vpName = getDutyVicePrincipalName(g.startDate, teachers, plan.assignments, school.mudurYrdAdi);
               return (
-                <div key={`vp-wk-${g.weekIndex}`} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50">
-                  <div>
-                    <p className="text-xs font-black text-slate-900">
+                <div key={`vp-wk-${g.weekIndex}`} className="p-3 sm:p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 truncate">
                       📌 {g.weekIndex}. Hafta ({formatDateTR(g.startDate)} – {formatDateTR(g.endDate)})
                     </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
+                    <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                       İdari nöbet ve denetim sorumlusu
                     </p>
                   </div>
-                  <div className="text-right">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-50 text-indigo-900 font-extrabold text-xs border border-indigo-200">
+                  <div className="text-right shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-indigo-50 text-indigo-900 font-extrabold text-xs border border-indigo-200">
                       👔 {vpName || singleVpName || '-'}
                     </span>
                   </div>

@@ -130,15 +130,17 @@
 /* görünümünde A4 önizleme küçük ekranda gizlenir; yerine gün gün mobil    */
 /* kart listesi gösterilir. Yalnızca `screen` medyasında geçerlidir →      */
 /* yazdırma/PDF çıktısı AYNEN A4 kalır.                                    */
+@media screen {
+  .teacher-mobile-hide-a4:not(.pdf-capturing) {
+    display: none !important;
+  }
+}
+
 @media screen and (max-width: 767px) {
   html, body {
     overflow-x: hidden;
     width: 100%;
     -webkit-text-size-adjust: 100%;
-  }
-
-  .teacher-mobile-hide-a4 {
-    display: none !important;
   }
 
   /* PDF indirme sırasında A4 blokları html2canvas ile görüntülenebilsin diye
