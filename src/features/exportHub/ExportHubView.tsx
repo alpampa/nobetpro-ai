@@ -394,16 +394,16 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   const renderUnitAccordionBar = () => {
     if (!teacherView || !viewerBlock || isAdminViewer || otherAreas.length === 0) return null;
     return (
-      <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-white border border-slate-200 p-3 shadow-xs">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="no-print mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl bg-white border border-slate-200 p-2.5 sm:p-3 shadow-xs">
+        <div className="flex items-center justify-between sm:justify-start gap-2">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
             <School className="w-3.5 h-3.5 text-indigo-600" />
             Biriminiz: {viewerBlock}
           </span>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[10px] sm:text-[11px] text-slate-500">
             {showOtherUnits
-              ? 'Tüm okul birimlerinin nöbetleri gösteriliyor.'
-              : `Yalnızca ${viewerBlock} birimi nöbetleri listelenmektedir.`}
+              ? 'Tüm birimler açık'
+              : `Yalnızca ${viewerBlock}`}
           </span>
         </div>
         <button
@@ -415,7 +415,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               localStorage.setItem('nobetpro_show_other_units_v1', String(next));
             } catch {}
           }}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
+          className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
             showOtherUnits
               ? 'bg-slate-800 text-white hover:bg-slate-700'
               : 'bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100'
@@ -431,7 +431,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           ) : (
             <>
               <Eye className="w-3.5 h-3.5" />
-              <span>Diğer Birimlerin Nöbetleri ({otherBlockLabels.join(', ')})</span>
+              <span className="sm:hidden">Diğer Birimler ({otherBlockLabels.join(', ')})</span>
+              <span className="hidden sm:inline">Diğer Birimlerin Nöbetleri ({otherBlockLabels.join(', ')})</span>
               <ChevronDown className="w-3.5 h-3.5 ml-0.5" />
             </>
           )}
@@ -1976,10 +1977,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
 
       {/* ÖĞRETMEN GÖRÜNÜM SEÇİCİ — Günlük / Haftalık / Aylık / Benim / Resmî A4
           TELEFON: 5 eşit kutu tek satır (kaydırmasız) + alt satırda tam genişlik "Ben kimim?".
-          MASAÜSTÜ: tek satırda etiketli düğmeler + sağda seçici. */}
+      {/* ÖĞRETMEN GÖRÜNÜM SEÇİCİ — Günlük / Haftalık / Aylık / Benim / Resmî A4 */}
       {teacherView && (
-        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 px-3 py-2.5 font-sans space-y-2">
-          <div className="grid grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
+        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 p-2.5 sm:p-3 font-sans space-y-2.5 shadow-xs">
+          {/* Mobil & Masaüstü Tab Bar */}
+          <div className="grid grid-cols-5 gap-1 sm:gap-2">
             {getTeacherViewTabs(isAdminViewer).map((tab) => {
               const active = teacherViewMode === tab.id;
               return (
@@ -1988,23 +1990,27 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   onClick={() => setTeacherViewMode(tab.id)}
                   aria-pressed={active}
                   title={tab.label}
-                  className={`rounded-lg border px-1 py-1.5 font-bold transition-colors sm:px-3 sm:py-1.5 sm:text-[11px] ${
+                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl font-bold transition-all min-h-[48px] sm:min-h-[40px] sm:flex-row sm:gap-1.5 ${
                     active
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'bg-indigo-600 border border-indigo-600 text-white shadow-sm ring-2 ring-indigo-200'
+                      : 'bg-slate-50 border border-slate-200/90 text-slate-700 hover:bg-slate-100 active:bg-slate-200'
                   }`}
                 >
-                  <span className="block text-sm leading-none sm:hidden">{tab.icon}</span>
-                  <span className="block text-[9px] leading-tight sm:hidden">{tab.short}</span>
-                  <span className="hidden sm:block">{tab.label}</span>
+                  <span className="text-base sm:text-sm leading-none">{tab.icon}</span>
+                  <span className="text-[10px] sm:text-xs leading-tight mt-1 sm:mt-0 font-extrabold sm:font-bold">
+                    <span className="sm:hidden">{tab.short}</span>
+                    <span className="hidden sm:inline">{tab.label.replace(/^[^\s]+\s*/, '')}</span>
+                  </span>
                 </button>
               );
             })}
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-100">
-            <div className="flex items-center gap-2">
+
+          {/* Kimlik Seçimi ve Odak Butonları */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <label className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                👤 Ben kimim?
+                👤 Kimlik:
               </label>
               <select
                 value={myTeacherId}
@@ -2020,7 +2026,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                     /* yoksay — yalnızca kolaylık */
                   }
                 }}
-                className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 sm:max-w-[220px]"
+                className="h-9 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 sm:max-w-[240px]"
               >
                 <option value="">Adınızı seçin (opsiyonel)</option>
                 <option value="okul-idaresi" className="font-extrabold text-indigo-700 bg-indigo-50">
@@ -2034,13 +2040,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               </select>
             </div>
 
-            {/* KİŞİSEL ODAK VE FİLTRELEME BUTONLARI */}
+            {/* KİŞİSEL ODAK VE FİLTRELEME BUTONLARI (Mobilde tam genişlik 2 eşit sütun) */}
             {focusTeacher && (
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
+              <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setFocusTeacherOnly(true)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 ${
+                  className={`py-1.5 px-3 rounded-lg text-[10px] sm:text-xs font-black transition-all flex items-center justify-center gap-1 ${
                     focusTeacherOnly
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -2052,14 +2058,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                 <button
                   type="button"
                   onClick={() => setFocusTeacherOnly(false)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 ${
+                  className={`py-1.5 px-3 rounded-lg text-[10px] sm:text-xs font-black transition-all flex items-center justify-center gap-1 ${
                     !focusTeacherOnly
                       ? 'bg-white text-indigo-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                   title="Tüm personelin görevlerini gösterir ve sizi renklendirir"
                 >
-                  🏫 Tüm Okul (Beni Vurgula)
+                  🏫 Tüm Okul (Vurgula)
                 </button>
               </div>
             )}
@@ -2230,18 +2236,44 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
       </div>
       )}
 
-      {/* ÖĞRETMEN — TELEFONDA A4'E SIĞDIRMA (zoom) */}
+      {/* ÖĞRETMEN — TELEFONDA A4'E SIĞDIRMA / MOBİL PANEL */}
       {teacherView && teacherViewMode === 'a4' && isNarrowScreen && (
-        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 px-3 py-2.5 font-sans flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold text-slate-600">
-            📄 Resmî A4 — {a4Fit ? 'ekrana sığdırıldı' : 'tam boyut'}
-          </span>
-          <button
-            onClick={() => setA4Fit((v) => !v)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
-          >
-            {a4Fit ? '↔️ Tam boyut (kaydır)' : '🔍 Ekrana sığdır'}
-          </button>
+        <div className="no-print w-full rounded-2xl bg-white border border-slate-200 p-3 font-sans space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-black text-slate-900">📄 Resmî MEB A4 Çizelgesi</p>
+              <p className="text-[10px] text-slate-500 font-medium">
+                {a4Fit ? 'Ekrana sığdırıldı (özet önizleme)' : 'Orijinal boyut (sağa-sola kaydırarak okuyun)'}
+              </p>
+            </div>
+            <button
+              onClick={() => setA4Fit((v) => !v)}
+              className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 active:scale-95 transition-all shadow-xs"
+            >
+              {a4Fit ? '↔️ Tam Boyut (Kaydır)' : '🔍 Ekrana Sığdır'}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-100">
+            <Button
+              onClick={handleDownloadPdf}
+              disabled={exportingPdf}
+              variant="outline"
+              size="sm"
+              icon={<Download className="w-3.5 h-3.5 text-indigo-600" />}
+              className="w-full justify-center text-xs font-bold"
+            >
+              {exportingPdf ? 'İndiriliyor…' : '📥 PDF İndir'}
+            </Button>
+            <Button
+              onClick={handlePrint}
+              variant="outline"
+              size="sm"
+              icon={<Printer className="w-3.5 h-3.5" />}
+              className="w-full justify-center text-xs font-bold"
+            >
+              🖨️ Yazdır
+            </Button>
+          </div>
         </div>
       )}
 
@@ -2260,12 +2292,13 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           Öğretmen görünümünde küçük ekranda gizlenir (yerine mobil kart listesi gelir);
           yazdırmada A4 olarak aynen basılır. Telefonda `a4-fit-scale` ile ekrana sığdırılır. */}
       <div
-        className={`bg-slate-200/70 p-4 md:p-8 rounded-3xl overflow-x-auto ${
+        className={`w-full max-w-full rounded-2xl md:rounded-3xl overflow-x-auto p-2 sm:p-4 md:p-8 bg-slate-200/80 ${
           teacherView && teacherViewMode !== 'a4' ? 'teacher-mobile-hide-a4' : ''
         }`}
+        style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}
       >
         <div
-          className="a4-fit-scale mx-auto flex w-fit flex-col items-center gap-8"
+          className="a4-fit-scale mx-auto flex w-fit flex-col items-center gap-6 md:gap-8"
           style={a4ZoomStyle}
         >
         {/* SAYFA 1: RESMİ MEB NÖBET ÇİZELGESİ */}

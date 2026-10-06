@@ -131,6 +131,12 @@
 /* kart listesi gösterilir. Yalnızca `screen` medyasında geçerlidir →      */
 /* yazdırma/PDF çıktısı AYNEN A4 kalır.                                    */
 @media screen and (max-width: 767px) {
+  html, body {
+    overflow-x: hidden;
+    width: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+
   .teacher-mobile-hide-a4 {
     display: none !important;
   }
