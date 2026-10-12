@@ -968,7 +968,7 @@ export const App: React.FC = () => {
     };
 
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col items-center pt-4 pb-24 sm:py-6 px-3 sm:px-4 font-serif print:pb-0 print:pt-0">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-100 flex flex-col items-center pt-4 pb-24 sm:py-6 px-3 sm:px-4 font-serif print:pb-0 print:pt-0">
         {/* PDF hazırlanırken gösterilen örtü (yazdırmada çıkmaz) */}
         {isPdfBusy && (
           <div className="no-print fixed inset-0 z-50 bg-white/95 flex items-center justify-center font-sans">
@@ -1027,7 +1027,7 @@ export const App: React.FC = () => {
         </div>
 
         {/* Sadece Resmi MEB Çizelgesi Raporunu Göster */}
-        <div className="w-full flex justify-center">
+        <div className="w-full max-w-full min-w-0 flex justify-center">
           <ExportHubView
             school={view.school}
             plan={view.plan}
