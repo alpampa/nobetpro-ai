@@ -92,14 +92,20 @@ tests/alan-rotasyon-diag.cjs
 tests/cift-nobet-diag.cjs
 tests/rules-guard.test.cjs
 
+# giriş (Google) bekçi testi çıktısı
+tests/auth.test.cjs
+
+# kaos & kirli veri bekçi testi çıktısı
+tests/chaos-fuzz.test.cjs
+
+# bulut senkron bekçi testi çıktısı
+tests/cloud-sync.test.cjs
+
 # paylaşım testi çıktısı
 tests/share.test.cjs
 
 # görünüm testi çıktısı
 tests/views.test.cjs
-
-# giriş (Google) bekçi testi çıktısı
-tests/auth.test.cjs
 
 # Zed editör yerel ayarları (ajan izinleri)
 .zed/
