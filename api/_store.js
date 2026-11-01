@@ -58,9 +58,33 @@ export async function readRepoJson(path) {
     });
     if (!res.ok) return null;
     const body = await res.json();
-    if (!body?.content) return null;
+    // 1 MB üstü dosyada content boş gelir -> sha ile Blobs API uzerinden oku.
+    if (!body?.content) {
+      const blobText = await readBlobText(body?.sha);
+      return blobText ? JSON.parse(blobText) : null;
+    }
     const text = Buffer.from(String(body.content).replace(/\s/g, ''), 'base64').toString('utf8');
     return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Git Blobs API'sinden dosya içeriğini okur.
+ * NEDEN: Contents API 1 MB üstü dosyalarda content alanını BOŞ döndürür.
+ * Bu yüzden 1,1 MB'lık gerçek okul verisi okunamıyor, uygulama "bulutta veri yok"
+ * sanıp gömülü ÖRNEK kadroya düşüyordu. Blobs API 100 MB'a kadar destekler.
+ */
+async function readBlobText(sha) {
+  if (!TOKEN || !sha) return null;
+  try {
+    const url = `${API_ROOT}/repos/${OWNER}/${REPO}/git/blobs/${sha}`;
+    const res = await fetch(url, { headers: headers() });
+    if (!res.ok) return null;
+    const body = await res.json();
+    if (!body || !body.content) return null;
+    return Buffer.from(String(body.content).replace(/\s/g, ''), 'base64').toString('utf8');
   } catch {
     return null;
   }
@@ -135,7 +159,11 @@ export async function readShare(id) {
     });
     if (!res.ok) return null;
     const body = await res.json();
-    if (!body?.content) return null;
+    // 1 MB üstü dosyada content boş gelir -> sha ile Blobs API uzerinden oku.
+    if (!body?.content) {
+      const blobText = await readBlobText(body?.sha);
+      return blobText ? JSON.parse(blobText) : null;
+    }
     const text = Buffer.from(String(body.content).replace(/\s/g, ''), 'base64').toString('utf8');
     return JSON.parse(text);
   } catch {
