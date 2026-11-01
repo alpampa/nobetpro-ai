@@ -194,6 +194,16 @@ export const App: React.FC = () => {
       }
     };
     window.addEventListener('hashchange', handleHashChange);
+
+    // Eski oturum / kimlik doğrulama kalıntılarını temizle (kullanıcı verilerine dokunulmaz)
+    try {
+      window.localStorage.removeItem('nobetpro_ai_admin_session_v1');
+      window.localStorage.removeItem('nobetpro_ai_google_client_id_v1');
+      window.localStorage.removeItem('nobetpro_ai_firebase_config_v1');
+    } catch {
+      /* yoksay */
+    }
+
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
