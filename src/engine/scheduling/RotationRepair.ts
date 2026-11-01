@@ -1852,6 +1852,11 @@ export function repairPlanRotations(
      * nöbet gelmez" kuralı sağlanır ve Ekim'de çift nöbet tutan Kasım'da sona düşer.
      */
     const lastDoubleSeen = new Map<string, string>();
+    teachers.forEach((t) => {
+      if (t.lastDoubleDutyDate) {
+        lastDoubleSeen.set(t.id, t.lastDoubleDutyDate);
+      }
+    });
     if (savedPlans && savedPlans.length > 0 && assignments.length > 0) {
       const firstDate = assignments
         .map((a) => a.date)
@@ -2006,18 +2011,22 @@ export function repairPlanRotations(
               const countA = doubleTotal.get(a) || 0;
               const countB = doubleTotal.get(b) || 0;
               if (countA !== countB) return countA - countB;
-              // 2) Sınıf seviyesi hiyerarşisi (4 -> 3 -> 2 -> 1)
+              // 2) Toplam geçmiş çift nöbet sayısı (az olan önde)
               const tA = teacherMap.get(a);
               const tB = teacherMap.get(b);
+              const pastA = tA?.totalPastDoubleDuties || 0;
+              const pastB = tB?.totalPastDoubleDuties || 0;
+              if (pastA !== pastB) return pastA - pastB;
+              // 3) FIFO KUYRUĞU: en erken/ hiç çift nöbet tutmamış önde, en son tutan sonda.
+              const fa = fifoRankOf(a);
+              const fb = fifoRankOf(b);
+              if (fa !== fb) return fa - fb;
+              // 4) Eşitlik durumunda sınıf seviyesi hiyerarşisi (4 -> 3 -> 2 -> 1)
               if (tA && tB && block === 'İlkokul') {
                 const gA = getGradeLevel(tA);
                 const gB = getGradeLevel(tB);
                 if (gA !== gB) return gB - gA;
               }
-              // 3) FIFO KUYRUĞU: en erken/ hiç çift nöbet tutmamış önde, en son tutan sonda.
-              const fa = fifoRankOf(a);
-              const fb = fifoRankOf(b);
-              if (fa !== fb) return fa - fb;
               return 0;
             });
 

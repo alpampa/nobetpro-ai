@@ -523,10 +523,13 @@ export class ConstraintSolver {
         let rem = blkSlotCount % blkTeachers.length;
         [...blkTeachers]
           .sort((a, b) => {
-            const doubleDiff = (a.totalPastDoubleDuties || 0) - (b.totalPastDoubleDuties || 0);
-            if (doubleDiff !== 0) return doubleDiff;
             const pastDiff = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
             if (pastDiff !== 0) return pastDiff;
+            const doubleDiff = (a.totalPastDoubleDuties || 0) - (b.totalPastDoubleDuties || 0);
+            if (doubleDiff !== 0) return doubleDiff;
+            const dateA = a.lastDoubleDutyDate ? new Date(a.lastDoubleDutyDate + 'T00:00:00').getTime() : 0;
+            const dateB = b.lastDoubleDutyDate ? new Date(b.lastDoubleDutyDate + 'T00:00:00').getTime() : 0;
+            if (dateA !== dateB) return dateA - dateB;
             if (blk === 'İlkokul') {
               const gradeDiff = getGradeLevel(b) - getGradeLevel(a);
               if (gradeDiff !== 0) return gradeDiff;
@@ -603,6 +606,11 @@ export class ConstraintSolver {
      * Geçmiş (onaylanmış) planlardan tohumlanır → Ekim'de çift nöbet tutan Kasım'da sona düşer.
      */
     const lastDoubleDate: Record<string, string> = {};
+    for (const t of validTeachers) {
+      if (t.lastDoubleDutyDate) {
+        lastDoubleDate[t.id] = t.lastDoubleDutyDate;
+      }
+    }
 
     // --- GEÇMİŞ ONAYLI PLANLARDAN ÇİFT NÖBET BİLGİSİNİ YÜKLE (G9 için zorunlu) ---
     // Yeni plan üretilirken, daha önce onaylanmış planlardaki çift nöbet bilgisi bilinmezse
@@ -704,24 +712,21 @@ export class ConstraintSolver {
 
       const doubleDutyRank = (t: Teacher): number => {
         const isDouble = (weekCount[t.id] || 0) >= 1;
-        const consecutive = consecutiveDoublePenalty(t) * 1_000_000_000;
-        const isSecondDutyPenalty = isDouble ? 100_000_000 : 0;
+        const consecutive = consecutiveDoublePenalty(t) * 10_000_000_000;
+        const isSecondDutyPenalty = isDouble ? 1_000_000_000 : 0;
         // 1) AY İÇİ ADALET (1. Tur bitmeden kimseye 2. tur verilemez):
-        // Bu planda (ayda) daha önce çift nöbet almış olan öğretmen, bu planda henüz hiç
-        // çift nöbet almamış adaylar varken 2. kez çift nöbet alamaz!
-        const planDoubles = isDouble ? (planDoubleDutiesCount[t.id] || 0) * 300_000_000 : 0;
+        const planDoubles = isDouble ? (planDoubleDutiesCount[t.id] || 0) * 100_000_000 : 0;
         // 2) DÖNGÜ KİLİDİ: Herkes 1. tur çift nöbetini tamamlamadan kimse 2. tura geçemez.
-        // Çift nöbet sayısı az olan öğretmen 50 milyon puan öne geçer.
-        const cyclePenalty = (doubleDutyCount[t.id] || 0) * 50_000_000;
-        // 3) İLKOKUL ÇİFT NÖBET HİYERARŞİSİ (4 -> 3 -> 2 -> 1): 4. sınıflar en önde.
-        const gradeRank = (4 - getGradeLevel(t)) * 100_000;
-        // 4) FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde).
-        const lastDouble = lastDoubleDate[t.id];
+        const cyclePenalty = (doubleDutyCount[t.id] || 0) * 10_000_000;
+        // 3) FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde, en eski tutan önde).
+        const lastDouble = lastDoubleDate[t.id] || t.lastDoubleDutyDate;
         const fifo = lastDouble ? new Date(lastDouble + 'T00:00:00').getTime() / 86400000 : 0;
-        const fifoRank = Math.round(fifo) * 10;
+        const fifoRank = Math.round(fifo) * 100;
+        // 4) İLKOKUL ÇİFT NÖBET HİYERARŞİSİ (4 -> 3 -> 2 -> 1): Eşitlik durumunda 4. sınıflar en önde.
+        const gradeRank = (4 - getGradeLevel(t)) * 10;
         // Kümülatif toplam nöbet yükü dengesi:
-        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000;
-        return consecutive + isSecondDutyPenalty + planDoubles + cyclePenalty + gradeRank + fifoRank + cumulative;
+        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 100_000;
+        return consecutive + isSecondDutyPenalty + planDoubles + cyclePenalty + cumulative + fifoRank + gradeRank;
       };
 
 
@@ -932,7 +937,6 @@ export class ConstraintSolver {
         assign(t, slot);
         fixedAreaSlots.add(slot.key);
       });
-
 
 
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
