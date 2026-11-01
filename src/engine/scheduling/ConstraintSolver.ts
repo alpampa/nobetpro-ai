@@ -281,16 +281,43 @@ export class ConstraintSolver {
     if (options.savedPlans) {
       const published = options.savedPlans.filter((p) => p.status === 'published');
       const allPast: DutyAssignment[] = [];
-      published.forEach((p) => allPast.push(...p.assignments));
+      published.forEach((p) => allPast.push(...(p.assignments || [])));
       allPast.sort((a, b) => a.date.localeCompare(b.date));
+      const pastDutiesCount: Record<string, number> = {};
+      const pastWeekDutyCount: Record<string, Record<string, number>> = {};
+      const pastWeekLastDate: Record<string, Record<string, string>> = {};
+
       allPast.forEach((a) => {
-        if (a.teacherId && a.date < options.startDate) {
+        if (a.teacherId && a.teacherId !== 'unassigned' && a.date < options.startDate) {
           lastAssignedAreaId[a.teacherId] = a.areaId;
           const area = areas.find((ar) => ar.id === a.areaId);
           if (area) lastAssignedAreaType[a.teacherId] = area.areaType || '';
           lastDutyDate[a.teacherId] = a.date;
+
+          pastDutiesCount[a.teacherId] = (pastDutiesCount[a.teacherId] || 0) + 1;
+          const dt = new Date(a.date + 'T00:00:00');
+          const wkKey = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+          if (!pastWeekDutyCount[a.teacherId]) pastWeekDutyCount[a.teacherId] = {};
+          pastWeekDutyCount[a.teacherId][wkKey] = (pastWeekDutyCount[a.teacherId][wkKey] || 0) + 1;
+          if (!pastWeekLastDate[a.teacherId]) pastWeekLastDate[a.teacherId] = {};
+          const prevLast = pastWeekLastDate[a.teacherId][wkKey];
+          if (!prevLast || a.date > prevLast) pastWeekLastDate[a.teacherId][wkKey] = a.date;
         }
       });
+
+      for (const t of validTeachers) {
+        if (pastDutiesCount[t.id] !== undefined) {
+          t.totalPastDuties = pastDutiesCount[t.id];
+        }
+        if (pastWeekDutyCount[t.id]) {
+          const sortedWeeks = Object.keys(pastWeekDutyCount[t.id]).sort();
+          const doubleWeeks = sortedWeeks.filter((w) => (pastWeekDutyCount[t.id][w] || 0) >= 2);
+          t.totalPastDoubleDuties = doubleWeeks.length;
+          if (doubleWeeks.length > 0) {
+            t.lastDoubleDutyDate = pastWeekLastDate[t.id]?.[doubleWeeks[doubleWeeks.length - 1]] || '';
+          }
+        }
+      }
     }
 
     const requiredGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
@@ -717,16 +744,17 @@ export class ConstraintSolver {
         // 1) AY İÇİ ADALET (1. Tur bitmeden kimseye 2. tur verilemez):
         const planDoubles = isDouble ? (planDoubleDutiesCount[t.id] || 0) * 100_000_000 : 0;
         // 2) DÖNGÜ KİLİDİ: Herkes 1. tur çift nöbetini tamamlamadan kimse 2. tura geçemez.
-        const cyclePenalty = (doubleDutyCount[t.id] || 0) * 10_000_000;
-        // 3) FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde, en eski tutan önde).
+        const cyclePenalty = (doubleDutyCount[t.id] || 0) * 1_000_000_000_000;
+        // 3) KÜMÜLATİF NÖBET YÜKÜ DENGESİ: Geçmiş + dönem toplam nöbeti az olan öğretmen daima öne alınır.
+        const cumulativeRank = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 100_000_000;
+        // 4) FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde, en eski tutan önde).
         const lastDouble = lastDoubleDate[t.id] || t.lastDoubleDutyDate;
         const fifo = lastDouble ? new Date(lastDouble + 'T00:00:00').getTime() / 86400000 : 0;
-        const fifoRank = Math.round(fifo) * 100;
-        // 4) İLKOKUL ÇİFT NÖBET HİYERARŞİSİ (4 -> 3 -> 2 -> 1): Eşitlik durumunda 4. sınıflar en önde.
-        const gradeRank = (4 - getGradeLevel(t)) * 10;
-        // Kümülatif toplam nöbet yükü dengesi:
-        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 100_000;
-        return consecutive + isSecondDutyPenalty + planDoubles + cyclePenalty + cumulative + fifoRank + gradeRank;
+        // FIFO sırası (gün bazlı): en eski çift nöbet tutan önceliklidir
+        const fifoRank = fifo > 0 ? Math.round(fifo) * 100 : 0;
+        // 5) İLKOKUL ÇİFT NÖBET HİYERARŞİSİ (4 -> 3 -> 2 -> 1): Yalnızca geçmiş çift nöbeti olmayanlar için (Eylül başı)
+        const gradeRank = fifo === 0 ? (4 - getGradeLevel(t)) * 10 : (4 - getGradeLevel(t));
+        return consecutive + isSecondDutyPenalty + planDoubles + cyclePenalty + cumulativeRank + fifoRank + gradeRank;
       };
 
 
@@ -938,6 +966,89 @@ export class ConstraintSolver {
         fixedAreaSlots.add(slot.key);
       });
 
+
+      const canTakeDouble = (t: Teacher): boolean => {
+        if (t.doubleDutyExempt) return false;
+        const days = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
+        const monFriOk = monFriExempt.has(t.id);
+        for (let i = 0; i < days.length; i += 1) {
+          for (let j = i + 1; j < days.length; j += 1) {
+            if (Math.abs(days[i] - days[j]) < 2) continue;
+            if (Math.min(days[i], days[j]) === 1 && Math.max(days[i], days[j]) === 5 && !monFriOk) continue;
+            return true;
+          }
+        }
+        return false;
+      };
+
+      // FAZ 0D — ÇİFT NÖBET ÖNCELİKLİ ÇİFTLİ YERLEŞTİRME (FIFO KUYRUĞU)
+      // -------------------------------------------------------------
+      // Haftalık yuva sayısı kadroyu aşıyorsa (ör. 10 yuva / 7 veya 8 öğretmen),
+      // çift nöbet alacak öğretmenler kuyruk sırasına (FIFO: en eski çift nöbet tutan) göre
+      // belirlenir. Bu öğretmenlerin 2 nöbeti, gün çakışması veya ardışık gün kilitlenmesini
+      // önlemek için uyumlu gün ÇİFTLERİ (Mon+Wed, Tue+Thu vb.) halinde öncelikli yerleştirilir.
+      const blocksWithExcess = Array.from(new Set(validTeachers.map((t) => blockKeyOfTeacher(t))));
+      blocksWithExcess.forEach((blk) => {
+        if (blk === 'İdare') return;
+        const blkTeachers = validTeachers.filter((t) => blockKeyOfTeacher(t) === blk);
+        const blkSlots = weekSlots.filter((s) => !slotTeacher[s.key] && blockKeyOfArea(s.area) === blk);
+        const unassignedTeachers = blkTeachers.filter((t) => (weekCount[t.id] || 0) === 0);
+        const neededDoubles = blkSlots.length - unassignedTeachers.length;
+        if (neededDoubles <= 0) return;
+
+        // Çift nöbet adaylarını FIFO ve kural sırasına göre diz
+        const candidates = blkTeachers
+          .filter((t) => canTakeDouble(t) && (doubleDutyLastWeek[t.id] !== prevWeekKey) && (weekCount[t.id] || 0) === 0)
+          .sort((a, b) => doubleDutyRank(a) - doubleDutyRank(b));
+
+        const targetDoubles = candidates.slice(0, neededDoubles);
+        targetDoubles.forEach((t) => {
+          if ((weekCount[t.id] || 0) > 0) return;
+          const openForBlock = weekSlots.filter((s) => !slotTeacher[s.key] && blockKeyOfArea(s.area) === blk);
+          let bestPair: [Slot, Slot] | null = null;
+          let bestScore = -Infinity;
+
+          for (let i = 0; i < openForBlock.length; i++) {
+            const s1 = openForBlock[i];
+            if (!canAssign(t, s1, { ignoreAreaRotation: true })) continue;
+
+            for (let j = i + 1; j < openForBlock.length; j++) {
+              const s2 = openForBlock[j];
+              if (!canAssign(t, s2, { ignoreAreaRotation: true })) continue;
+              // Aynı gün olamaz
+              if (s1.dateStr === s2.dateStr) continue;
+              // Ardışık gün olamaz
+              if (Math.abs(s1.dayOfWeek - s2.dayOfWeek) < 2) continue;
+              // Pzt + Cuma yasak
+              if (Math.min(s1.dayOfWeek, s2.dayOfWeek) === 1 && Math.max(s1.dayOfWeek, s2.dayOfWeek) === 5 && !monFriExempt.has(t.id)) continue;
+              // Aynı alana iki nöbet olamaz (çok alanlı birimlerde)
+              if (s1.area.id === s2.area.id) continue;
+
+              const minD = Math.min(s1.dayOfWeek, s2.dayOfWeek);
+              const maxD = Math.max(s1.dayOfWeek, s2.dayOfWeek);
+              let pairScore = 1000 - (minD === 5 || maxD === 5 ? 300 : 0);
+              if (maxD - minD === 2 || maxD - minD === 3) pairScore += 200;
+
+              // Rotasyon skoru: s1 geçmiş alandan dönerse + s2 s1'den dönerse
+              const lastA = lastAssignedAreaId[t.id];
+              if (lastA && s1.area.id !== lastA) pairScore += 500;
+              if (s2.area.id !== s1.area.id) pairScore += 500;
+
+              pairScore += slotScoreFor(t, s1) + slotScoreFor(t, s2);
+
+              if (pairScore > bestScore) {
+                bestScore = pairScore;
+                bestPair = [s1, s2];
+              }
+            }
+          }
+
+          if (bestPair) {
+            assign(t, bestPair[0]);
+            assign(t, bestPair[1]);
+          }
+        });
+      });
 
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
       const coverageOrder = [...validTeachers].sort(
