@@ -29,6 +29,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
+import { repairPlanRotations } from '../../engine/scheduling/RotationRepair';
 import { SwapRequestsCard } from './SwapRequestsCard';
 import { WhatsAppDeskModal } from './WhatsAppDeskModal';
 import type { SwapRequest } from '../../lib/swapRequests';
@@ -707,6 +708,41 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const violationOfCategory = (category: ViolationCategory) =>
     violationReport.violations.filter((v) => v.category === category);
 
+  /** Tek tıkla nöbet yeri rotasyonunu (A-B-A-B) onarır. */
+  const handleAutoRepairRotations = () => {
+    if (!plan) return;
+    if (!requireUnlocked()) return;
+    try {
+      const repaired = repairPlanRotations(
+        plan,
+        teachers,
+        areas,
+        {
+          hard: hardRules,
+          soft: {
+            balanceTotalDutiesWeight: 9,
+            balanceDifficultyWeight: 8,
+            balanceAreaRotationWeight: 7,
+            balanceDayDistributionWeight: 7,
+            balanceFridayFairnessWeight: 8,
+            balanceMondayFairnessWeight: 6,
+            prioritizeLongestRest: true,
+          },
+        },
+        savedPlans
+      );
+      const newReport = ViolationEngine.analyze(repaired, teachers, areas, hardRules, calendar);
+      onUpdatePlan(repaired);
+      if (newReport.criticalCount === 0) {
+        alert('✅ Nöbet yeri rotasyonları (A-B-A-B) başarıyla onarıldı ve tüm kritik ihlaller giderildi!');
+      } else {
+        alert(`Rotasyon onarımı uygulandı. Kalan kritik ihlal: ${newReport.criticalCount}`);
+      }
+    } catch {
+      alert('Onarım sırasında bir sorun oluştu.');
+    }
+  };
+
   /**
    * YAYIN KİLİDİ (KESİN KURAL KORUMASI)
    * ----------------------------------
@@ -1369,6 +1405,17 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             >
               Denetim Raporu
             </Button>
+            {violationReport.criticalCount > 0 && (
+              <Button
+                onClick={handleAutoRepairRotations}
+                variant="primary"
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                icon={<Sparkles className="w-3.5 h-3.5" />}
+              >
+                Rotasyonu Otomatik Onar
+              </Button>
+            )}
           </div>
         </div>
 
