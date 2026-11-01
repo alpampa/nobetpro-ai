@@ -73,6 +73,7 @@ import {
 import type { SwapRequest } from './lib/swapRequests';
 import { AdminGate } from './components/auth/AdminGate';
 import { AdminSession, clearAdminSession, readAdminSession } from './lib/adminAuth';
+import { clearWriteCredential, readWriteCredential, saveWriteCredential } from './lib/writeCredential';
 
 /** Bildirim merkezinde tutulacak en fazla kayıt (eskiler otomatik düşer). */
 const MAX_NOTIFICATIONS = 50;
@@ -96,6 +97,30 @@ export const App: React.FC = () => {
    * hiçbir ilişkisi yoktur ve sıfırlama/yedek işlemlerinden etkilenmez.
    */
   const [adminSession, setAdminSession] = useState<AdminSession | null>(() => readAdminSession());
+
+  // YAZMA KİMLİĞİ GERİ YÜKLEME
+  // Bu sürümden önce açılmış Google oturumlarında yazma belirteci sekmede yoktu.
+  // Firebase oturumu hâlâ geçerliyse taze belirteç alınır; böylece güncelleme sonrası
+  // yönetici yeniden giriş yapmadan bulut senkron çalışmaya devam eder.
+  // (İdare Onay Kodu ile girilmiş eski oturumlarda kod saklanamaz → bir kez giriş gerekir.)
+  useEffect(() => {
+    if (!adminSession) return;
+    if (readWriteCredential()) return;
+    if (adminSession.via !== 'google') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const mod = await import('./services/firebaseAuth');
+        const token = await mod.refreshFirebaseIdToken();
+        if (!cancelled && token) saveWriteCredential({ t: 'google', v: token });
+      } catch {
+        /* Firebase oturumu yok — kimliksiz yazma sunucuda reddedilir, kullanıcıya bildirilir */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminSession]);
 
   // Kullanıcı verisinin gerçekten kaydedildiğini göstermek için açık durum bilgisi.
   const saveStatus: 'saved' | 'error' = saveError ? 'error' : 'saved';
@@ -1083,6 +1108,8 @@ export const App: React.FC = () => {
   /** Yönetici oturumunu kapatır (giriş ekranına döner). */
   const handleAdminSignOut = () => {
     clearAdminSession();
+    // Yazma kimliği (Google belirteci / idare onay kodu) oturumla birlikte silinir.
+    clearWriteCredential();
     setAdminSession(null);
   };
 

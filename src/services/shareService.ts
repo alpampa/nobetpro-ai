@@ -18,6 +18,7 @@
 import { gzipSync, gunzipSync, strToU8, strFromU8 } from 'fflate';
 import type { CalendarEvent, DutyArea, DutyPlan, SchoolProfile, Teacher } from '../types';
 import { shareHeadingForPlan, generatePermanentShareId } from '../lib/utils';
+import { writeAuthFetch } from '../lib/writeCredential';
 
 /** Paylaşım için gereken kaynak veri (yönetici state'inin ilgili kısmı). */
 export interface ShareableSource {
@@ -286,7 +287,7 @@ export async function publishSharedPlan(
       data,
     };
 
-    const res = await fetch(SHARE_API, {
+    const res = await writeAuthFetch(SHARE_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
       body: JSON.stringify({
@@ -297,7 +298,7 @@ export async function publishSharedPlan(
 
     // Plan ID farklıysa mobil cihazların doğrudan linkleri için de yayın yap
     if (plan.id && plan.id !== permanentId) {
-      void fetch(SHARE_API, {
+      void writeAuthFetch(SHARE_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
         body: JSON.stringify({

@@ -323,6 +323,40 @@ async function verifyGoogleIdToken(token, clientId) {
   };
 }
 
+/**
+ * Bir kimlik belirtecini sunucuda doğrular ve yetki listesini uygular.
+ * Hem `/api/auth?action=verify` hem de yazma uçları (`/api/sync`, `/api/plan`, ...) kullanır.
+ * Dönen: { ok: true, identity } | { ok: false, error }
+ */
+export async function verifyServerIdentity(credential) {
+  const cfg = await readRepoJson(CONFIG_PATH);
+  const clientId = cleanText(cfg?.clientId, 200);
+
+  // Belirteç hangi kaynaktan? Firebase (`securetoken`) mi, yoksa doğrudan Google mı?
+  // Ayrim `iss` alanı okunarak yapılır — istemcinin `mode` ipucuna GÜVENİLMEZ.
+  const issuer = tokenIssuer(credential);
+  const isFirebase = issuer.startsWith('https://securetoken.google.com/');
+  const projectId = cleanText(cfg?.firebaseProjectId, 80) || FIREBASE_PROJECT_ID;
+  const result = isFirebase
+    ? await verifyFirebaseIdToken(credential, projectId)
+    : await verifyGoogleIdToken(credential, clientId);
+
+  if (!result.ok) return result;
+
+  const allowed = (Array.isArray(cfg?.allowedEmails) ? cfg.allowedEmails : [])
+    .map((e) => cleanText(e, 200).toLowerCase())
+    .filter(Boolean);
+  if (allowed.length && !allowed.includes(result.identity.email)) {
+    return {
+      ok: false,
+      error:
+        'Bu Google hesabı okul yönetimi için yetkili değil. Yöneticiye bildirin; ' +
+        'yetkili hesaplar Ayarlar → Google Girişi bölümünden tanımlanır.',
+    };
+  }
+  return result;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -376,37 +410,12 @@ export default async function handler(req, res) {
 
   // --- Google / Firebase ID belirtecini doğrula ---------------------------
   if (action === 'verify') {
-    const cfg = await readRepoJson(CONFIG_PATH);
-    const clientId = cleanText(cfg?.clientId, 200);
     const credential = String(body.credential || '');
-
-    // Belirteç hangi kaynaktan? Firebase (`securetoken`) mi, yoksa doğrudan Google mı?
-    // Ayrim `iss` alanı okunarak yapılır — istemcinin `mode` ipucuna GÜVENİLMEZ.
-    const issuer = tokenIssuer(credential);
-    const isFirebase = issuer.startsWith('https://securetoken.google.com/');
-    const projectId = cleanText(cfg?.firebaseProjectId, 80) || FIREBASE_PROJECT_ID;
-    const result = isFirebase
-      ? await verifyFirebaseIdToken(credential, projectId)
-      : await verifyGoogleIdToken(credential, clientId);
-
+    const result = await verifyServerIdentity(credential);
     if (!result.ok) {
       sendJson(res, 403, { ok: false, error: result.error });
       return;
     }
-
-    const allowed = (Array.isArray(cfg?.allowedEmails) ? cfg.allowedEmails : [])
-      .map((e) => cleanText(e, 200).toLowerCase())
-      .filter(Boolean);
-    if (allowed.length && !allowed.includes(result.identity.email)) {
-      sendJson(res, 403, {
-        ok: false,
-        error:
-          'Bu Google hesabı okul yönetimi için yetkili değil. Yöneticiye bildirin; ' +
-          'yetkili hesaplar Ayarlar → Google Girişi bölümünden tanımlanır.',
-      });
-      return;
-    }
-
     sendJson(res, 200, { ok: true, identity: result.identity });
     return;
   }

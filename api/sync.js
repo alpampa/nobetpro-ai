@@ -16,6 +16,7 @@
 
 import { readRepoJson, writeRepoJson, storeReady } from './_store.js';
 import { evaluateSyncWrite } from './_guards.js';
+import { authorizeWrite } from './_writeAuth.js';
 
 const STATE_PATH = 'data/school_state.json';
 
@@ -49,7 +50,7 @@ function sendJson(res, status, payload) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-nobet-auth');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-nobet-idcode');
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
@@ -94,6 +95,19 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
+    // YAZMA YETKİSİ: okul verisini değiştiren istek yönetici kimliği taşımalı
+    // (Google ID belirteci veya İdare Onay Kodu). Aksi hâlde adresi bilen biri
+    // yayınlanmış çizelgenin içeriğini değiştirebilirdi.
+    const authVerdict = await authorizeWrite(req);
+    if (!authVerdict.ok) {
+      sendJson(res, authVerdict.status || 401, {
+        ok: false,
+        authRequired: true,
+        error: authVerdict.error,
+      });
+      return;
+    }
+
     if (!storeReady()) {
       sendJson(res, 503, {
         ok: false,

@@ -106,6 +106,23 @@ export async function readGoogleRedirectResult(): Promise<FirebaseSignInResult |
   }
 }
 
+/**
+ * Firebase oturumundan TAZE ID belirteci alır (yazma uçları için).
+ * Tarayıcıda oturum yoksa `null` döner.
+ */
+export async function refreshFirebaseIdToken(): Promise<string | null> {
+  const config = getFirebaseConfig() || DEFAULT_FIREBASE_CONFIG;
+  try {
+    const { auth } = await getFirebaseAuth(config);
+    const user = auth.currentUser;
+    if (!user) return null;
+    const token = await user.getIdToken(true);
+    return token || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Oturumu kapatır (Firebase tarafı). */
 export async function signOutFromGoogle(): Promise<void> {
   try {

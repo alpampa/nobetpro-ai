@@ -10,6 +10,7 @@
  */
 
 import { readShare, writeShare, storeReady, validShareId } from './_store.js';
+import { authorizeWrite } from './_writeAuth.js';
 
 /** Vercel gövde sınırı ~4.5 MB; güvenli tavan. */
 const MAX_DATA_CHARS = 3_500_000;
@@ -44,7 +45,7 @@ function sendJson(res, status, payload) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-nobet-share');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-nobet-share, Authorization, x-nobet-idcode');
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
@@ -77,6 +78,18 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
+    // YAZMA YETKİSİ: paylaşılan çizelge verisini yalnızca giriş yapmış yönetici
+    // yükleyebilir (Google ID belirteci veya İdare Onay Kodu).
+    const verdict = await authorizeWrite(req);
+    if (!verdict.ok) {
+      sendJson(res, verdict.status || 401, {
+        ok: false,
+        authRequired: true,
+        error: verdict.error,
+      });
+      return;
+    }
+
     if (!storeReady()) {
       sendJson(res, 503, {
         ok: false,

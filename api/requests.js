@@ -23,6 +23,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { readRepoJson, writeRepoJson, listRepoDir, storeReady } from './_store.js';
+import { authorizeWrite } from './_writeAuth.js';
 
 const REQUEST_DIR = 'swap-requests';
 const CONFIG_PATH = 'config/approval.json';
@@ -80,7 +81,7 @@ function cleanText(value, max) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-nobet-idcode');
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
@@ -185,6 +186,18 @@ export default async function handler(req, res) {
         sendJson(res, 403, {
           ok: false,
           error: 'İdare onay kodu zaten tanımlı. Değiştirmek için mevcut kodu girmelisiniz.',
+        });
+        return;
+      }
+    } else {
+      // İLK KURULUM KİLİDİ: kod henüz yokken herkes kod belirleyemez. Aksi hâlde
+      // adresi bilen biri kodu kendisi tanımlayıp idare onayını ele geçirebilirdi.
+      const setup = await authorizeWrite(req);
+      if (!setup.ok) {
+        sendJson(res, setup.status || 401, {
+          ok: false,
+          authRequired: true,
+          error: setup.error,
         });
         return;
       }
@@ -388,6 +401,16 @@ export default async function handler(req, res) {
   // --- Çizelgeye işlendi olarak işaretle (yönetici cihazı)
   if (action === 'applied') {
     const id = cleanText(body.id, 64);
+    // Çizelgeye işlendi işareti okul verisini değiştirir → yönetici kimliği gerekir.
+    const verdict = await authorizeWrite(req);
+    if (!verdict.ok) {
+      sendJson(res, verdict.status || 401, {
+        ok: false,
+        authRequired: true,
+        error: verdict.error,
+      });
+      return;
+    }
     const record = validId(id) ? await readRepoJson(`${REQUEST_DIR}/${id}.json`) : null;
     if (!record) {
       sendJson(res, 404, { ok: false, error: 'Talep bulunamadı.' });

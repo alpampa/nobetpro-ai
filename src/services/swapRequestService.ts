@@ -6,6 +6,7 @@
  */
 
 import type { SwapRequest } from '../lib/swapRequests';
+import { writeAuthFetch } from '../lib/writeCredential';
 
 const API = '/api/requests';
 
@@ -17,7 +18,7 @@ export interface SwapApiResult<T> {
 
 async function post<T>(action: string, body: unknown): Promise<SwapApiResult<T>> {
   try {
-    const res = await fetch(`${API}?action=${encodeURIComponent(action)}`, {
+    const res = await writeAuthFetch(`${API}?action=${encodeURIComponent(action)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

@@ -19,6 +19,7 @@ import {
   verifyIdentityToken,
 } from '../../services/authService';
 import { readGoogleRedirectResult, signInWithGooglePopup } from '../../services/firebaseAuth';
+import { saveWriteCredential } from '../../lib/writeCredential';
 import { GoogleSetupSteps } from './GoogleSetupSteps';
 
 /* -------------------------------------------------------------------------- */
@@ -150,6 +151,8 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
 
       const serverResult = await verifyIdentityToken(credential, mode);
       if (serverResult.ok && serverResult.data?.identity) {
+        // Yazma uçları (`/api/sync`, `/api/plan`) bu belirteçle yetkilendirilir.
+        saveWriteCredential({ t: 'google', v: credential });
         setIdentity(serverResult.data.identity);
         setBusy(false);
         setStep('welcome');
@@ -162,6 +165,7 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
             ? decodeFirebaseIdToken(credential, FIREBASE_PROJECT_ID)
             : decodeGoogleCredential(credential, clientId);
         if (local.ok && local.identity) {
+          saveWriteCredential({ t: 'google', v: credential });
           setIdentity(local.identity);
           setNotice('Giriş tarayıcıda doğrulandı (sunucu deposu yapılandırılmamış).');
           setBusy(false);
@@ -269,6 +273,9 @@ export const AdminGate: React.FC<AdminGateProps> = ({ school, teachers, onSigned
       return;
     }
     setIdentity(null);
+    // Yazma uçları için acil yol kimliği: kod yalnızca sekme oturumunda saklanır,
+    // uygulama verisine veya depoya yazılmaz.
+    saveWriteCredential({ t: 'code', v: code.trim() });
     setNotice('İdare onay kodu ile giriş yapıldı.');
     setStep('welcome');
   };

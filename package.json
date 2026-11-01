@@ -27,9 +27,10 @@
     "test:auth": "esbuild tests/auth.test.ts --bundle --platform=node --format=cjs --outfile=tests/auth.test.cjs --log-level=error && node tests/auth.test.cjs",
     "test:chaos": "esbuild tests/chaos-fuzz.test.ts --bundle --platform=node --format=cjs --outfile=tests/chaos-fuzz.test.cjs --log-level=error && node tests/chaos-fuzz.test.cjs",
     "test:cloud-sync": "esbuild tests/cloud-sync.test.ts --bundle --platform=node --format=cjs --outfile=tests/cloud-sync.test.cjs --log-level=error && node tests/cloud-sync.test.cjs",
+    "test:write-auth": "esbuild tests/write-auth.test.ts --bundle --platform=node --format=cjs --outfile=tests/write-auth.test.cjs --log-level=error && node tests/write-auth.test.cjs",
     "rules": "npm run test:guard && npm run test:alan && npm run test:alan2 && npm run test:cift",
     "test:hafta": "esbuild tests/hafta-adaleti-diag.ts --bundle --platform=node --format=cjs --outfile=tests/hafta-adaleti-diag.cjs --log-level=error && node tests/hafta-adaleti-diag.cjs",
-    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:share && npm run test:views && npm run test:donerli && npm run test:rotasyon && npm run test:guard && npm run test:auth && npm run test:cloud-sync && npm run test:chaos"
+    "test": "npm run test:engine && npm run test:units && npm run test:violations && npm run test:features && npm run test:backup && npm run test:share && npm run test:views && npm run test:donerli && npm run test:rotasyon && npm run test:guard && npm run test:auth && npm run test:write-auth && npm run test:cloud-sync && npm run test:chaos"
   },
   "dependencies": {
     "clsx": "^2.1.1",
