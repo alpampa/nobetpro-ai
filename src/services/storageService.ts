@@ -488,7 +488,6 @@ export function hasLocalStoredState(): boolean {
 export function isEmbeddedSampleState(state: AppState | null | undefined): boolean {
   if (!state || !Array.isArray(state.teachers) || state.teachers.length === 0) return false;
   if (state.school?.id !== DEMO_SCHOOL.id) return false;
-  // Okul profilinde tek bir alan bile değiştiyse kullanıcı düzenlemesi vardır.
   if (
     state.school?.okulAdi !== DEMO_SCHOOL.okulAdi ||
     state.school?.mudurAdi !== DEMO_SCHOOL.mudurAdi ||
@@ -506,7 +505,6 @@ export function isEmbeddedSampleState(state: AppState | null | undefined): boole
 
   if (fingerprint(state.teachers) !== fingerprint(DEMO_TEACHERS)) return false;
 
-  // Alanlar da örnekle aynı olmalı (kullanıcı alan eklediyse/düzenlediyse veri sahibidir).
   const areaFingerprint = (areas: Array<{ id?: string; name?: string; block?: string }> = []) =>
     areas
       .map((a) => `${a?.id}|${a?.name}|${a?.block ?? ''}`)
@@ -516,10 +514,13 @@ export function isEmbeddedSampleState(state: AppState | null | undefined): boole
     if (areaFingerprint(state.areas) !== areaFingerprint(DEMO_AREAS)) return false;
   }
 
-  // Kayıtlı çizelge/geçmiş varsa bu cihaz gerçekten kullanılmıştır → örnek sayılmaz.
+  // Kayıtlı çizelge veya gerçek kullanıcı denetim kaydı varsa bu cihaz gerçekten kullanılmıştır → örnek sayılmaz.
+  const hasUserAudit = (state.auditLogs || []).some(
+    (l) => l.action !== 'Sistem İlklendirildi' && l.action !== 'Varsayılan Okul Verisi Yüklendi'
+  );
   const hasWork =
     (state.savedPlans && state.savedPlans.length > 0) ||
-    (state.auditLogs && state.auditLogs.length > 0) ||
+    hasUserAudit ||
     state.currentPlan != null;
   return !hasWork;
 }

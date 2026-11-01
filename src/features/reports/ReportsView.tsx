@@ -12,6 +12,7 @@ import {
   Landmark,
   Printer,
   Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
 import { DutyPlan, Teacher, DutyArea, SchoolProfile, DutyAssignment } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -23,6 +24,7 @@ import { DonutChart } from '../../components/ui/DonutChart';
 import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport, teacherBlock, getActiveCalculatedPlan } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 import { downloadExcel } from '../../lib/excelExport';
+import { DoubleDutyAuditModal } from '../dutyPlans/DoubleDutyAuditModal';
 
 interface ReportsViewProps {
   school?: SchoolProfile;
@@ -69,6 +71,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }, [availablePlans, selectedPlanId, activeCalculatedPlan, inputPlan]);
 
   const [reportMode, setReportMode] = useState<ReportMode>('adalet');
+  const [isDoubleDutyAuditOpen, setIsDoubleDutyAuditOpen] = useState(false);
   // MEB uygulamasında nöbet tutulan her hafta için ödenen ek ders saati (kurum/il onayı ile 2-3 saat)
   const [puantajHours, setPuantajHours] = useState<number>(3);
   // Puantaj dönemi (YYYY-MM) ve yönetici dahil etme tercihi
@@ -504,6 +507,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             >
               <Landmark className="w-3.5 h-3.5" />
               Ek Ders Puantajı
+            </button>
+            <button
+              onClick={() => setIsDoubleDutyAuditOpen(true)}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 shadow-xs"
+              title="Çift nöbet sıralama, FIFO kuyruk kanıtı ve kural sağlaması"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              Çift Nöbet Sağlama Raporu
             </button>
           </div>
           <Button
@@ -1017,6 +1028,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </Card>
         </>
       )}
+      <DoubleDutyAuditModal
+        isOpen={isDoubleDutyAuditOpen}
+        onClose={() => setIsDoubleDutyAuditOpen(false)}
+        plan={plan}
+        savedPlans={savedPlans}
+        teachers={teachers}
+        areas={areas}
+      />
     </div>
   );
 };

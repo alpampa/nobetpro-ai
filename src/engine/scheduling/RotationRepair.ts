@@ -1,6 +1,7 @@
 import { DutyPlan, DutyAssignment, Teacher, DutyArea, DutyRuleConfig } from '../../types';
 import { isExemptOnDay } from '../../lib/exemption';
 import { getWeekNumber, teacherBlock, toLocalDateISO } from '../../lib/utils';
+import { getGradeLevel } from './DoubleDutyQueueManager';
 
 /**
  * ROTASYON ONARIMI (yükleme sonrası yük-nötr takas)
@@ -1322,12 +1323,22 @@ export function repairPlanRotations(
 
         const badWeekDuties = weekMovable.filter((x) => x.teacherId === badId);
 
+        const doubleCountCache = new Map<string, number>();
         const doubleCountOverall = (id: string): number => {
+          const cached = doubleCountCache.get(id);
+          if (cached !== undefined) return cached;
           let c = (teacherMap.get(id)?.totalPastDoubleDuties || 0);
-          for (const w of allWeekKeys) {
-            const cnt = assignments.filter((x) => x.teacherId === id && weekKeyOf(x.date) === w).length;
+          const weekMap = new Map<string, number>();
+          for (const a of assignments) {
+            if (a.teacherId === id && a.date) {
+              const wk = weekKeyOf(a.date);
+              weekMap.set(wk, (weekMap.get(wk) || 0) + 1);
+            }
+          }
+          for (const cnt of weekMap.values()) {
             if (cnt >= 2) c += 1;
           }
+          doubleCountCache.set(id, c);
           return c;
         };
 
@@ -1886,6 +1897,22 @@ export function repairPlanRotations(
     };
 
     /**
+     * Öğretmen ÇİFT NÖBET alabilir mi? Haftada 2 nöbet, aralarında en az 1 gün boşluk olacak
+     * şekilde iki uygun gün gerektirir (Pazartesi+Cuma birlikte yasak).
+     */
+    const canTakeDouble = (t: Teacher): boolean => {
+      const days = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
+      for (let i = 0; i < days.length; i += 1) {
+        for (let j = i + 1; j < days.length; j += 1) {
+          if (Math.abs(days[i] - days[j]) < 2) continue;
+          if (Math.min(days[i], days[j]) === 1 && Math.max(days[i], days[j]) === 5) continue;
+          return true;
+        }
+      }
+      return false;
+    };
+
+    /**
      * FIFO KİLİDİ: bir birimde HİÇ çift nöbet almamış (geçmiş + bu plan) öğretmen varsa,
      * çift nöbeti zaten almış birine İKİNCİ TUR verilemez.
      */
@@ -1895,13 +1922,24 @@ export function repairPlanRotations(
           t.active &&
           t.role !== 'Müdür Yardımcısı' &&
           teacherBlock(t) === block &&
+          canTakeDouble(t) &&
           !lastDoubleSeen.has(t.id) &&
           !doubledBefore(t.id, wk)
       );
 
+    const staffWithoutDoubleInPlan = (block: string): boolean =>
+      teachers.some(
+        (t) =>
+          t.active &&
+          t.role !== 'Müdür Yardımcısı' &&
+          teacherBlock(t) === block &&
+          canTakeDouble(t) &&
+          (doubleTotal.get(t.id) || 0) === 0
+      );
+
     const blockMinDouble = (block: string): number => {
       const ids = teachers.filter(
-        (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === block
+        (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === block && canTakeDouble(t)
       );
       if (ids.length === 0) return 0;
       return Math.min(...ids.map((t) => doubleTotal.get(t.id) || 0));
@@ -1951,9 +1989,12 @@ export function repairPlanRotations(
             .filter((id) => {
               const t = teacherMap.get(id);
               if (!t || teacherBlock(t) !== block) return false;
+              if (!canTakeDouble(t)) return false;
               if (prevDoubled.has(id) || nextDoubled.has(id)) return false;
-              // FIFO: birimde hiç çift nöbet almamış biri varken ikinci tur verilmez.
+              // FIFO: birimde hiç çift nöbet almamış biri varken veya bu planda henüz çift nöbet almamış varken ikinci tur verilmez.
               if (staffWithoutDouble(block, wk) && (lastDoubleSeen.has(id) || doubledBefore(id, wk)))
+                return false;
+              if (staffWithoutDoubleInPlan(block) && (doubleTotal.get(id) || 0) > 0)
                 return false;
               const cnt = assignments.filter(
                 (a) => a.teacherId === id && weekKeyOf(a.date) === wk
@@ -1961,11 +2002,23 @@ export function repairPlanRotations(
               return cnt === 1;
             })
             .sort((a, b) => {
-              // FIFO KUYRUĞU: en erken/ hiç çift nöbet tutmamış önde, en son tutan sonda.
+              // 1) Planda henüz hiç çift nöbet tutmamış olanlar en önde (0 < 1 < 2)
+              const countA = doubleTotal.get(a) || 0;
+              const countB = doubleTotal.get(b) || 0;
+              if (countA !== countB) return countA - countB;
+              // 2) Sınıf seviyesi hiyerarşisi (4 -> 3 -> 2 -> 1)
+              const tA = teacherMap.get(a);
+              const tB = teacherMap.get(b);
+              if (tA && tB && block === 'İlkokul') {
+                const gA = getGradeLevel(tA);
+                const gB = getGradeLevel(tB);
+                if (gA !== gB) return gB - gA;
+              }
+              // 3) FIFO KUYRUĞU: en erken/ hiç çift nöbet tutmamış önde, en son tutan sonda.
               const fa = fifoRankOf(a);
               const fb = fifoRankOf(b);
               if (fa !== fb) return fa - fb;
-              return (doubleTotal.get(a) || 0) - (doubleTotal.get(b) || 0);
+              return 0;
             });
 
           // Aday devirler arasında en iyisini seç:
@@ -2163,7 +2216,7 @@ export function repairPlanRotations(
             .filter(([id, c]) => c >= 2 && hadDouble.has(id))
             .map(([id]) => id);
           const uncovered = staff
-            .filter((t) => !hadDouble.has(t.id))
+            .filter((t) => !hadDouble.has(t.id) && canTakeDouble(t))
             .sort(
               (x, y) =>
                 (counts.get(x.id) || 0) - (counts.get(y.id) || 0) ||

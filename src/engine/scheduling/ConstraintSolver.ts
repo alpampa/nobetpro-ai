@@ -522,11 +522,17 @@ export class ConstraintSolver {
         const per = Math.floor(blkSlotCount / blkTeachers.length);
         let rem = blkSlotCount % blkTeachers.length;
         [...blkTeachers]
-          .sort(
-            (a, b) =>
-              (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
-              variationTieBreaker(a, b)
-          )
+          .sort((a, b) => {
+            const doubleDiff = (a.totalPastDoubleDuties || 0) - (b.totalPastDoubleDuties || 0);
+            if (doubleDiff !== 0) return doubleDiff;
+            const pastDiff = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+            if (pastDiff !== 0) return pastDiff;
+            if (blk === 'İlkokul') {
+              const gradeDiff = getGradeLevel(b) - getGradeLevel(a);
+              if (gradeDiff !== 0) return gradeDiff;
+            }
+            return variationTieBreaker(a, b);
+          })
           .forEach((t) => {
             quota[t.id] = per + (rem > 0 ? 1 : 0);
             if (rem > 0) rem--;
@@ -581,8 +587,10 @@ export class ConstraintSolver {
     // kalır; çift nöbet sayısı az olan öğretmen öne alınır. Böylece aynı kişiye üst üste çift
     // nöbet yazılmaz ve çift nöbet yükü dönem boyunca dengelenir.
     const doubleDutyCount: Record<string, number> = {};
+    const planDoubleDutiesCount: Record<string, number> = {};
     for (const t of validTeachers) {
       doubleDutyCount[t.id] = t.totalPastDoubleDuties || 0;
+      planDoubleDutiesCount[t.id] = 0;
     }
     const doubleDutyLastWeek: Record<string, string> = {};
 
@@ -698,25 +706,47 @@ export class ConstraintSolver {
         const isDouble = (weekCount[t.id] || 0) >= 1;
         const consecutive = consecutiveDoublePenalty(t) * 1_000_000_000;
         const isSecondDutyPenalty = isDouble ? 100_000_000 : 0;
-        // DÖNGÜ KİLİDİ: Herkes 1. tur çift nöbetini tamamlamadan kimse 2. tura geçemez.
+        // 1) AY İÇİ ADALET (1. Tur bitmeden kimseye 2. tur verilemez):
+        // Bu planda (ayda) daha önce çift nöbet almış olan öğretmen, bu planda henüz hiç
+        // çift nöbet almamış adaylar varken 2. kez çift nöbet alamaz!
+        const planDoubles = isDouble ? (planDoubleDutiesCount[t.id] || 0) * 300_000_000 : 0;
+        // 2) DÖNGÜ KİLİDİ: Herkes 1. tur çift nöbetini tamamlamadan kimse 2. tura geçemez.
         // Çift nöbet sayısı az olan öğretmen 50 milyon puan öne geçer.
         const cyclePenalty = (doubleDutyCount[t.id] || 0) * 50_000_000;
-        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000_000;
-        // FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde).
+        // 3) İLKOKUL ÇİFT NÖBET HİYERARŞİSİ (4 -> 3 -> 2 -> 1): 4. sınıflar en önde.
+        const gradeRank = (4 - getGradeLevel(t)) * 100_000;
+        // 4) FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde).
         const lastDouble = lastDoubleDate[t.id];
         const fifo = lastDouble ? new Date(lastDouble + 'T00:00:00').getTime() / 86400000 : 0;
         const fifoRank = Math.round(fifo) * 10;
-        const gradeRank = (4 - getGradeLevel(t)) * 10;
-        const isFifoDebug = Boolean(
-          (globalThis as { process?: { env?: Record<string, string> } }).process?.env?.NBP_DEBUG_FIFO
-        );
-        if (isFifoDebug && wk === weekKeys[0]) {
-          // eslint-disable-next-line no-console
-          console.log(' rank', t.name, 'tot', t.totalPastDuties, 'pc', periodCount[t.id] || 0, 'lastDouble', lastDouble, 'fifo', fifoRank);
-        }
-        return consecutive + isSecondDutyPenalty + cyclePenalty + cumulative + fifoRank + gradeRank;
+        // Kümülatif toplam nöbet yükü dengesi:
+        const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000;
+        return consecutive + isSecondDutyPenalty + planDoubles + cyclePenalty + gradeRank + fifoRank + cumulative;
       };
 
+
+      const isMatchingBlock = (teacher: Teacher, s: Slot): boolean => {
+        const b = blockOf(s.area);
+        if (b === 'İdare') {
+          return teacher.role === 'Müdür Yardımcısı';
+        }
+        if (teacher.role === 'Müdür Yardımcısı') {
+          return false;
+        }
+        if (b === 'Özel Eğitim') {
+          return isSpcTeacher(teacher);
+        }
+        if (isSpcTeacher(teacher)) {
+          return false;
+        }
+        if (b === 'Okul Öncesi' || b === 'Anaokulu') {
+          return isPreTeacher(teacher);
+        }
+        if (isPreTeacher(teacher)) {
+          return false;
+        }
+        return true; // General İlkokul block
+      };
 
       const canAssign = (
         t: Teacher,
@@ -758,29 +788,6 @@ export class ConstraintSolver {
         if (!opts?.allowRepeatArea && (weekAreaCount[t.id]?.[slot.area.id] || 0) >= 1) {
           return false;
         }
-
-        const isMatchingBlock = (teacher: Teacher, s: Slot): boolean => {
-          const b = blockOf(s.area);
-          if (b === 'İdare') {
-            return teacher.role === 'Müdür Yardımcısı';
-          }
-          if (teacher.role === 'Müdür Yardımcısı') {
-            return false;
-          }
-          if (b === 'Özel Eğitim') {
-            return isSpcTeacher(teacher);
-          }
-          if (isSpcTeacher(teacher)) {
-            return false;
-          }
-          if (b === 'Okul Öncesi' || b === 'Anaokulu') {
-            return isPreTeacher(teacher);
-          }
-          if (isPreTeacher(teacher)) {
-            return false;
-          }
-          return true; // General İlkokul block
-        };
 
         // BİRİM (KADEME) İZOLASYONU — KESİN KURAL: Her birim kendi içinde nöbet tutar.
         // İlkokul / Okul Öncesi / Özel Eğitim / İdare arasında öğretmen geçişi YAPILAMAZ;
@@ -846,6 +853,7 @@ export class ConstraintSolver {
         if ((weekAreaCount[t.id]?.[slot.area.id] || 0) >= 1) repeatAreaSlots.add(slot.key);
         // ÇİFT NÖBET ROTASYONU: bu öğretmenin o haftaki 2. (veya sonraki) nöbeti ise kaydet.
         if ((weekCount[t.id] || 0) >= 1) {
+          planDoubleDutiesCount[t.id] = (planDoubleDutiesCount[t.id] || 0) + 1;
           doubleDutyCount[t.id] = (doubleDutyCount[t.id] || 0) + 1;
           doubleDutyLastWeek[t.id] = wk;
           lastDoubleDate[t.id] = slot.dateStr;
@@ -924,6 +932,8 @@ export class ConstraintSolver {
         assign(t, slot);
         fixedAreaSlots.add(slot.key);
       });
+
+
 
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
       const coverageOrder = [...validTeachers].sort(

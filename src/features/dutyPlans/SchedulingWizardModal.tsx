@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft, Wand2 } from 'lucide-react';
+import { Sparkles, Calendar, Users, MapPin, Scale, CheckCircle2, ArrowRight, ArrowLeft, Wand2, ShieldCheck } from 'lucide-react';
 import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignment, SoftConstraints } from '../../types';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { AssignmentOptimizer } from '../../engine/scheduling/AssignmentOptimizer';
+import { DoubleDutyAuditModal } from './DoubleDutyAuditModal';
 
 import {
   getCurrentAcademicYear,
@@ -12,6 +13,7 @@ import {
   getAcademicYearsList,
   planTitleForMonth,
   teacherBlock,
+  getWeekNumber,
 } from '../../lib/utils';
 import { FAIRNESS_PRESETS, matchFairnessPresetId } from '../../lib/constants';
 
@@ -46,6 +48,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
   // Yerel tarih → YYYY-MM-DD (toISOString UTC kaymasına yol açar, kullanılmaz)
   const toLocalDateStr = (d: Date): string => {
@@ -266,11 +269,18 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
         // Bu sayede motor, kimin geçmişte kaç nöbet tuttuğunu, kimin çift nöbet borcu/hakkı olduğunu kesin bilir.
         const teachersWithSyncedPast = teachers.map((t) => {
           const earlierDates = new Set<string>();
+          const weekDuties = new Map<string, Set<string>>();
+          let latestDoubleDate = '';
+
           // 1) Onaylanmış planlardan effectiveStart öncesi tarihler:
           (savedPlans || []).filter(p => p.status === 'published').forEach((p) => {
             p.assignments?.forEach((a) => {
               if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
                 earlierDates.add(a.date);
+                const dt = new Date(a.date + 'T00:00:00');
+                const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+                if (!weekDuties.has(wk)) weekDuties.set(wk, new Set());
+                weekDuties.get(wk)!.add(a.date);
               }
             });
           });
@@ -278,12 +288,29 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           (existingAssignments || []).forEach((a) => {
             if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
               earlierDates.add(a.date);
+              const dt = new Date(a.date + 'T00:00:00');
+              const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+              if (!weekDuties.has(wk)) weekDuties.set(wk, new Set());
+              weekDuties.get(wk)!.add(a.date);
             }
           });
-          const pastCount = earlierDates.size;
+
+          // Çift nöbet haftalarını bul
+          let pastDoubleCount = 0;
+          const sortedWeeks = Array.from(weekDuties.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+          sortedWeeks.forEach(([, dateSet]) => {
+            if (dateSet.size >= 2) {
+              pastDoubleCount += 1;
+              const dates = Array.from(dateSet).sort();
+              latestDoubleDate = dates[dates.length - 1];
+            }
+          });
+
           return {
             ...t,
-            totalPastDuties: pastCount,
+            totalPastDuties: earlierDates.size,
+            totalPastDoubleDuties: pastDoubleCount,
+            lastDutyDate: latestDoubleDate || t.lastDutyDate,
           };
         });
 
@@ -696,6 +723,18 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
                 <p>
                   • <b>Adalet Motoru:</b> {selectedPreset ? `${selectedPreset.label} modu` : 'Kayıtlı kural ağırlıkları'} ile nöbet sayısı, dönerli alan rotasyonu (A-B-A-B) ve Cuma adaleti dengelenir.
                 </p>
+                <div className="pt-2">
+                  <Button
+                    type="button"
+                    onClick={() => setIsAuditModalOpen(true)}
+                    variant="outline"
+                    size="sm"
+                    icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
+                    className="w-full justify-center bg-white border-blue-200 text-blue-900 font-bold hover:bg-blue-50"
+                  >
+                    📊 Çift Nöbet Sıralama & Sağlama (İspat) Raporunu Gör
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
@@ -738,6 +777,14 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           )}
         </div>
       </div>
+      <DoubleDutyAuditModal
+        isOpen={isAuditModalOpen}
+        onClose={() => setIsAuditModalOpen(false)}
+        plan={null}
+        savedPlans={savedPlans}
+        teachers={teachers}
+        areas={areas}
+      />
     </Modal>
   );
 };

@@ -32,6 +32,7 @@ import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduli
 import { repairPlanRotations } from '../../engine/scheduling/RotationRepair';
 import { SwapRequestsCard } from './SwapRequestsCard';
 import { WhatsAppDeskModal } from './WhatsAppDeskModal';
+import { DoubleDutyAuditModal } from './DoubleDutyAuditModal';
 import type { SwapRequest } from '../../lib/swapRequests';
 import {
   DutyPlan,
@@ -1111,9 +1112,11 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             onClick={() => setIsDoubleDutyModalOpen(true)}
             variant="outline"
             size="sm"
-            icon={<AlertTriangle className="w-4 h-4 text-orange-500" />}
+            icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
+            className="border-emerald-300 text-emerald-900 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
+            title="Dönerli çift nöbet sırasının matematiksel kanıtı, FIFO kuyruğu ve kural denetimi sağlaması"
           >
-            🔁 Çift Nöbet Listesi ({doubleDutyRoster.length})
+            📊 Çift Nöbet Sağlama & İspat Raporu ({doubleDutyRoster.length})
           </Button>
           <Button
             onClick={() => setIsArchiveModalOpen(true)}
@@ -1180,6 +1183,16 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             icon={<Sparkles className="w-4 h-4 text-indigo-600" />}
           >
             Yeniden Planla
+          </Button>
+          <Button
+            onClick={() => setIsDoubleDutyModalOpen(true)}
+            variant="outline"
+            size="sm"
+            icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
+            className="border-blue-200 text-blue-900 bg-blue-50/70 hover:bg-blue-100 font-bold"
+            title="Dönerli çift nöbet sırasının matematiksel kanıtı, FIFO kuyruğu ve kural denetimi sağlaması"
+          >
+            📊 Çift Nöbet Sağlaması
           </Button>
           <Button
             onClick={() => {
@@ -2112,137 +2125,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
         </div>
       )}
 
-      {/* ÇİFT NÖBET LİSTESİ MODALI */}
-      <Modal
+      {/* ÇİFT NÖBET DAĞITIM VE SAĞLAMA (İSPAT) RAPORU MODALI */}
+      <DoubleDutyAuditModal
         isOpen={isDoubleDutyModalOpen}
         onClose={() => setIsDoubleDutyModalOpen(false)}
-        title="Çift Nöbet (Ek Görev) Listesi"
-        description={`${plan.title} • Çift nöbetler ana çizelgede TURUNCU renkle işaretlenir.`}
-        maxWidth="4xl"
-      >
-        <div className="space-y-4">
-          <div
-            className={`p-4 rounded-2xl border ${
-              doubleDutyRoster.length === 0
-                ? 'bg-emerald-50 border-emerald-200'
-                : 'bg-orange-50 border-orange-200'
-            }`}
-          >
-            <p className="text-sm font-extrabold text-slate-900">
-              {doubleDutyRoster.length === 0
-                ? '✅ Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
-                : `🔁 ${doubleDutyRoster.length} öğretmen çift nöbet tutuyor • Toplam ${totalDoublePoints} çift nöbet puanı`}
-            </p>
-            <p className="text-[11px] text-slate-600 mt-1">
-              Çift nöbetten muaf tutulan öğretmen: <b>{doubleDutyExemptTeachers.length} kişi</b>. Muafiyet, öğretmen kartındaki
-              “Çift Nöbetten Muaf” anahtarı ile verilir ve bu öğretmenlere aynı hafta ikinci nöbet yazılmaz.
-            </p>
-            <p className="text-[11px] text-slate-600 mt-1">
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-500 to-amber-500 text-white text-[9px] font-black mr-1">
-                <span className="bg-white/30 rounded px-1 leading-none py-0.5">⚡²</span>
-                ÇİFT NÖBET 1/2 · Pzt + Per
-              </span>
-              rozeti, o hafta <b>iki nöbeti</b> olan öğretmenin <b>her iki nöbetinde</b> görünür. Rozetteki <b>1/2</b>
-              kaçıncı nöbet olduğunu, <b>Pzt + Per</b> ise o haftaki nöbet günlerini gösterir. Fare ile üzerine
-              gelindiğinde öğretmenin toplam çift nöbet puanı görünür.
-            </p>
-          </div>
-
-          {doubleDutyRoster.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-6">
-              Bu planda hiç çift nöbet yok — kadro tam dengeli çalıştı.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase">
-                  <tr>
-                    <th className="p-3">Sıra</th>
-                    <th className="p-3">Ad Soyad</th>
-                    <th className="p-3">Branş</th>
-                    <th className="p-3">Rol</th>
-                    <th className="p-3 text-center">Çift Nöbet</th>
-                    <th className="p-3 text-center">Puan</th>
-                    <th className="p-3">Muaf mı?</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {doubleDutyRoster.map(([id, s], idx) => (
-                    <tr key={id} className="hover:bg-slate-50 transition-colors">
-                      <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
-                      <td className="p-3 font-bold text-slate-900">{s.name}</td>
-                      <td className="p-3 text-slate-500">{s.branch}</td>
-                      <td className="p-3">{s.role}</td>
-                      <td className="p-3 text-center">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-500 text-white text-[10px] font-black">
-                          {s.count}x
-                        </span>
-                      </td>
-                      <td className="p-3 text-center font-black text-orange-700">{s.points}</td>
-                      <td className="p-3">
-                        {s.exempt ? (
-                          <Badge variant="warning" size="sm">Muaf</Badge>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {jokerWeeks.length > 0 && (
-            <div className="pt-3 border-t border-slate-100">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-purple-700 mb-2">
-                🃏 Joker Nöbeti (Destek / Dinlenme)
-              </h4>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-purple-50 border-b border-purple-200 text-purple-700 font-bold uppercase">
-                    <tr>
-                      <th className="p-2.5">Sıra</th>
-                      <th className="p-2.5">Hafta</th>
-                      <th className="p-2.5">Joker Öğretmen</th>
-                      <th className="p-2.5">Branş</th>
-                      <th className="p-2.5 text-center">Kaç Kez Joker?</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                    {jokerWeeks.map(([wk, id], idx) => {
-                      const t = teachers.find((x) => x.id === id);
-                      return (
-                        <tr key={wk}>
-                          <td className="p-2.5 text-slate-400 font-bold">{idx + 1}</td>
-                          <td className="p-2.5">{weekLabelOf(wk)}</td>
-                          <td className="p-2.5 font-bold text-purple-900">{t?.name || '-'}</td>
-                          <td className="p-2.5 text-slate-500">{t?.branch || '-'}</td>
-                          <td className="p-2.5 text-center font-black text-purple-700">{jokerCounts[id] || 0}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-            <span className="text-[11px] text-slate-400">
-              Puan = nöbet alanı zorluk ağırlığı toplamı (çift nöbet turu başına)
-            </span>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleExportDoubleDutyExcel}>
-                Excel Olarak Kaydet
-              </Button>
-              <Button variant="primary" size="sm" onClick={() => setIsDoubleDutyModalOpen(false)}>
-                Kapat
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Modal>
+        plan={plan}
+        savedPlans={savedPlans}
+        teachers={teachers}
+        areas={areas}
+      />
 
       {/* Explanation Modal ("Neden bu öğretmen atandı?") */}
       {explanationAssignment && (

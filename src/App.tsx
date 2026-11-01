@@ -326,11 +326,17 @@ export const App: React.FC = () => {
         const cloudHasData = cloudState.teachers && cloudState.teachers.length > 0;
 
         if (cloudHasData) {
-          // 0) Bu cihazda kullanıcıya ait KAYITLI veri YOK → panelde görünen kadro gömülü
-          // örnektir (ya da cihaz yeni). Gerçek veri buluttadır; damga ne olursa olsun
-          // bulut uygulanır. Aksi hâlde "verilerim değişti/gitti" görüntüsü doğuyordu.
+          // 0) Bu cihazda kullanıcıya ait KAYITLI veri YOK veya ekranda ÖRNEK okul görünüyor
+          // (Ahmet YILMAZ / Örnek İlkokulu vb.). Gerçek veri buluttadır; tereddütsüz bulut uygulanır.
           // Kural 0 ihlal edilmez: ezilen bir kullanıcı kaydı yok.
-          if (!hasStoredRecord) {
+          const isSample =
+            !hasStoredRecord ||
+            isEmbeddedSampleState(currentState) ||
+            currentState.school?.okulAdi === 'Örnek İlkokulu' ||
+            currentState.school?.id === 'school-sample-1' ||
+            currentState.school?.mudurAdi === 'Ahmet YILMAZ';
+
+          if (isSample) {
             applyCloudState(cloudState, cloudDate);
             return;
           }
