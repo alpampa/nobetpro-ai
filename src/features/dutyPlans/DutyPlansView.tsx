@@ -65,6 +65,7 @@ import {
   shareTitleForPlan,
   planTitleForMonth,
   sortTeachersForReport,
+  getActiveCalculatedPlan,
 } from '../../lib/utils';
 import { publishSharedPlan } from '../../services/shareService';
 import { ConflictDetector } from '../../engine/scheduling/ConflictDetector';
@@ -995,18 +996,57 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     return Array.from(map.values()).sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
   }, [plan, savedPlans]);
 
+  // Tüm mevcut planlar (mevcut plan + savedPlans tekilleştirilmiş)
+  const availablePlans = useMemo(() => {
+    const map = new Map<string, DutyPlan>();
+    if (plan) map.set(plan.id, plan);
+    savedPlans.forEach((p) => {
+      if (p && p.id && !map.has(p.id)) map.set(p.id, p);
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => (b.startDate || '').localeCompare(a.startDate || '') || (b.createdAt || '').localeCompare(a.createdAt || '')
+    );
+  }, [plan, savedPlans]);
+
+  // En son hesaplanan aktif plan:
+  const activeCalculatedPlan = useMemo(() => {
+    return getActiveCalculatedPlan(plan, savedPlans);
+  }, [plan, savedPlans]);
+
+  const isViewingPastPlan = Boolean(activeCalculatedPlan && plan && plan.id !== activeCalculatedPlan.id);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
               {plan.title}
             </h1>
+            {availablePlans.length > 1 && onSelectPlanFromArchive && (
+              <select
+                value={plan.id}
+                onChange={(e) => onSelectPlanFromArchive(e.target.value)}
+                className="text-xs font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1 outline-none cursor-pointer hover:border-indigo-400"
+                title="Farklı bir dönemin çizelgesini incele"
+              >
+                {availablePlans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id === activeCalculatedPlan?.id ? '🌟 ' : '📁 '}
+                    {p.title} ({p.status === 'published' ? 'Onaylı' : 'Aktif Hesaplanan'})
+                  </option>
+                ))}
+              </select>
+            )}
             <Badge variant={plan.status === 'published' ? 'success' : 'warning'} size="sm">
               {plan.status === 'published' ? 'Yayında' : 'Taslak (Onay Bekliyor)'}
             </Badge>
+            {isViewingPastPlan && (
+              <Badge variant="neutral" size="sm" className="bg-amber-100 text-amber-800 border-amber-300">
+                📁 Arşiv / Geçmiş Dönem
+              </Badge>
+            )}
             {isTableLocked && (
               <Badge variant="brand" size="sm">
                 🔒 Tablo Kilitli (Düzenlemeye Kapalı)
@@ -1176,179 +1216,25 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
         </div>
       )}
 
-      {/* 📋 TÜM ONAYLANMIŞ RESMÎ NÖBET ÇİZELGELERİ LİSTESİ */}
-      <div className="bg-white rounded-2xl border border-indigo-100 p-4 shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+      {isViewingPastPlan && activeCalculatedPlan && onSelectPlanFromArchive && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 px-4 flex items-center justify-between gap-4 flex-wrap text-xs text-amber-900 shadow-xs">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 text-sm font-bold">
-              📋
+            <span className="text-base">📁</span>
+            <span>
+              Şu anda onaylanmış <b>{plan.title}</b> geçmiş dönem çizelgesini inceliyorsunuz.
             </span>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Onaylanmış Resmî Nöbet Çizelgeleri ({allPublishedPlans.length})
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Okul idaresi tarafından onaylanıp kilitlenmiş mevcut ve geçmiş tüm nöbet dönemleri.
-              </p>
-            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onNavigateToApprovedPlans && (
-              <Button
-                onClick={onNavigateToApprovedPlans}
-                size="sm"
-                variant="outline"
-                className="text-xs font-bold text-emerald-700 border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100"
-                icon={<ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />}
-              >
-                📂 Onaylı Çizelgeler & E-Posta Modülü
-              </Button>
-            )}
-            {allPublishedPlans.length > 0 && (
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 w-fit">
-                🛡️ Resmî ve Korumalı
-              </span>
-            )}
-          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => onSelectPlanFromArchive(activeCalculatedPlan.id)}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+            icon={<Sparkles className="w-3.5 h-3.5" />}
+          >
+            🌟 Aktif Hesaplanan Çizelgeye Dön ({activeCalculatedPlan.title})
+          </Button>
         </div>
-
-        {allPublishedPlans.length === 0 ? (
-          <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>Henüz resmî olarak onaylanmış bir çizelge bulunmamaktadır. Şu anki planı inceleyip onaylayabilirsiniz.</span>
-            <Button onClick={() => setIsApprovalModalOpen(true)} size="sm" variant="success" className="shrink-0 text-xs">
-              İncele & Onayla
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {allPublishedPlans.map((p: DutyPlan) => {
-              const isCurrent = p.id === plan.id;
-              return (
-                <div
-                  key={p.id}
-                  onClick={() => onSelectPlanFromArchive && onSelectPlanFromArchive(p.id)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                    isCurrent
-                      ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-300 shadow-xs'
-                      : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100/70'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-1 mb-1">
-                    <div>
-                      <span className="font-bold text-xs text-slate-900 block">
-                        📅 {planTitleForMonth(p.startDate)}
-                      </span>
-                      <span className="text-[10px] text-slate-500 block">
-                        {formatDateTR(p.startDate)} — {formatDateTR(p.endDate)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Badge variant="success" size="sm">
-                        🔒 Onaylı
-                      </Badge>
-                      {isCurrent && (
-                        <Badge variant="brand" size="sm">
-                          Görüntülenen
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 mt-1 text-[11px]">
-                    <span className="text-slate-600 font-medium">
-                      {p.assignments.length} görev
-                    </span>
-                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <a
-                        href={`mailto:zeynepkamililkokulu@gmail.com?subject=${encodeURIComponent(
-                          `[${school.okulAdi || 'Örnek İlkokulu'}] ${planTitleForMonth(p.startDate)} — Resmî Onaylı Nöbet Çizelgesi`
-                        )}&body=${encodeURIComponent(
-                          `Sayın Okul Müdürlüğü,\n\n${school.okulAdi} ${planTitleForMonth(p.startDate)} (${formatDateTR(p.startDate)} — ${formatDateTR(p.endDate)}) resmî nöbet çizelgesi hazırlanmış ve onaylanmıştır.\n\nİzleme Bağlantısı: https://nobetpro-ai.vercel.app/p/${p.id}\n\nİyi çalışmalar dileriz.`
-                        )}`}
-                        className="text-[10px] font-bold text-emerald-700 hover:underline px-2 py-1 rounded bg-emerald-50 border border-emerald-200"
-                        title="Okul Hesabına Gönder (zeynepkamililkokulu@gmail.com)"
-                      >
-                        📧 Okula Gönder
-                      </a>
-                      {onOpenExportForPlan && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenExportForPlan(p.id)}
-                          className="text-[10px] font-bold text-indigo-600 hover:underline px-2 py-1 rounded bg-white border border-indigo-200"
-                          title="Resmî A4 Çıktı / PDF İndir"
-                        >
-                          📄 A4 / PDF
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onSelectPlanFromArchive && onSelectPlanFromArchive(p.id)}
-                        className={`text-[10px] font-bold px-2.5 py-1 rounded ${
-                          isCurrent
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        {isCurrent ? 'Seçili' : 'Görüntüle'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* View Switcher Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-200">
-        <div className="flex gap-2">
-          <button
-            onClick={() => setActiveViewTab('week')}
-            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
-              activeViewTab === 'week'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Calendar className="w-4 h-4" />
-            <span>Hafta Görünümü</span>
-          </button>
-          <button
-            onClick={() => setActiveViewTab('day')}
-            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
-              activeViewTab === 'day'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <CalendarDays className="w-4 h-4" />
-            <span>Gün Görünümü</span>
-          </button>
-          <button
-            onClick={() => setActiveViewTab('area')}
-            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
-              activeViewTab === 'area'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Alan Bazlı</span>
-          </button>
-          <button
-            onClick={() => setActiveViewTab('teacher')}
-            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
-              activeViewTab === 'teacher'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Öğretmen Bazlı</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* ═══ KESİN KURAL KARARI (VAZGEÇİLMEZ BANT) ═══
           Yönetici her seferinde tek tek kontrol etmesin diye tüm kesin kurallar tek bakışta
@@ -1436,6 +1322,56 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             )}
           </div>
         )}
+      </div>
+
+      {/* View Switcher Tabs */}
+      <div className="flex items-center justify-between border-b border-slate-200">
+        <div className="flex gap-2">
+          <button
+            onClick={() => setActiveViewTab('week')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'week'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Calendar className="w-4 h-4" />
+            <span>Hafta Görünümü</span>
+          </button>
+          <button
+            onClick={() => setActiveViewTab('day')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'day'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <CalendarDays className="w-4 h-4" />
+            <span>Gün Görünümü</span>
+          </button>
+          <button
+            onClick={() => setActiveViewTab('area')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'area'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>Alan Bazlı</span>
+          </button>
+          <button
+            onClick={() => setActiveViewTab('teacher')}
+            className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+              activeViewTab === 'teacher'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Öğretmen Bazlı</span>
+          </button>
+        </div>
       </div>
 
       {/* Kural Uyumluluk Denetimi: Haftada 1 nöbet zorunluluğu & çift nöbet aralığı */}

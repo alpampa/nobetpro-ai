@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { DutyPlan } from '../types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -684,4 +685,26 @@ export function generatePermanentShareId(okulAdi: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
   return `${clean || 'okul'}-nobet`;
+}
+
+/**
+ * Sistemdeki tüm çizelgeler arasından EN GÜNCEL HESAPLANAN aktif planı bulur.
+ * Kullanıcı geçmiş bir planı incelemiş olsa dahi, ana ekran ve raporlar her zaman
+ * en son hesaplanan aktif döneme odaklanmalıdır.
+ */
+export function getActiveCalculatedPlan(
+  currentPlan: DutyPlan | null,
+  savedPlans: DutyPlan[] = []
+): DutyPlan | null {
+  const all: DutyPlan[] = [];
+  if (currentPlan) all.push(currentPlan);
+  savedPlans.forEach((p) => {
+    if (p && p.id && !all.some((x) => x.id === p.id)) all.push(p);
+  });
+  if (all.length === 0) return null;
+  return [...all].sort((a, b) => {
+    const dDiff = (b.startDate || '').localeCompare(a.startDate || '');
+    if (dDiff !== 0) return dDiff;
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
+  })[0];
 }

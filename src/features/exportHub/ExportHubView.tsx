@@ -1,6 +1,6 @@
 import { DutyAssistant } from '../dutyAssistant/DutyAssistant';
 import { getInitialState, getPermanentSignatures } from '../../services/storageService';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   Printer,
   FileSpreadsheet,
@@ -55,6 +55,7 @@ import {
   toLocalDateISO,
   planTitleForMonth,
   teacherBlock,
+  getActiveCalculatedPlan,
 } from '../../lib/utils';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
@@ -214,19 +215,42 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   const calendar = Array.isArray(props.calendar) ? props.calendar : [];
   const savedPlans = Array.isArray(props.savedPlans) ? props.savedPlans : [];
 
-  // Öğretmen izleme ekranında her zaman en son onaylanmış aktif ay yayınlanır (eski aylar asla gösterilmez):
-  const latestPublished = savedPlans
-    .filter((p) => p.status === 'published')
-    .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0];
+  // Tüm mevcut planları topla (inputPlan + savedPlans tekilleştirilmiş)
+  const availablePlans = useMemo(() => {
+    const map = new Map<string, DutyPlan>();
+    if (inputPlan) map.set(inputPlan.id, inputPlan);
+    savedPlans.forEach((p: DutyPlan) => {
+      if (p && p.id && !map.has(p.id)) map.set(p.id, p);
+    });
+    return Array.from(map.values()).sort(
+      (a: DutyPlan, b: DutyPlan) => (b.startDate || '').localeCompare(a.startDate || '') || (b.createdAt || '').localeCompare(a.createdAt || '')
+    );
+  }, [inputPlan, savedPlans]);
 
-  const plan: DutyPlan | null = (() => {
-    if (latestPublished) {
-      if (!inputPlan || inputPlan.status !== 'published' || (inputPlan.startDate || '') < (latestPublished.startDate || '')) {
-        return latestPublished;
-      }
+  // En güncel hesaplanan aktif plan:
+  const activeCalculatedPlan = useMemo(() => {
+    return getActiveCalculatedPlan(inputPlan, savedPlans);
+  }, [inputPlan, savedPlans]);
+
+  // En son onaylanmış yayınlanmış plan (yalnızca öğretmen izleme linki için yedek):
+  const latestPublished = useMemo(() => {
+    return availablePlans.find((p: DutyPlan) => p.status === 'published') || null;
+  }, [availablePlans]);
+
+  // Kullanıcının seçtiği plan id'si (varsayılan: her zaman en güncel hesaplanan aktif plan!)
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(() => {
+    if (teacherView && latestPublished) return latestPublished.id;
+    return activeCalculatedPlan?.id || inputPlan?.id || availablePlans[0]?.id || '';
+  });
+
+  // Seçili planı belirle: öğretmen izleme linkinde onaylı plan, idarede ise her zaman aktif seçilen plan
+  const plan: DutyPlan | null = useMemo(() => {
+    if (teacherView && latestPublished && (!inputPlan || inputPlan.status !== 'published')) {
+      return latestPublished;
     }
-    return inputPlan;
-  })();
+    const found = availablePlans.find((p: DutyPlan) => p.id === selectedPlanId);
+    return found || activeCalculatedPlan || inputPlan || availablePlans[0] || null;
+  }, [teacherView, latestPublished, availablePlans, selectedPlanId, activeCalculatedPlan, inputPlan]);
 
   if (plan && !Array.isArray(plan.assignments)) {
     plan.assignments = [];
@@ -1881,14 +1905,44 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           teacherView ? 'hidden' : 'flex'
         } flex-col sm:flex-row sm:items-center justify-between gap-4 no-print`}
       >
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
-            <Printer className="w-7 h-7 text-indigo-600" />
-            <span>Çıktı & Resmi Baskı Merkezi</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            MEB resmi standartlarında A4 ıslak imzalı baskı, PDF kaydetme ve Excel formatında dışa aktarma.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+              <Printer className="w-7 h-7 text-indigo-600" />
+              <span>Çıktı & Resmi Baskı Merkezi</span>
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              MEB resmi standartlarında A4 ıslak imzalı baskı, PDF kaydetme ve Excel formatında dışa aktarma.
+            </p>
+          </div>
+
+          {availablePlans.length > 1 && (
+            <div className="flex items-center gap-2 bg-indigo-50/90 border border-indigo-200 rounded-xl px-3 py-1.5 self-start sm:self-auto shadow-xs">
+              <Calendar className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span className="text-xs font-bold text-indigo-900 shrink-0">Baskı Dönemi:</span>
+              <select
+                value={plan?.id || ''}
+                onChange={(e) => setSelectedPlanId(e.target.value)}
+                className="text-xs font-bold text-indigo-950 bg-white border border-indigo-200 rounded-lg px-2.5 py-1 outline-none cursor-pointer hover:border-indigo-400"
+              >
+                {availablePlans.map((p: DutyPlan) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id === activeCalculatedPlan?.id ? '🌟 ' : '📁 '}
+                    {p.title} ({p.status === 'published' ? 'Onaylı' : 'Aktif Hesaplanan'})
+                  </option>
+                ))}
+              </select>
+              {plan?.id !== activeCalculatedPlan?.id && activeCalculatedPlan && (
+                <button
+                  onClick={() => setSelectedPlanId(activeCalculatedPlan.id)}
+                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline ml-1"
+                  title="En son hesaplanan aktif aya geri dön"
+                >
+                  Aktif Aya Dön
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

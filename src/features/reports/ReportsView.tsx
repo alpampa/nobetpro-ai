@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
   Scale,
@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   Landmark,
   Printer,
+  Sparkles,
 } from 'lucide-react';
 import { DutyPlan, Teacher, DutyArea, SchoolProfile, DutyAssignment } from '../../types';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -19,7 +20,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { BarChart } from '../../components/ui/BarChart';
 import { DonutChart } from '../../components/ui/DonutChart';
-import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport, teacherBlock } from '../../lib/utils';
+import { formatDateTR, getWeekNumber, getDutyVicePrincipalName, formatDistrictLine, sortTeachersForReport, teacherBlock, getActiveCalculatedPlan } from '../../lib/utils';
 import { DEFAULT_SCHOOL_PROFILE } from '../../lib/constants';
 import { downloadExcel } from '../../lib/excelExport';
 
@@ -35,11 +36,38 @@ type ReportMode = 'adalet' | 'puantaj';
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   school = DEFAULT_SCHOOL_PROFILE,
-  plan,
+  plan: inputPlan,
   teachers,
   areas,
   savedPlans = [],
 }) => {
+  // Tüm mevcut planları topla (inputPlan + savedPlans tekilleştirilmiş)
+  const availablePlans = useMemo(() => {
+    const map = new Map<string, DutyPlan>();
+    if (inputPlan) map.set(inputPlan.id, inputPlan);
+    savedPlans.forEach((p) => {
+      if (p && p.id && !map.has(p.id)) map.set(p.id, p);
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => (b.startDate || '').localeCompare(a.startDate || '') || (b.createdAt || '').localeCompare(a.createdAt || '')
+    );
+  }, [inputPlan, savedPlans]);
+
+  // En güncel hesaplanan aktif plan:
+  const activeCalculatedPlan = useMemo(() => {
+    return getActiveCalculatedPlan(inputPlan, savedPlans);
+  }, [inputPlan, savedPlans]);
+
+  // Kullanıcının seçtiği plan id'si (varsayılan: her zaman en güncel hesaplanan aktif plan!)
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(() => {
+    return activeCalculatedPlan?.id || inputPlan?.id || availablePlans[0]?.id || '';
+  });
+
+  const plan = useMemo(() => {
+    const found = availablePlans.find((p) => p.id === selectedPlanId);
+    return found || activeCalculatedPlan || inputPlan || availablePlans[0] || null;
+  }, [availablePlans, selectedPlanId, activeCalculatedPlan, inputPlan]);
+
   const [reportMode, setReportMode] = useState<ReportMode>('adalet');
   // MEB uygulamasında nöbet tutulan her hafta için ödenen ek ders saati (kurum/il onayı ile 2-3 saat)
   const [puantajHours, setPuantajHours] = useState<number>(3);
@@ -57,9 +85,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     );
   }
 
-  // Plandaki aylar (YYYY-MM) ve seçili puantaj dönemi
+  // Plandaki aylar (YYYY-MM) ve seçili puantaj dönemi - varsayılan en güncel/son ay!
   const monthKeys = Array.from(new Set(plan.assignments.map((a) => a.date.slice(0, 7)))).sort();
-  const effectiveMonth = selectedMonth || monthKeys[0] || plan.startDate.slice(0, 7);
+  const effectiveMonth = selectedMonth || monthKeys[monthKeys.length - 1] || plan.startDate.slice(0, 7);
   const spansMultipleMonths = monthKeys.length > 1;
   const monthLabelOf = (key: string) =>
     new Date(key + '-01T00:00:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
@@ -418,8 +446,42 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </p>
         </div>
 
-        {/* Rapor Türü Sekmeleri */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Rapor Türü ve Dönem Seçicileri */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {availablePlans.length > 1 && (
+            <div className="flex items-center gap-2 bg-indigo-50/90 border border-indigo-200 rounded-xl px-3 py-1.5 shadow-xs">
+              <Calendar className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span className="text-xs font-bold text-indigo-900 shrink-0">Raporlanan Çizelge:</span>
+              <select
+                value={plan.id}
+                onChange={(e) => {
+                  setSelectedPlanId(e.target.value);
+                  setSelectedMonth('');
+                }}
+                className="text-xs font-bold text-indigo-950 bg-white border border-indigo-200 rounded-lg px-2.5 py-1 outline-none cursor-pointer hover:border-indigo-400"
+              >
+                {availablePlans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id === activeCalculatedPlan?.id ? '🌟 ' : '📁 '}
+                    {p.title} ({p.status === 'published' ? 'Onaylı' : 'Aktif Hesaplanan'})
+                  </option>
+                ))}
+              </select>
+              {plan.id !== activeCalculatedPlan?.id && activeCalculatedPlan && (
+                <button
+                  onClick={() => {
+                    setSelectedPlanId(activeCalculatedPlan.id);
+                    setSelectedMonth('');
+                  }}
+                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline ml-1"
+                  title="En son hesaplanan aktif aya ait raporlara geri dön"
+                >
+                  Aktif Aya Dön
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center gap-1 border border-slate-200 rounded-xl p-1 bg-slate-50">
             <button
               onClick={() => setReportMode('adalet')}

@@ -57,7 +57,7 @@ import {
   savePermanentSignatures,
   AppState,
 } from './services/storageService';
-import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO, formatDateTimeTR } from './lib/utils';
+import { generateId, cleanSignatureBackground, shareTitleForPlan, shareHeadingForPlan, setSharePreview, getShareUrl, toLocalDateISO, formatDateTimeTR, getActiveCalculatedPlan } from './lib/utils';
 import { downloadPrintablePagesAsPdf, safePdfFileName } from './lib/pdfExport';
 import { DutyPlan, Teacher, AppNotification, SchoolProfile, AuditLog } from './types';
 import { AssignmentOptimizer, computePlanSignature } from './engine/scheduling/AssignmentOptimizer';
@@ -88,6 +88,10 @@ export const App: React.FC = () => {
    */
   const [boot] = useState(() => {
     const stateAtBoot = getInitialState();
+    const activePlan = getActiveCalculatedPlan(stateAtBoot.currentPlan, stateAtBoot.savedPlans);
+    if (activePlan && (!stateAtBoot.currentPlan || (activePlan.startDate || '') > (stateAtBoot.currentPlan.startDate || ''))) {
+      stateAtBoot.currentPlan = activePlan;
+    }
     const hasStoredRecord = hasLocalStoredState() && !isEmbeddedSampleState(stateAtBoot);
     return { state: stateAtBoot, hasStoredRecord };
   });
@@ -548,6 +552,7 @@ export const App: React.FC = () => {
     setState((prev) => ({
       ...prev,
       currentPlan: newPlan,
+      savedPlans: [newPlan, ...prev.savedPlans.filter((p) => p.id !== newPlan.id)],
       auditLogs: updatedLogs,
       notifications: updatedNotifs,
     }));
@@ -1283,13 +1288,23 @@ export const App: React.FC = () => {
                 onSelectPlanFromArchive={(planId) => {
                   const target = state.savedPlans.find((p) => p.id === planId);
                   if (target) {
-                    setState((prev) => ({ ...prev, currentPlan: target }));
+                    setState((prev) => {
+                      const newSaved = prev.currentPlan && !prev.savedPlans.some((p) => p.id === prev.currentPlan?.id)
+                        ? [prev.currentPlan, ...prev.savedPlans]
+                        : prev.savedPlans;
+                      return { ...prev, currentPlan: target, savedPlans: newSaved };
+                    });
                   }
                 }}
                 onOpenExportForPlan={(planId) => {
                   const target = state.savedPlans.find((p) => p.id === planId);
                   if (target) {
-                    setState((prev) => ({ ...prev, currentPlan: target }));
+                    setState((prev) => {
+                      const newSaved = prev.currentPlan && !prev.savedPlans.some((p) => p.id === prev.currentPlan?.id)
+                        ? [prev.currentPlan, ...prev.savedPlans]
+                        : prev.savedPlans;
+                      return { ...prev, currentPlan: target, savedPlans: newSaved };
+                    });
                   }
                   setActiveTab('exportHub');
                 }}
@@ -1342,13 +1357,23 @@ export const App: React.FC = () => {
                 onSelectPlan={(planId) => {
                   const target = state.savedPlans.find((p) => p.id === planId);
                   if (target) {
-                    setState((prev) => ({ ...prev, currentPlan: target }));
+                    setState((prev) => {
+                      const newSaved = prev.currentPlan && !prev.savedPlans.some((p) => p.id === prev.currentPlan?.id)
+                        ? [prev.currentPlan, ...prev.savedPlans]
+                        : prev.savedPlans;
+                      return { ...prev, currentPlan: target, savedPlans: newSaved };
+                    });
                   }
                 }}
                 onOpenExportForPlan={(planId) => {
                   const target = state.savedPlans.find((p) => p.id === planId);
                   if (target) {
-                    setState((prev) => ({ ...prev, currentPlan: target }));
+                    setState((prev) => {
+                      const newSaved = prev.currentPlan && !prev.savedPlans.some((p) => p.id === prev.currentPlan?.id)
+                        ? [prev.currentPlan, ...prev.savedPlans]
+                        : prev.savedPlans;
+                      return { ...prev, currentPlan: target, savedPlans: newSaved };
+                    });
                   }
                   setActiveTab('exportHub');
                 }}
