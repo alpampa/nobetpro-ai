@@ -91,6 +91,7 @@ tests/hafta-adaleti-diag.cjs
 tests/alan-rotasyon-diag.cjs
 tests/cift-nobet-diag.cjs
 tests/rules-guard.test.cjs
+tests/*.cjs
 
 # kaos & kirli veri bekçi testi çıktısı
 tests/chaos-fuzz.test.cjs

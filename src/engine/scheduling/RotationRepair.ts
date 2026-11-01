@@ -318,6 +318,32 @@ function repairPeriodDutyBalance(
 
   const movable = (a: DutyAssignment) => !!a.teacherId && !a.isLocked && !a.manuallyCleared;
 
+  /**
+   * Bir birimdeki A-B-A-B ihlal sayısı (öğretmenin tarih sırasına göre ardışık nöbetleri).
+   *
+   * NEDEN GEREKLİ: Bu faz "herkes eşit nöbet alsın" diye nöbetleri devrediyor. Devir sırasında
+   * alan rotasyonu denetlenmediği için adalet düzeltilirken A-B-A-B bozuluyordu (Kasım 2026'da
+   * 1 → 7 kritik ihlal). Artık her zincir hamlesi alan rotasyonunu KÖTÜLEŞTİREMEZ.
+   */
+  const rotationViolationsIn = (list: DutyAssignment[], block: string): number => {
+    const byTeacher = new Map<string, DutyAssignment[]>();
+    for (const a of list) {
+      if (!a.teacherId) continue;
+      if ((a.areaBlock || 'İlkokul') !== block) continue;
+      const arr = byTeacher.get(a.teacherId);
+      if (arr) arr.push(a);
+      else byTeacher.set(a.teacherId, [a]);
+    }
+    let bad = 0;
+    byTeacher.forEach((arr) => {
+      const seq = [...arr].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+      for (let i = 1; i < seq.length; i += 1) {
+        if (seq[i].areaId === seq[i - 1].areaId) bad += 1;
+      }
+    });
+    return bad;
+  };
+
   const cumulativeOf = (id: string): number => {
     const t = teacherMap.get(id);
     const past = t?.totalPastDuties || 0;
@@ -428,6 +454,16 @@ function repairPeriodDutyBalance(
             }
             if (node !== needy.id) continue;
 
+            // ALAN ROTASYONU BEKÇİSİ: adalet düzeltilirken A-B-A-B bozulamaz.
+            // Hamle kopyada denenir; ihlal artıyorsa hiç uygulanmaz.
+            const before = rotationViolationsIn(assignments, block);
+            const snapshot = chain.map((c) => ({
+              a: c.assignment,
+              teacherId: c.assignment.teacherId,
+              teacherName: c.assignment.teacherName,
+              teacherRole: c.assignment.teacherRole,
+            }));
+
             chain.forEach((c) => {
               const t = teacherMap.get(c.from);
               if (t) {
@@ -436,6 +472,16 @@ function repairPeriodDutyBalance(
                 c.assignment.teacherRole = t.role;
               }
             });
+
+            const after = rotationViolationsIn(assignments, block);
+            if (after > before) {
+              snapshot.forEach((s) => {
+                s.a.teacherId = s.teacherId;
+                s.a.teacherName = s.teacherName;
+                s.a.teacherRole = s.teacherRole;
+              });
+              continue;
+            }
 
             moved = true;
             transfers += 1;
@@ -1029,6 +1075,27 @@ export function repairPlanRotations(
     }
   }
 
+  const DEBUG_ROT = !!process.env.NBP_DEBUG_ROT;
+  const debugRot = (stage: string) => {
+    if (!DEBUG_ROT) return;
+    let bad = 0;
+    const byT = new Map<string, DutyAssignment[]>();
+    assignments.forEach((a) => {
+      if (!a.teacherId || a.teacherId === 'unassigned') return;
+      if ((a.areaBlock || 'İlkokul') !== 'İlkokul') return;
+      const arr = byT.get(a.teacherId);
+      if (arr) arr.push(a);
+      else byT.set(a.teacherId, [a]);
+    });
+    byT.forEach((arr) => {
+      const seq = [...arr].sort((x, y) => (x.date < y.date ? -1 : 1));
+      for (let i = 1; i < seq.length; i += 1) if (seq[i].areaId === seq[i - 1].areaId) bad += 1;
+    });
+    // eslint-disable-next-line no-console
+    console.log(`   [rot] ${stage}: ${bad}`);
+  };
+  debugRot('başlangıç');
+
   // 1) HAFTALIK KAPSAMA ADALETİ: "herkese 1 nöbet vermeden çift nöbet yok"
   //    (Burada alan rotasyonu puanı KULLANILMAZ; kapsama her şeyden önce gelir.)
   repairWeeklyCoverage(
@@ -1051,6 +1118,7 @@ export function repairPlanRotations(
     canTeacherTake,
     baseScore
   );
+  debugRot('1b adalet');
 
   // 2) ROTASYON ONARIMI — üç faz DÖNÜŞÜMLÜ çalışır:
   //    (A) yük-nötr ikili takas · (B) üçlü döndürme · (C) çift nöbet devri
@@ -1316,6 +1384,7 @@ export function repairPlanRotations(
       rotationChanged = true;
     }
   }
+  debugRot('2 rotasyon döngüsü');
 
   // 2d) KESİN ALAN ROTASYONU GARANTİSİ (2 alanlı birimler)
   // -----------------------------------------------------------------
@@ -1329,6 +1398,7 @@ export function repairPlanRotations(
     .map(([b]) => b);
 
   realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
+  debugRot('2d realign');
 
   // 2d-1) PARİTE ONARIMI — çelişki varsa fazı HEDEFLİ devirle çevir
   //       Çelişen günün öğretmenlerinden birinin, o günden ÖNCEKİ nöbet sayısını 1 artırmak
@@ -1714,6 +1784,8 @@ export function repairPlanRotations(
     }
   }
 
+  debugRot('2d-2 son çare');
+
   // 3) ÇİFT NÖBET ROTASYONU (ADALET 2. KURAL)
   // ---------------------------------------
   // KESİN: Çift nöbetler DÖNERLİ dağıtılır.
@@ -1745,6 +1817,72 @@ export function repairPlanRotations(
     let doubledMap = computeDoubled();
     const doubleTotal = new Map<string, number>();
     doubledMap.forEach((set) => set.forEach((id) => doubleTotal.set(id, (doubleTotal.get(id) || 0) + 1)));
+
+    /**
+     * ÇİFT NÖBET KUYRUĞU (FIFO) — KESİN KURAL
+     * ----------------------------------------
+     * Her öğretmenin EN SON çift nöbet tarihi tutulur. Sıra bu tarihe göredir: hiç tutmamış
+     * en önde, en son tutan en sonda. Böylece "herkes turunu tamamlamadan kimseye ikinci çift
+     * nöbet gelmez" kuralı sağlanır ve Ekim'de çift nöbet tutan Kasım'da sona düşer.
+     */
+    const lastDoubleSeen = new Map<string, string>();
+    if (savedPlans && savedPlans.length > 0 && assignments.length > 0) {
+      const firstDate = assignments
+        .map((a) => a.date)
+        .filter(Boolean)
+        .sort()[0];
+      const countByWeek = new Map<string, Map<string, { n: number; last: string }>>();
+      savedPlans.forEach((sp) =>
+        (sp.assignments || []).forEach((a) => {
+          if (!a.teacherId || a.teacherId === 'unassigned' || !a.date) return;
+          if (firstDate && a.date >= firstDate) return;
+          const wk = weekKeyOf(a.date);
+          if (!countByWeek.has(a.teacherId)) countByWeek.set(a.teacherId, new Map());
+          const m = countByWeek.get(a.teacherId) as Map<string, { n: number; last: string }>;
+          const cur = m.get(wk);
+          if (cur) {
+            cur.n += 1;
+            if (a.date > cur.last) cur.last = a.date;
+          } else {
+            m.set(wk, { n: 1, last: a.date });
+          }
+        })
+      );
+      countByWeek.forEach((weeks, tid) => {
+        const doubleWeeks = Array.from(weeks.entries())
+          .filter(([, v]) => v.n >= 2)
+          .sort((x, y) => (x[1].last < y[1].last ? -1 : 1));
+        if (doubleWeeks.length > 0) lastDoubleSeen.set(tid, doubleWeeks[doubleWeeks.length - 1][1].last);
+      });
+    }
+
+    const fifoRankOf = (id: string): number => {
+      const d = lastDoubleSeen.get(id);
+      return d ? dateMs(d) : 0;
+    };
+
+    /** Bu planda, verilen haftadan ÖNCE çift nöbet almış mı? */
+    const doubledBefore = (id: string, wk: string): boolean => {
+      for (const w of weekKeysAll) {
+        if (w >= wk) break;
+        if ((doubledMap.get(w) || new Set<string>()).has(id)) return true;
+      }
+      return false;
+    };
+
+    /**
+     * FIFO KİLİDİ: bir birimde HİÇ çift nöbet almamış (geçmiş + bu plan) öğretmen varsa,
+     * çift nöbeti zaten almış birine İKİNCİ TUR verilemez.
+     */
+    const staffWithoutDouble = (block: string, wk: string): boolean =>
+      teachers.some(
+        (t) =>
+          t.active &&
+          t.role !== 'Müdür Yardımcısı' &&
+          teacherBlock(t) === block &&
+          !lastDoubleSeen.has(t.id) &&
+          !doubledBefore(t.id, wk)
+      );
 
     const blockMinDouble = (block: string): number => {
       const ids = teachers.filter(
@@ -1799,12 +1937,21 @@ export function repairPlanRotations(
               const t = teacherMap.get(id);
               if (!t || teacherBlock(t) !== block) return false;
               if (prevDoubled.has(id) || nextDoubled.has(id)) return false;
+              // FIFO: birimde hiç çift nöbet almamış biri varken ikinci tur verilmez.
+              if (staffWithoutDouble(block, wk) && (lastDoubleSeen.has(id) || doubledBefore(id, wk)))
+                return false;
               const cnt = assignments.filter(
                 (a) => a.teacherId === id && weekKeyOf(a.date) === wk
               ).length;
               return cnt === 1;
             })
-            .sort((a, b) => (doubleTotal.get(a) || 0) - (doubleTotal.get(b) || 0));
+            .sort((a, b) => {
+              // FIFO KUYRUĞU: en erken/ hiç çift nöbet tutmamış önde, en son tutan sonda.
+              const fa = fifoRankOf(a);
+              const fb = fifoRankOf(b);
+              if (fa !== fb) return fa - fb;
+              return (doubleTotal.get(a) || 0) - (doubleTotal.get(b) || 0);
+            });
 
           // Aday devirler arasında en iyisini seç:
           //  - öncelik: alan rotasyonunu BOZMAYAN (newV <= curBlockV)
@@ -1935,7 +2082,138 @@ export function repairPlanRotations(
 
       if (!changedAny) break;
     }
+
+    // 3c) ÇİFT NÖBET FIFO DÜZELTMESİ — KESİN SIRA KURALI
+    // ---------------------------------------------------
+    // Haftalar KRONOLOJİKTİR. Bir haftada çift nöbeti ZATEN ALMIŞ bir öğretmen varken, aynı
+    // birimde HİÇ çift nöbet almamış öğretmen varsa, fazla nöbet o öğretmene devredilir.
+    // Böylece Ekim'de en son çift nöbet tutan Kasım'da sona düşer ve "herkes turunu
+    // tamamlamadan ikinci tur gelmez" kuralı sağlanır. Gün/alan değişebilir; SAYILAR değişmez.
+    for (const block of twoAreaBlocks) {
+      const staff = teachers.filter(
+        (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlock(t) === block
+      );
+      if (staff.length < 3) continue;
+
+      const firstDate =
+        assignments
+          .map((a) => a.date)
+          .filter(Boolean)
+          .sort()[0] || '';
+
+      /** Geçmiş YAYINLANMIŞ planlarda çift nöbet almış öğretmenler (hafta bazında). */
+      const hadDouble = new Set<string>();
+      (savedPlans || [])
+        .filter((p) => !p.status || p.status === 'published')
+        .forEach((p) => {
+          const perWeek = new Map<string, Map<string, number>>();
+          (p.assignments || []).forEach((a) => {
+            if (!a.teacherId || a.teacherId === 'unassigned' || !a.date) return;
+            if (firstDate && a.date >= firstDate) return;
+            if (blockOfAssignment(a) !== block) return;
+            const wk = weekKeyOf(a.date);
+            if (!perWeek.has(wk)) perWeek.set(wk, new Map());
+            const m = perWeek.get(wk) as Map<string, number>;
+            m.set(a.teacherId, (m.get(a.teacherId) || 0) + 1);
+          });
+          perWeek.forEach((m) =>
+            m.forEach((c, id) => {
+              if (c >= 2) hadDouble.add(id);
+            })
+          );
+        });
+
+      const blockWeekKeys = Array.from(
+        new Set(
+          assignments
+            .filter(
+              (a) =>
+                blockOfAssignment(a) === block && !!a.teacherId && a.teacherId !== 'unassigned'
+            )
+            .map((a) => weekKeyOf(a.date))
+        )
+      ).sort();
+
+      for (const wk of blockWeekKeys) {
+        for (let guard = 0; guard < 12; guard += 1) {
+          const weekList = assignments.filter(
+            (a) => blockOfAssignment(a) === block && weekKeyOf(a.date) === wk
+          );
+          const counts = new Map<string, number>();
+          weekList.forEach((a) =>
+            counts.set(a.teacherId as string, (counts.get(a.teacherId as string) || 0) + 1)
+          );
+
+          const repeats = Array.from(counts.entries())
+            .filter(([id, c]) => c >= 2 && hadDouble.has(id))
+            .map(([id]) => id);
+          const uncovered = staff
+            .filter((t) => !hadDouble.has(t.id))
+            .sort(
+              (x, y) =>
+                (counts.get(x.id) || 0) - (counts.get(y.id) || 0) ||
+                (x.totalPastDuties || 0) - (y.totalPastDuties || 0)
+            );
+          if (repeats.length === 0 || uncovered.length === 0) break;
+
+          let moved = false;
+          for (const badId of repeats) {
+            const badDuties = assignments.filter(
+              (a) =>
+                a.teacherId === badId &&
+                weekKeyOf(a.date) === wk &&
+                movable(a) &&
+                blockOfAssignment(a) === block
+            );
+            for (const u of uncovered) {
+              for (const d of badDuties) {
+                if (assignments.some((x) => x.teacherId === u.id && x.date === d.date && x.id !== d.id))
+                  continue;
+                if (!canTeacherTake(u.id, d)) continue;
+                if (!spacingOk(u.id, d, assignments)) continue;
+                if (createsUnfairSpreadInBlock(u.id, badId, block)) continue;
+
+                const before = blockRotationViolationsOf(assignments, block);
+                const snapD = snapshot(d);
+                const uTeacher = teacherMap.get(u.id);
+                if (!uTeacher) continue;
+                d.teacherId = u.id;
+                d.teacherName = uTeacher.name;
+                d.teacherRole = uTeacher.role;
+                d.explanation = undefined;
+                if (blockRotationViolationsOf(assignments, block) > before) {
+                  restore(d, snapD);
+                  continue;
+                }
+                hadDouble.add(u.id);
+                doubleTotal.set(badId, Math.max(0, (doubleTotal.get(badId) || 1) - 1));
+                doubleTotal.set(u.id, (doubleTotal.get(u.id) || 0) + 1);
+                moved = true;
+                break;
+              }
+              if (moved) break;
+            }
+            if (moved) break;
+          }
+          if (!moved) break;
+        }
+        // O hafta çift nöbet alanlar artık "tur yaptı" sayılır.
+        assignments
+          .filter((a) => blockOfAssignment(a) === block && weekKeyOf(a.date) === wk)
+          .forEach((a) => {
+            const c = assignments.filter(
+              (x) =>
+                x.teacherId === a.teacherId &&
+                blockOfAssignment(x) === block &&
+                weekKeyOf(x.date) === wk
+            ).length;
+            if (c >= 2 && a.teacherId) hadDouble.add(a.teacherId);
+          });
+      }
+    }
   }
+
+  debugRot('3 çift nöbet');
 
   // 3b) ÇİFT NÖBET DEVRİ SONRASI ALAN TEMİZLİĞİ
   // Çift nöbet devirleri öğretmen↔tarih yapısını değiştirdiği için alan rotasyonu yeniden
@@ -1994,6 +2272,8 @@ export function repairPlanRotations(
     if (!applied) break;
   }
 
+  debugRot('3b alan temizliği');
+
   // 4) SON TEMİZLİK: çift nöbet devirleri yeni bir parite çelişkisi doğurmuşsa alan
   //    rotasyonu yeniden onarılır. Bu onarımda çift nöbet rotasyonunu bozan devirler
   //    ELENİR (`createsConsecutiveDouble`) → iki kesin kural birlikte korunur.
@@ -2005,6 +2285,8 @@ export function repairPlanRotations(
     realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
     if (!changed) break;
   }
+
+  debugRot('4 son temizlik');
 
   // 4b) KESİN AYNI-HAFTA ALAN TEKRARI TEMİZLİĞİ (G7 / G8):
   // Aynı haftada bir öğretmenin 2 Bahçe (veya 2 Kat) görevi varsa, o günkü eşdeğer alanla takas edilir.
@@ -2056,6 +2338,380 @@ export function repairPlanRotations(
     }
   }
 
+  // 4c) İKİ ALANLI BİRİMLER — HAFTA HAFTA "GÜN + ALAN" BİRLİKTE ÇÖZÜMÜ (KESİN A-B-A-B)
+  // ----------------------------------------------------------------------------------
+  // NEDEN GEREKLİ: Yukarıdaki fazlar önce "kim hangi gün" yapısını sabitler, sonra alanları
+  // yerleştirmeye çalışır. Alanların dönüşümlü olması (Bahçe→Kat→Bahçe) her öğretmenin
+  // İLK alanını seçtiğiniz an geri kalanını kilitler; aynı gün iki öğretmen "biri Bahçe biri
+  // Kat" olmak zorunda olduğundan bu zincirler halka oluşturup çelişebilir (parite). Yapı sabit
+  // olduğu sürece HİÇBİR alan dağıtımı o çelişkiyi çözemez — Kasım 2026'da tam olarak bu oldu.
+  //
+  // Çözüm: yapıyı HAFTA İÇİNDE yeniden kur. Her öğretmenin o haftaki nöbet SAYISI, her günün
+  // alan dağılımı (1 Bahçe + 1 Kat) ve kilitli hücreler KORUNUR; yalnızca "hangi öğretmen
+  // hangi gün + hangi alan" birlikte seçilir. Böylece adalet, haftalık kapsama ve çift nöbet
+  // deseni değişmez; yalnızca rotasyon çelişkisi ortadan kalkar.
+  const rebuildTwoAreaWeeks = (block: string, seed: number): void => {
+    const blockAreaIds = Array.from(areasPerBlock.get(block) || []);
+    if (blockAreaIds.length !== 2) return;
+
+    const slots = assignments.filter(
+      (a) =>
+        blockOfAssignment(a) === block &&
+        !a.manuallyCleared &&
+        !!a.teacherId &&
+        a.teacherId !== 'unassigned'
+    );
+    if (slots.length === 0) return;
+
+    const dates = Array.from(new Set(slots.map((a) => a.date))).sort();
+    if (dates.length === 0) return;
+
+    const slotsOfDate = new Map<string, DutyAssignment[]>();
+    dates.forEach((d) => {
+      slotsOfDate.set(
+        d,
+        slots
+          .filter((a) => a.date === d)
+          .sort((x, y) => (x.areaId < y.areaId ? -1 : x.areaId > y.areaId ? 1 : 0))
+      );
+    });
+
+    // Yalnızca "günde 2 yuva + 2 FARKLI alan" yapısına dokunulur (alan dengesi korunur).
+    for (const [, list] of slotsOfDate) {
+      if (list.length !== 2) return;
+      if (list[0].areaId === list[1].areaId) return;
+    }
+
+    const weeks = Array.from(new Set(dates.map((d) => weekKeyOf(d)))).sort();
+
+    // Haftalık hedef: öğretmen → o haftaki nöbet sayısı (AYNEN korunur).
+    const weekTarget = new Map<string, Map<string, number>>();
+    weeks.forEach((wk) => {
+      const m = new Map<string, number>();
+      slots
+        .filter((a) => weekKeyOf(a.date) === wk)
+        .forEach((a) => m.set(a.teacherId as string, (m.get(a.teacherId as string) || 0) + 1));
+      weekTarget.set(wk, m);
+    });
+
+    // Plan öncesi son nöbet (alan + tarih): zincir oradan devam eder.
+    const seedArea = new Map<string, string>();
+    const seedDate = new Map<string, string>();
+    if (savedPlans && savedPlans.length > 0) {
+      const firstDate = dates[0];
+      const past = savedPlans
+        .flatMap((p) => p.assignments || [])
+        .filter(
+          (a) =>
+            !!a.teacherId &&
+            a.teacherId !== 'unassigned' &&
+            !!a.date &&
+            a.date < firstDate &&
+            blockOfAssignment(a) === block
+        )
+        .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+      past.forEach((a) => {
+        seedArea.set(a.teacherId as string, a.areaId);
+        seedDate.set(a.teacherId as string, a.date);
+      });
+    }
+
+    const rng = mulberry32(0x9e3779b1 ^ (seed * 2654435761));
+    const shuffle = <T>(arr: T[]): T[] => {
+      const out = arr.slice();
+      for (let i = out.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rng() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    };
+
+    const blockStaff = teachers.filter(
+      (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlockOf(t.id) === block
+    );
+
+    const hardOk = (tid: string, date: string): boolean => {
+      const t = teacherMap.get(tid);
+      if (!t || !t.active) return false;
+      if (t.availability?.[dayOfWeekOf(date)] === 'unavailable') return false;
+      if (t.leaves?.some((l) => date >= l.startDate && date <= l.endDate)) return false;
+      return true;
+    };
+
+    type Chain = { area: Map<string, string>; date: Map<string, string> };
+    type WeekSolution = { chosen: Map<DutyAssignment, string>; chain: Chain };
+
+    const cloneChain = (c: Chain): Chain => ({ area: new Map(c.area), date: new Map(c.date) });
+
+    const fits = (chain: Chain, tid: string, date: string, areaId: string): boolean => {
+      if (!hardOk(tid, date)) return false;
+      const ld = chain.date.get(tid);
+      if (ld) {
+        const diff = Math.round((dateMs(date) - dateMs(ld)) / DAY_MS);
+        if (diff <= 1) return false;
+      }
+      if (chain.area.get(tid) === areaId) return false;
+      const wkMonday = chain.date.get(`${tid}|mon|${weekKeyOf(date)}`);
+      if (dayOfWeekOf(date) === 5 && wkMonday) return false;
+      return true;
+    };
+
+    /**
+     * Aylık toplam (geçmiş + bu plan) — kısa haftada "kim nöbet alabilir" esnekliği için.
+     */
+    const monthlyOf = new Map<string, number>();
+    blockStaff.forEach((t) => {
+      const cur = assignments.filter((a) => a.teacherId === t.id && blockOfAssignment(a) === block).length;
+      monthlyOf.set(t.id, (t.totalPastDuties || 0) + cur);
+    });
+    const monthlyTotal = (id: string) => monthlyOf.get(id) || 0;
+    const monthlyMax = Math.max(0, ...blockStaff.map((t) => monthlyTotal(t.id)));
+
+    /**
+     * Bir hafta için EN FAZLA `limit` farklı geçerli çözüm üretir.
+     * Hafta sınırında "zincir" (öğretmenin son alanı) sıfırlanmadığı için, sonraki hafta
+     * çözülemezse bir önceki haftanın ALTERNATİF çözümüne geri dönülebilir (hafta-üstü geri izleme).
+     */
+    const solveWeek = (wk: string, start: Chain, limit: number, relax = false): WeekSolution[] => {
+      const weekDates = dates.filter((d) => weekKeyOf(d) === wk);
+      const baseTarget = weekTarget.get(wk) || new Map<string, number>();
+      // KISA HAFTA: yuva sayısı kadrodan azsa, o hafta kimin nöbet alacağı esnektir.
+      // (Adalet korunur: yalnızca aylık toplamı düşük öğretmenlere izin verilir.)
+      const target = new Map(baseTarget);
+      if (relax) {
+        blockStaff.forEach((t) => {
+          if ((target.get(t.id) || 0) > 0) return;
+          if (monthlyTotal(t.id) < monthlyMax) target.set(t.id, 1);
+        });
+      }
+      const exact = !relax;
+      const out: WeekSolution[] = [];
+
+      const dfs = (di: number, chain: Chain, chosen: Map<DutyAssignment, string>, used: Map<string, number>): void => {
+        if (out.length >= limit) return;
+        if (di === weekDates.length) {
+          for (const [tid, want] of baseTarget) {
+            if (exact) {
+              if ((used.get(tid) || 0) !== want) return;
+            } else if ((used.get(tid) || 0) > want && (baseTarget.get(tid) || 0) > 0) return;
+          }
+          for (const t of blockStaff) if (!target.has(t.id) && (used.get(t.id) || 0) > 0) return;
+          out.push({ chosen: new Map(chosen), chain: cloneChain(chain) });
+          return;
+        }
+
+        const date = weekDates[di];
+        const daySlots = slotsOfDate.get(date) as DutyAssignment[];
+        const locked = daySlots.filter((a) => !movable(a));
+        const free = daySlots.filter((a) => movable(a));
+
+        const cands = shuffle(
+          blockStaff.filter((t) => (target.get(t.id) || 0) - (used.get(t.id) || 0) > 0)
+        ).map((t) => t.id);
+
+        const tryDay = (picked: string[]): void => {
+          const nextChain = cloneChain(chain);
+          const nextChosen = new Map(chosen);
+          const nextUsed = new Map(used);
+          const apply = (slot: DutyAssignment, tid: string) => {
+            nextChosen.set(slot, tid);
+            nextChain.date.set(tid, slot.date);
+            nextChain.area.set(tid, slot.areaId);
+            if (dayOfWeekOf(slot.date) === 1) nextChain.date.set(`${tid}|mon|${weekKeyOf(slot.date)}`, slot.date);
+            nextUsed.set(tid, (nextUsed.get(tid) || 0) + 1);
+          };
+          for (const a of locked) {
+            const tid = a.teacherId as string;
+            if (picked.includes(tid) || !fits(nextChain, tid, date, a.areaId)) return;
+            apply(a, tid);
+          }
+          for (let i = 0; i < free.length; i += 1) {
+            const tid = picked[i];
+            if (!tid || !fits(nextChain, tid, date, free[i].areaId)) return;
+            apply(free[i], tid);
+          }
+          dfs(di + 1, nextChain, nextChosen, nextUsed);
+        };
+
+        if (free.length === 2) {
+          for (let x = 0; x < cands.length && out.length < limit; x += 1) {
+            for (let y = x + 1; y < cands.length && out.length < limit; y += 1) {
+              tryDay([cands[x], cands[y]]);
+              if (out.length >= limit) return;
+              tryDay([cands[y], cands[x]]);
+            }
+          }
+          return;
+        }
+
+        for (const tid of cands) {
+          tryDay([tid]);
+          if (out.length >= limit) return;
+        }
+      };
+
+      dfs(0, cloneChain(start), new Map(), new Map());
+      return out;
+    };
+
+    // HAFTA ÜSTÜ GERİ İZLEME: her hafta için alternatif çözümler denenir.
+    /** Hafta çözülemezse mevcut atama korunur (veri kaybı yok); zincir ondan güncellenir. */
+    const keepWeek = (wk: string, start: Chain): WeekSolution => {
+      const c = cloneChain(start);
+      dates
+        .filter((d) => weekKeyOf(d) === wk)
+        .forEach((d) => {
+          (slotsOfDate.get(d) || []).forEach((a) => {
+            const tid = a.teacherId as string;
+            c.date.set(tid, a.date);
+            c.area.set(tid, a.areaId);
+            if (dayOfWeekOf(a.date) === 1) c.date.set(`${tid}|mon|${wk}`, a.date);
+          });
+        });
+      return { chosen: new Map(), chain: c };
+    };
+
+    // SINIRLI İLERİ ARAMA + 1 ADIM GERİ İZLEME.
+    // Haftalar sırayla çözülür; bir hafta hiç çözülemezse yalnızca BİR ÖNCEKİ haftanın
+    // alternatif çözümleri denenir (sınırsız geri izleme üstel patlıyordu).
+    const chosen = new Array<WeekSolution | null>(weeks.length).fill(null);
+    const chainBefore = new Array<Chain>(weeks.length);
+    let chain: Chain = { area: new Map(seedArea), date: new Map(seedDate) };
+
+    for (let i = 0; i < weeks.length; i += 1) {
+      chainBefore[i] = chain;
+      const limit = i === weeks.length - 1 ? 50 : 100;
+      const sols = solveWeek(weeks[i], chain, limit);
+
+      if (sols.length > 0) {
+        chosen[i] = sols[0];
+        chain = sols[0].chain;
+        continue;
+      }
+
+      // KISA HAFTA ESNEKLİĞİ: yuva sayısı kadrodan azsa, o hafta kimin nöbet alacağı serbesttir.
+      // (Aylık toplamı düşük olanlara izin verilir; adalet bozulmaz.)
+      const weekSlots = Array.from((weekTarget.get(weeks[i]) || new Map<string, number>()).values()).reduce(
+        (s, v) => s + v,
+        0
+      );
+      if (weekSlots > 0 && weekSlots < blockStaff.length) {
+        const relaxed = solveWeek(weeks[i], chain, limit, true);
+        if (relaxed.length > 0) {
+          chosen[i] = relaxed[0];
+          chain = relaxed[0].chain;
+          continue;
+        }
+      }
+
+      let fixed = false;
+      const previous = i > 0 ? chosen[i - 1] : null;
+      if (i > 0 && previous && previous.chosen.size > 0) {
+        const alts = solveWeek(weeks[i - 1], chainBefore[i - 1], 30);
+        for (const alt of alts) {
+          const next = solveWeek(weeks[i], alt.chain, 15);
+          if (next.length === 0) continue;
+          chosen[i - 1] = alt;
+          chosen[i] = next[0];
+          chain = next[0].chain;
+          fixed = true;
+          break;
+        }
+      }
+
+      if (!fixed) {
+        chosen[i] = keepWeek(weeks[i], chain);
+        chain = chosen[i]!.chain;
+      }
+    }
+
+    chosen.forEach((sol) => {
+      if (!sol) return;
+      sol.chosen.forEach((tid, slot) => {
+        const t = teacherMap.get(tid);
+        slot.teacherId = tid;
+        slot.teacherName = t ? t.name : slot.teacherName;
+        slot.teacherRole = t ? t.role : slot.teacherRole;
+      });
+    });
+  };
+
+  for (const block of twoAreaBlocks) {
+    if (blockRotationViolationsOf(assignments, block) === 0) continue;
+
+    const original = assignments.map((a) => ({
+      a,
+      teacherId: a.teacherId,
+      teacherName: a.teacherName,
+      teacherRole: a.teacherRole,
+      areaId: a.areaId,
+      areaName: a.areaName,
+      areaBlock: a.areaBlock,
+      areaDifficulty: a.areaDifficulty,
+    }));
+    const restoreOriginal = () =>
+      original.forEach((s) => {
+        s.a.teacherId = s.teacherId;
+        s.a.teacherName = s.teacherName;
+        s.a.teacherRole = s.teacherRole;
+        s.a.areaId = s.areaId;
+        s.a.areaName = s.areaName;
+        s.a.areaBlock = s.areaBlock;
+        s.a.areaDifficulty = s.areaDifficulty;
+      });
+
+    let bestScore = blockRotationViolationsOf(assignments, block);
+    let best: typeof original | null = null;
+
+    // ADALET BEKÇİSİ: yeniden kurulum aylık yayılımı (geçmiş + bu plan) bozamaz.
+    const spreadNow = (): number => {
+      const staff = teachers.filter(
+        (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlockOf(t.id) === block
+      );
+      if (staff.length === 0) return 0;
+      const totals = staff.map(
+        (t) => (t.totalPastDuties || 0) + assignments.filter((a) => a.teacherId === t.id).length
+      );
+      return Math.max(...totals) - Math.min(...totals);
+    };
+    const baseSpread = spreadNow();
+
+    const planWeeks = new Set(assignments.map((a) => weekKeyOf(a.date))).size;
+    const maxAttempts = planWeeks > 6 ? 4 : 12;
+    for (let attempt = 0; attempt < maxAttempts && bestScore > 0; attempt += 1) {
+      restoreOriginal();
+      rebuildTwoAreaWeeks(block, attempt + 1);
+      const score = blockRotationViolationsOf(assignments, block);
+      if (score < bestScore && spreadNow() <= Math.max(baseSpread, 1)) {
+        bestScore = score;
+        best = assignments.map((a) => ({
+          a,
+          teacherId: a.teacherId,
+          teacherName: a.teacherName,
+          teacherRole: a.teacherRole,
+          areaId: a.areaId,
+          areaName: a.areaName,
+          areaBlock: a.areaBlock,
+          areaDifficulty: a.areaDifficulty,
+        }));
+      }
+    }
+
+    restoreOriginal();
+    if (best) {
+      best.forEach((s) => {
+        s.a.teacherId = s.teacherId;
+        s.a.teacherName = s.teacherName;
+        s.a.teacherRole = s.teacherRole;
+        s.a.areaId = s.areaId;
+        s.a.areaName = s.areaName;
+        s.a.areaBlock = s.areaBlock;
+        s.a.areaDifficulty = s.areaDifficulty;
+      });
+    }
+    debugRot(`4c ${block} yeniden kurulum (${bestScore})`);
+  }
+
   // 5) KESİN GÜVENLİK BEKÇİSİ (INVARIANT SANITIZER):
   // Çıktıda hiçbir öğretmen, kilitli dahi olsa:
   // - Müsait olmadığı bir güne (availability === 'unavailable')
@@ -2097,6 +2753,8 @@ export function repairPlanRotations(
       }
     }
   });
+
+  debugRot('5 güvenlik bekçisi');
 
   return { ...plan, assignments };
 }

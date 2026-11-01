@@ -586,6 +586,16 @@ export class ConstraintSolver {
     }
     const doubleDutyLastWeek: Record<string, string> = {};
 
+    /**
+     * ÇİFT NÖBET KUYRUĞU — KESİN FIFO (kullanıcı kuralı)
+     * ---------------------------------------------------
+     * Bir öğretmenin EN SON çift nöbet tarihi tutulur. Sıralama bu tarihe göredir:
+     * hiç çift nöbet tutmamış en önde, en son tutan en sonda. Böylece "herkes bir tur
+     * tamamlamadan kimseye ikinci çift nöbet gelmez" kuralı KENDİLİĞİNDEN sağlanır.
+     * Geçmiş (onaylanmış) planlardan tohumlanır → Ekim'de çift nöbet tutan Kasım'da sona düşer.
+     */
+    const lastDoubleDate: Record<string, string> = {};
+
     // --- GEÇMİŞ ONAYLI PLANLARDAN ÇİFT NÖBET BİLGİSİNİ YÜKLE (G9 için zorunlu) ---
     // Yeni plan üretilirken, daha önce onaylanmış planlardaki çift nöbet bilgisi bilinmezse
     // motor kör başlar ve aynı öğretmene iki hafta üst üste çift nöbet yazabilir (G9 ihlali).
@@ -601,9 +611,14 @@ export class ConstraintSolver {
       // Tüm onaylı planlardan planStart öncesi atamaları topla
       // Her öğretmen için hafta → kaç nöbet aldığını say
       const pastWeekDutyCount: Record<string, Record<string, number>> = {}; // teacherId → weekKey → count
+      /** teacherId → weekKey → o haftadaki SON nöbet tarihi (FIFO kuyruğu için) */
+      const pastWeekLastDate: Record<string, Record<string, string>> = {};
 
       for (const sp of options.savedPlans) {
         if (!sp.assignments) continue;
+        // TEK DOĞRULUK KAYNAĞI: yalnızca YAYINLANMIŞ çizelgeler geçmiş sayılır (AGENTS §3).
+        // Taslak/arşiv planlar çift nöbet sayımını şişirip FIFO kuyruğunu bozar.
+        if (sp.status && sp.status !== 'published') continue;
         // Sadece bu planın başlangıcından önceki atamaları al
         const relevantAssignments = sp.assignments.filter(
           (a) => a.date <= dayBeforeStr && a.teacherId && a.teacherId !== 'unassigned'
@@ -616,6 +631,9 @@ export class ConstraintSolver {
           if (!pastWeekDutyCount[tid]) pastWeekDutyCount[tid] = {};
           pastWeekDutyCount[tid][wkKey] =
             (pastWeekDutyCount[tid][wkKey] || 0) + 1;
+          if (!pastWeekLastDate[tid]) pastWeekLastDate[tid] = {};
+          const prevLast = pastWeekLastDate[tid][wkKey];
+          if (!prevLast || a.date > prevLast) pastWeekLastDate[tid][wkKey] = a.date;
         }
       }
 
@@ -628,6 +646,11 @@ export class ConstraintSolver {
         // O haftada 2 veya daha fazla nöbet = çift nöbet
         if ((weekCounts[lastWeek] || 0) >= 2) {
           doubleDutyLastWeek[teacherId] = lastWeek;
+        }
+        // FIFO KUYRUĞU: çift nöbet tuttuğu EN SON haftanın son günü.
+        const doubleWeeks = sortedWeeks.filter((w) => (weekCounts[w] || 0) >= 2);
+        if (doubleWeeks.length > 0) {
+          lastDoubleDate[teacherId] = pastWeekLastDate[teacherId]?.[doubleWeeks[doubleWeeks.length - 1]] || '';
         }
       }
     }
@@ -674,9 +697,16 @@ export class ConstraintSolver {
         const consecutive = consecutiveDoublePenalty(t) * 1_000_000_000;
         const isSecondDutyPenalty = isDouble ? 100_000_000 : 0;
         const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000_000;
-        const doubleCount = (doubleDutyCount[t.id] || 0) * 10_000;
+        // FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde).
+        const lastDouble = lastDoubleDate[t.id];
+        const fifo = lastDouble ? new Date(lastDouble + 'T00:00:00').getTime() / 86400000 : 0;
+        const fifoRank = Math.round(fifo) * 10;
         const gradeRank = (4 - getGradeLevel(t)) * 10;
-        return consecutive + isSecondDutyPenalty + cumulative + doubleCount + gradeRank;
+        if (process.env.NBP_DEBUG_FIFO && wk === weekKeys[0]) {
+          // eslint-disable-next-line no-console
+          console.log(' rank', t.name, 'tot', t.totalPastDuties, 'pc', periodCount[t.id] || 0, 'lastDouble', lastDouble, 'fifo', fifoRank);
+        }
+        return consecutive + isSecondDutyPenalty + cumulative + fifoRank + gradeRank;
       };
 
 
@@ -810,6 +840,7 @@ export class ConstraintSolver {
         if ((weekCount[t.id] || 0) >= 1) {
           doubleDutyCount[t.id] = (doubleDutyCount[t.id] || 0) + 1;
           doubleDutyLastWeek[t.id] = wk;
+          lastDoubleDate[t.id] = slot.dateStr;
         }
         slotTeacher[slot.key] = t;
         weekCount[t.id] = (weekCount[t.id] || 0) + 1;
