@@ -87,6 +87,24 @@ sürümü gösterip kullanıcıya "verilerim gitti" izlenimi veriyordu (geçmiş
 6. Yıl devri (`onYearRollover`) ve plan silme (`onDeletePlan`/`onClearAllPlans`) silinen
    kimlikleri `markPlanDeletedForSync` ile bildirir; başarılı gönderimde liste temizlenir.
 
+### Gömülü örnek kadro "kullanıcı verisi" DEĞİLDİR — bulut kazanır (CS5/CS6)
+**Yaşanan olay (11/2026):** Yönetici panele girdiğinde kendi okulu yerine **gömülü örnek
+kadroyu** gördü ("verilerim nerede?"). Sebep: tarayıcıda hiç kayıt yokken uygulama gömülü
+örnek kadroyu yükler, ilk kayıt efekti onu localStorage'a yazar; bulut senkronu da bu kaydı
+"kullanıcının verisi" sanıp `localStamp === 0` dalında **uyarı verip gerçek veriyi hiç
+yüklemezdi**. Veri kaybı yoktu (bulut sağlamdı), ama ekran yanlış kadroyu gösteriyordu.
+
+**Kesin kural:**
+1. Açılış anındaki "gerçek kayıt var mı?" ölçümü **ilk render'da** yapılır
+   (`hadStoredRecordAtBoot`); ilk `saveState` effect'i örnek veriyi yazdıktan sonra
+   `hasLocalStoredState()` her zaman `true` döndüğü için sonradan ölçüm YANILTICIDIR.
+2. Kayıt gömülü örnek ise (`isEmbeddedSampleState`: okul kimliği + kadro kimlikleri birebir
+   örnekle aynı) **kullanıcı verisi sayılmaz** → bulut verisi damgadan bağımsız uygulanır.
+3. Gömülü örnek kadro **buluta gönderilmez** (`pushCloudState` çağrılmaz).
+4. Kullanıcıya ait **gerçek** kayıt varsa eski koruma aynen sürer: damga yokken otomatik
+   üzerine yazılmaz, kullanıcıya "veriler farklı" bildirimi gösterilir (Kural 0).
+   Bekçi testleri: **CS5, CS6** (`tests/cloud-sync.test.ts`).
+
 ### Yazılımı kilit (bayat veri tuzağı)
 Bir modal formu, seçilen kaydı `useState(initial)` ile yalnızca **ilk render'da** kurarsa,
 sonraki seçimlerde **bayat veri** kaydedilir ve seçilen kaydın alanları (ör. sınıf/şube) ezilir.
@@ -393,7 +411,7 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
 - `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 11, units 6, violations 7,
   features 31, backup 5, share 5, views 10; ayrıca `test:donerli`, `test:rotasyon`,
-  `test:guard` (G1–G19), `test:write-auth` (WA1–WA9), `test:cloud-sync` (CS1–CS4) ve
+  `test:guard` (G1–G19), `test:write-auth` (WA1–WA9), `test:cloud-sync` (CS1–CS6) ve
   `test:chaos` (C1–C4) teşhis takımları hatasız bitmelidir);
   testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →

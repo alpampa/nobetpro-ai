@@ -52,6 +52,7 @@ import {
   restoreRosterHistory,
   getLastSaveError,
   hasLocalStoredState,
+  isEmbeddedSampleState,
   getPermanentSignatures,
   savePermanentSignatures,
   AppState,
@@ -76,7 +77,22 @@ import type { SwapRequest } from './lib/swapRequests';
 const MAX_NOTIFICATIONS = 50;
 
 export const App: React.FC = () => {
-  const [state, setState] = useState<AppState>(() => getInitialState());
+  /**
+   * AÇILIŞ ANI ÖLÇÜMÜ (tek sefer) — "bu cihazda kullanıcının KAYITLI verisi var mıydı?"
+   *
+   * Neden gerekli: hiç kayıt yokken uygulama gömülü ÖRNEK kadroyu yükler, ilk kayıt efekti
+   * de onu localStorage'a yazar. Sonradan `hasLocalStoredState()` her zaman `true` döner ve
+   * bulut senkronu örnek kadroyu "kullanıcının verisi" sanıp gerçek veriyi yüklemezdi.
+   * Bu yüzden ölçüm ilk render'da, kaydetme effect'i çalışmadan yapılır ve gömülü örnek
+   * kadro "kullanıcı kaydı" sayılmaz. (Kural 0: kullanıcıya ait gerçek kayıt ezilmez.)
+   */
+  const [boot] = useState(() => {
+    const stateAtBoot = getInitialState();
+    const hasStoredRecord = hasLocalStoredState() && !isEmbeddedSampleState(stateAtBoot);
+    return { state: stateAtBoot, hasStoredRecord };
+  });
+  const [state, setState] = useState<AppState>(boot.state);
+  const hadStoredRecordAtBoot = boot.hasStoredRecord;
   const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
@@ -258,6 +274,15 @@ export const App: React.FC = () => {
   // Bulut Senkronu Kontrolü (Açılışta + Sekme Aktifleştiğinde)
   const performCloudCheck = useCallback(async (isInitial = false) => {
     const currentState = stateRef.current;
+    /**
+     * Bu cihazda KULLANICI KAYDI var mıydı? (açılış anındaki ölçüm)
+     * Yoksa panelde görünen kadro yalnızca GÖMÜLÜ ÖRNEK veridir; onu "kullanıcının
+     * verisi" sayıp bulutla karşılaştırmak yanlıştı: yeni/verisi silinmiş bir tarayıcıda
+     * örnek kadro ekranda kalıyor ve gerçek veri hiç yüklenmiyordu.
+     * Gömülü örnek veri kutsal değildir → bulut kazanır; kullanıcıya ait KAYITLI veri
+     * ezilmez (Kural 0 korunur).
+     */
+    const hasStoredRecord = hadStoredRecordAtBoot;
     try {
       const res = await fetchCloudState();
       if (res.ok && res.exists && res.state) {
@@ -265,12 +290,14 @@ export const App: React.FC = () => {
         const cloudState = res.state;
         const cloudDate = res.updatedAt ? new Date(res.updatedAt).getTime() : 0;
         const localStamp = getLocalSyncStamp();
-        const hasLocal = currentState.teachers && currentState.teachers.length > 0;
         const cloudHasData = cloudState.teachers && cloudState.teachers.length > 0;
 
         if (cloudHasData) {
-          // 1) Bu cihazda hiç veri yok (gerçek kayıt da yok) → yeni cihaz: bulutu temel yap
-          if (!hasLocal && !hasLocalStoredState()) {
+          // 0) Bu cihazda kullanıcıya ait KAYITLI veri YOK → panelde görünen kadro gömülü
+          // örnektir (ya da cihaz yeni). Gerçek veri buluttadır; damga ne olursa olsun
+          // bulut uygulanır. Aksi hâlde "verilerim değişti/gitti" görüntüsü doğuyordu.
+          // Kural 0 ihlal edilmez: ezilen bir kullanıcı kaydı yok.
+          if (!hasStoredRecord) {
             applyCloudState(cloudState, cloudDate);
             return;
           }
@@ -283,7 +310,8 @@ export const App: React.FC = () => {
               isCloudHydratedRef.current = true;
               return;
             }
-            // 2b) Farklıysa → otomatik ÜZERİNE YAZMA (veri kutsaldır); kullanıcıya bilgi ver
+            // 2b) Kayıtlı veri var ve farklı → otomatik ÜZERİNE YAZMA (veri kutsaldır);
+            // kullanıcıya bilgi ver.
             isCloudHydratedRef.current = true;
             if (!cloudSyncInfoBannerShownRef.current) {
               cloudSyncInfoBannerShownRef.current = true;
@@ -335,14 +363,19 @@ export const App: React.FC = () => {
           }
           if (localStamp > cloudDate + 1000) {
             // Yerel daha yeni → yereli buluta gönder (buluttakini üzerine yazmaz; onarır)
-            pushCloudState(currentState, false).catch(() => {});
+            // ANCAK bu cihazda kayıtlı kullanıcı verisi yoksa gönderilen şey gömülü ÖRNEK
+            // kadrodur; onu buluta yazmak gerçek veriyi ezme riskidir → gönderme.
+            if (hasStoredRecord) {
+              pushCloudState(currentState, false).catch(() => {});
+            }
             return;
           }
           // 4) Aynı aralık → bir şey yapma
         }
       } else if (res.ok && !res.exists) {
-        // Sunucu henüz boşsa ve yerelde veri varsa bulutu başlat
-        if (currentState.teachers && currentState.teachers.length > 0) {
+        // Sunucu henüz boşsa ve yerelde GERÇEK veri varsa bulutu başlat.
+        // Gömülü örnek kadro ile bulut başlatılmaz.
+        if (hasStoredRecord && currentState.teachers && currentState.teachers.length > 0) {
           pushCloudState(currentState, true).catch(() => {});
         }
       }
@@ -351,7 +384,7 @@ export const App: React.FC = () => {
     } finally {
       isCloudHydratedRef.current = true;
     }
-  }, [applyCloudState]);
+  }, [applyCloudState, hadStoredRecordAtBoot]);
 
   // Sunucu bekçisi (G18/G19 veya zaman çakışması) bu cihazın gönderimini reddederse
   // bayat veride ısrar etmek yerine buluttaki EN GÜNCEL veriyi çek.

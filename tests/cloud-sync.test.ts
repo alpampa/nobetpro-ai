@@ -5,7 +5,7 @@
  * Kural 0 (kullanıcı verisi koruması) ve çakışma çözümünü doğrular.
  */
 
-import { AppState } from '../src/services/storageService';
+import { AppState, isEmbeddedSampleState } from '../src/services/storageService';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from '../src/services/demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../src/lib/constants';
 
@@ -115,6 +115,64 @@ const mockState: AppState = {
       `Telefon (Cihaz A) son kayıt: ${deviceALastSync}`,
       `Bilgisayar (Cihaz B) yerel kayıt: ${deviceBLocalSync}`,
       `Bilgisayar güncellenecek mi: ${shouldDeviceBUpdate ? 'EVET (eşitlendi)' : 'HAYIR'}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- CS5: Gömülü örnek kadro "kullanıcı verisi" sayılmaz
+{
+  // Kök neden: tarayıcıda hiç kayıt yokken gömülü örnek kadro yüklenip localStorage'a
+  // yazılıyordu; bulut senkronu onu "kullanıcının verisi" sanıp GERÇEK veriyi yüklemiyordu
+  // (kullanıcı panelde başka bir okulun kadrosunu görüyordu). Örnek kadro kutsal değildir.
+  const sampleState: AppState = { ...mockState };
+  const realState: AppState = {
+    ...mockState,
+    school: { ...DEMO_SCHOOL, id: 'school-real-1', okulAdi: 'Gerçek Okul' },
+    teachers: DEMO_TEACHERS,
+  };
+  const emptyState: AppState = { ...mockState, teachers: [] };
+
+  const sampleDetected = isEmbeddedSampleState(sampleState);
+  const realDetected = isEmbeddedSampleState(realState);
+  const emptyDetected = isEmbeddedSampleState(emptyState);
+
+  // Bulut senkron kararı: kayıt yok VEYA kayıt gömülü örnekse → bulut uygulanır.
+  const bootRecordIsUserData = true && !sampleDetected; // "kayıt var" + gömülü örnek
+  const cloudShouldWin = !bootRecordIsUserData;
+
+  record(
+    'CS5',
+    'Gömülü örnek kadro kullanıcı verisi sayılmaz → bulut verisi uygulanır (örnek kadro ekranda kalmaz)',
+    sampleDetected === true && realDetected === false && emptyDetected === false && cloudShouldWin === true,
+    [
+      `Gömülü örnek kadro tespit edildi: ${sampleDetected ? 'EVET' : 'HAYIR'}`,
+      `Gerçek kadro örnek sanıldı mı: ${realDetected ? 'EVET (hata)' : 'HAYIR (doğru)'}`,
+      `Boş kadro: ${emptyDetected ? 'örnek' : 'değil'}`,
+      `Bulut uygulanır mı: ${cloudShouldWin ? 'EVET' : 'HAYIR'}`,
+    ]
+  );
+}
+
+// ---------------------------------------------------------------- CS6: Gerçek kayıtlı veri bulutla ezilmez
+{
+  // Kullanıcıya ait GERÇEK kayıt varsa (okul kimliği farklı) eski davranış korunur:
+  // damga yokken çakışma kullanıcıya bildirilir, üzerine yazılmaz (Kural 0).
+  const realState: AppState = {
+    ...mockState,
+    school: { ...DEMO_SCHOOL, id: 'school-real-1', okulAdi: 'Gerçek Okul' },
+  };
+  const hasStoredRecord = true;
+  const sample = isEmbeddedSampleState(realState);
+  const shouldAutoOverwrite = !hasStoredRecord || sample;
+
+  record(
+    'CS6',
+    'Gerçek kayıtlı kadro, damga yokken bulutla otomatik ezilmez (veri kutsaldır)',
+    shouldAutoOverwrite === false,
+    [
+      `Kayıtlı gerçek veri: ${hasStoredRecord ? 'var' : 'yok'}`,
+      `Gömülü örnek mi: ${sample ? 'evet' : 'hayır'}`,
+      `Otomatik ezilir mi: ${shouldAutoOverwrite ? 'EVET (hata)' : 'HAYIR (doğru)'}`,
     ]
   );
 }

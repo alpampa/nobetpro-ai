@@ -470,6 +470,31 @@ export function hasLocalStoredState(): boolean {
   }
 }
 
+/**
+ * Eldeki durum YALNIZCA gömülü ÖRNEK veri mi?
+ *
+ * Neden gerekli: tarayıcıda hiç kayıt yokken uygulama gömülü örnek kadroyu yükler ve ilk
+ * kayıt efekti onu localStorage'a yazar. Bundan sonra `hasLocalStoredState()` "true" döner
+ * ve bulut senkronu örnek kadroyu "kullanıcının verisi" sanıp gerçek veriyi YÜKLEMEZ
+ * (kullanıcı "verilerim değişti" görür). Bu yardımcı, örnek ile gerçek kaydı ayırır.
+ *
+ * Yalnızca okur; hiçbir veriyi değiştirmez. Gömülü örnek kimlikleri sabit olduğu için
+ * gerçek bir kadroyla eşleşmesi mümkün değildir.
+ */
+export function isEmbeddedSampleState(state: AppState | null | undefined): boolean {
+  if (!state || !Array.isArray(state.teachers) || state.teachers.length === 0) return false;
+  if (state.school?.id !== DEMO_SCHOOL.id) return false;
+  const ids = state.teachers
+    .map((t) => t?.id)
+    .filter(Boolean)
+    .sort()
+    .join(',');
+  const sampleIds = DEMO_TEACHERS.map((t) => t.id)
+    .sort()
+    .join(',');
+  return ids === sampleIds;
+}
+
 export function getInitialState(): AppState {
   let saved: string | null = null;
   try {
