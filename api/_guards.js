@@ -89,6 +89,28 @@ export function evaluateSyncWrite(existingRecord, body, clockSkewMs = 5000) {
     };
   }
 
+  // ── Kural 0b: GÖMÜLÜ ÖRNEK (demo) VERİ, gerçek okul verisinin üzerine yazılamaz ──
+  // NEDEN: Taze bir tarayıcıda uygulama gömülü örnek kadroyu yükler. Bu örnek kadro
+  // (14 sanal öğretmen) gerçek kadroyla aynı büyüklükte olduğu için eski bekçiler
+  // onu "dolu veri" sayıp geçiriyordu ve gerçek okul verisi demo veriyle eziliyordu.
+  // Örnek veri yalnızca depo BOŞKEN tohum olarak yazılabilir.
+  const isSampleState = (st) =>
+    st?.school?.okulAdi === 'Örnek İlkokulu' ||
+    st?.school?.id === 'school-sample-1' ||
+    st?.school?.mudurAdi === 'Ahmet YILMAZ';
+
+  if (isSampleState(incomingState) && serverState && !isSampleState(serverState)) {
+    return {
+      allowed: false,
+      status: 409,
+      conflict: true,
+      sampleData: true,
+      reason:
+        'Gömülü örnek (demo) veri, gerçek okul verisinin üzerine yazılamaz. ' +
+        'Lütfen "Buluttan Getir" ile gerçek veriyi yükleyin.',
+    };
+  }
+
   // ── Çakışma: sunucu kaydı istemciden belirgin şekilde yeniyse reddet ─────────
   // (force:true yalnızca ZAMAN damgası denetimini atlar; veri-kaybı bekçileri her
   //  koşulda çalışır — bayat cihazın "zorla gönder"i kutsal veriyi silemez.)
