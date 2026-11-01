@@ -101,6 +101,9 @@ tests/chaos-fuzz.test.cjs
 # bulut senkron bekçi testi çıktısı
 tests/cloud-sync.test.cjs
 
+# yazma yetkisi bekçi testi çıktısı
+tests/write-auth.test.cjs
+
 # paylaşım testi çıktısı
 tests/share.test.cjs
 

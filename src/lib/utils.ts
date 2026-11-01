@@ -418,7 +418,7 @@ export function planTitleForMonth(startDate: string): string {
  * PAYLAŞIM / BAĞLANTI BAŞLIĞI — KESİN KURAL
  * -----------------------------------------
  * Biçim:  "{Okul Adı} - {YIL} {Ay} Ayı Öğretmen Nöbet Çizelgesi"
- * Örnek:  "Zeynep Kamil İlkokulu - 2026 Ekim Ayı Öğretmen Nöbet Çizelgesi"
+ * Örnek:  "Örnek İlkokulu - 2026 Ekim Ayı Öğretmen Nöbet Çizelgesi"
  *
  * Yıl ve ay adı, çizelgenin BAŞLANGIÇ tarihinden alınır; her ay kendiliğinden değişir.
  */
@@ -606,7 +606,7 @@ export function getShortShareUrl(
  * ----------------------
  * WhatsApp'ta linkin ÜSTÜNDE başlık görünsün diye hazır mesaj üretir:
  *
- *   📋 Zeynep Kamil İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi
+ *   📋 Örnek İlkokulu - 2026 Eylül Öğretmen Nöbet Çizelgesi
  *   https://nobetpro-ai.vercel.app/paylas?...
  *
  * Başlık KESİN KURAL ile üretilir: "{Okul} - {YIL} {Ay} Öğretmen Nöbet Çizelgesi".
@@ -673,7 +673,7 @@ export function copyShareableLink(planId?: string, teacherId?: string): string {
 
 /** 
  * Okul adından kalıcı, temiz ve Türkçe karakterlerden arındırılmış bir paylaşım ID'si üretir.
- * Örn: "Zeynep Kamil İlkokulu" -> "zeynep-kamil-ilkokulu-nobet"
+ * Örn: "Örnek İlkokulu" -> "zeynep-kamil-ilkokulu-nobet"
  * Google Client ID gibi karışık karakterlerin URL'ye sızmasını engeller.
  */
 export function generatePermanentShareId(okulAdi: string): string {

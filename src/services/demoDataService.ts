@@ -3,14 +3,14 @@ import { generateTeacherEmail } from '../lib/utils';
 
 export const SAMPLE_SCHOOL: SchoolProfile = {
   id: 'school-sample-1',
-  il: 'İstanbul',
-  ilce: 'Üsküdar',
-  okulAdi: 'Zeynep Kamil İlkokulu',
+  il: 'Örnek İl',
+  ilce: 'Örnek İlçe',
+  okulAdi: 'Örnek İlkokulu',
   okulTuru: 'İlkokul',
   ogretimSekli: 'Normal Öğretim',
-  mudurAdi: 'Recep KIZILIRMAK',
+  mudurAdi: 'Ahmet YILMAZ',
   mudurUnvan: 'Okul Müdürü',
-  mudurYrdAdi: 'Funda FİDAN',
+  mudurYrdAdi: 'Ferhat KOÇ',
   mudurYrdUnvan: 'Müdür Yardımcısı',
 };
 
@@ -98,7 +98,7 @@ const createAvail = (unavailDays: number[] = []): Record<number, DayAvailability
 export const SAMPLE_TEACHERS: Teacher[] = [
   {
     id: '1769939609376.117',
-    name: 'Filiz YOKUŞ',
+    name: 'Fatma KAYA',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -115,7 +115,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.4624',
-    name: 'Özlem ÖZOĞLU BOYRAZ',
+    name: 'Onur KURT',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -132,7 +132,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.3435',
-    name: 'Çiğdem AYDIN',
+    name: 'Çağla YILMAZ',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -149,7 +149,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.4077',
-    name: 'Mehri ATASOY',
+    name: 'Mehmet ÖZTÜRK',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -166,7 +166,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.2275',
-    name: 'Tülay AKYOL',
+    name: 'Tolga YILDIZ',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -183,7 +183,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.467',
-    name: 'Nurseven BALKANCI',
+    name: 'Nazlı POLAT',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -200,7 +200,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.3042',
-    name: 'Pınar Ece ALPASLAN',
+    name: 'Pelin AYDIN',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -217,7 +217,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.898',
-    name: 'Gül AY',
+    name: 'Gökhan ÇELİK',
     branch: 'Sınıf Öğretmeni',
     role: 'Öğretmen' as const,
     active: true,
@@ -234,7 +234,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.923',
-    name: 'Belma ALOĞLU',
+    name: 'Bahar AKSOY',
     branch: 'İngilizce',
     role: 'Öğretmen' as const,
     active: true,
@@ -251,7 +251,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.268',
-    name: 'Büşra KARACA',
+    name: 'Burak DEMİR',
     branch: 'Özel Eğitim',
     role: 'Öğretmen' as const,
     active: true,
@@ -268,7 +268,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.018',
-    name: 'Esengül PİŞİREN',
+    name: 'Emre ŞAHİN',
     branch: 'Özel Eğitim',
     role: 'Öğretmen' as const,
     active: true,
@@ -285,7 +285,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.161',
-    name: 'Gamze YUMAK',
+    name: 'Gizem ARSLAN',
     branch: 'Anasınıfı',
     role: 'Öğretmen' as const,
     active: true,
@@ -302,7 +302,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.759',
-    name: 'Sevda HALİL',
+    name: 'Selin ŞEN',
     branch: 'Anasınıfı',
     role: 'Öğretmen' as const,
     active: true,
@@ -319,7 +319,7 @@ export const SAMPLE_TEACHERS: Teacher[] = [
   },
   {
     id: '1769939609376.6719',
-    name: 'Funda FİDAN',
+    name: 'Ferhat KOÇ',
     branch: 'Müdür Yardımcısı',
     role: 'Müdür Yardımcısı' as const,
     active: true,

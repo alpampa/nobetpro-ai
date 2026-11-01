@@ -1225,7 +1225,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                       <a
                         href={`mailto:zeynepkamililkokulu@gmail.com?subject=${encodeURIComponent(
-                          `[${school.okulAdi || 'Zeynep Kamil İlkokulu'}] ${planTitleForMonth(p.startDate)} — Resmî Onaylı Nöbet Çizelgesi`
+                          `[${school.okulAdi || 'Örnek İlkokulu'}] ${planTitleForMonth(p.startDate)} — Resmî Onaylı Nöbet Çizelgesi`
                         )}&body=${encodeURIComponent(
                           `Sayın Okul Müdürlüğü,\n\n${school.okulAdi} ${planTitleForMonth(p.startDate)} (${formatDateTR(p.startDate)} — ${formatDateTR(p.endDate)}) resmî nöbet çizelgesi hazırlanmış ve onaylanmıştır.\n\nİzleme Bağlantısı: https://nobetpro-ai.vercel.app/p/${p.id}\n\nİyi çalışmalar dileriz.`
                         )}`}

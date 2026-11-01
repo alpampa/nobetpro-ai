@@ -356,7 +356,7 @@ export const WhatsAppDeskModal: React.FC<WhatsAppDeskModalProps> = ({
                 </span>
               </h2>
               <p className="text-xs text-emerald-100/90 font-medium">
-                {school?.okulAdi || 'Zeynep Kamil İlkokulu'} • Nöbet Hatırlatma ve Teşekkür Sistemi
+                {school?.okulAdi || 'Örnek İlkokulu'} • Nöbet Hatırlatma ve Teşekkür Sistemi
               </p>
             </div>
           </div>

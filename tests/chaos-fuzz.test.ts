@@ -33,7 +33,7 @@ console.log('================================================================');
 {
   const start = '2026-10-05';
   const end = '2026-10-30';
-  const pinar = DEMO_TEACHERS.find((t) => t.name.includes('Pınar'))!;
+  const pinar = DEMO_TEACHERS.find((t) => t.id === '1769939609376.3042')!;
   
   // 12 Ekim Pazartesi için Pınar Ece'ye yapay kilitli görev oluştur
   const fakeLocked: DutyAssignment = {
@@ -109,7 +109,7 @@ console.log('================================================================');
     6: 'unavailable',
   };
 
-  const pinar = DEMO_TEACHERS.find((t) => t.name.includes('Pınar'))!;
+  const pinar = DEMO_TEACHERS.find((t) => t.id === '1769939609376.3042')!;
   const modifiedTeachers: Teacher[] = DEMO_TEACHERS.map((t) => {
     if (t.id === pinar.id) {
       return { ...t, availability: allClosed };

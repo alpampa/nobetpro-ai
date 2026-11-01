@@ -85,7 +85,7 @@ export const ApprovedPlansView: React.FC<ApprovedPlansViewProps> = ({
   // E-posta metnini ve bağlantılarını hazırla
   const createEmailPayload = (plan: DutyPlan) => {
     const planTitle = planTitleForMonth(plan.startDate);
-    const subject = `[${school.okulAdi || 'Zeynep Kamil İlkokulu'}] ${planTitle} — Resmî Onaylı Nöbet Çizelgesi`;
+    const subject = `[${school.okulAdi || 'Örnek İlkokulu'}] ${planTitle} — Resmî Onaylı Nöbet Çizelgesi`;
     const shareUrl = getShareUrl(plan.id);
 
     const uniqueTeachersCount = new Set(plan.assignments.map((a) => a.teacherId).filter(Boolean)).size;
@@ -93,7 +93,7 @@ export const ApprovedPlansView: React.FC<ApprovedPlansViewProps> = ({
 
     const body = `T.C.
 ÜSKÜDAR KAYMAKAMLIĞI
-${school.okulAdi || 'Zeynep Kamil İlkokulu'} Müdürlüğü
+${school.okulAdi || 'Örnek İlkokulu'} Müdürlüğü
 
 Konu: ${planTitle} Resmî Onaylı Nöbet Çizelgesi
 
@@ -118,9 +118,9 @@ ${shareUrl}
 
 Bilgilerinize arz eder, gereğini rica ederim.
 
-${school.mudurAdi || 'Recep KIZILIRMAK'}
+${school.mudurAdi || 'Ahmet YILMAZ'}
 ${school.mudurUnvan || 'Okul Müdürü'}
-${school.okulAdi || 'Zeynep Kamil İlkokulu'}`;
+${school.okulAdi || 'Örnek İlkokulu'}`;
 
     const mailtoUrl = `mailto:${TARGET_SCHOOL_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
       body

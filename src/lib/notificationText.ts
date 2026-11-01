@@ -198,9 +198,9 @@ export function getTimeBasedDutyClosing(date?: Date): string {
 /**
  * Öğretmenin yalnızca adını (çift isimliyse iki adını birden) alıp
  * soyadını çıkarır.
- * Örnek: "Filiz YOKUŞ" -> "Filiz"
- *        "Pınar Ece ALPASLAN" -> "Pınar Ece"
- *        "Özlem ÖZOĞLU BOYRAZ" -> "Özlem"
+ * Örnek: "Ayşe YILMAZ" -> "Filiz"
+ *        "Seda KOÇ" -> "Pınar Ece"
+ *        "Zeynep KAYA DEMİR" -> "Özlem"
  */
 export function extractTeacherFirstName(fullName?: string): string {
   if (!fullName || !fullName.trim()) return '';
