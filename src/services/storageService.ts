@@ -471,28 +471,57 @@ export function hasLocalStoredState(): boolean {
 }
 
 /**
- * Eldeki durum YALNIZCA gömülü ÖRNEK veri mi?
+ * Eldeki durum YALNIZCA gömülü ÖRNEK veri mi? (hiç düzenlenmemiş)
  *
  * Neden gerekli: tarayıcıda hiç kayıt yokken uygulama gömülü örnek kadroyu yükler ve ilk
  * kayıt efekti onu localStorage'a yazar. Bundan sonra `hasLocalStoredState()` "true" döner
  * ve bulut senkronu örnek kadroyu "kullanıcının verisi" sanıp gerçek veriyi YÜKLEMEZ
  * (kullanıcı "verilerim değişti" görür). Bu yardımcı, örnek ile gerçek kaydı ayırır.
  *
- * Yalnızca okur; hiçbir veriyi değiştirmez. Gömülü örnek kimlikleri sabit olduğu için
- * gerçek bir kadroyla eşleşmesi mümkün değildir.
+ * GÜVENLİK (Kural 0): "Örnek" sayılmak için durumun örnekle **birebir** aynı olması şart.
+ * Kullanıcı örnek kadroyu başlangıç alıp bir isim/branş/alan bile değiştirdiyse bu artık
+ * KULLANICI VERİSİDİR ve bulutla ezilmez. Bu yüzden yalnızca kimlikler değil, görünen
+ * alanlar da karşılaştırılır.
+ *
+ * Yalnızca okur; hiçbir veriyi değiştirmez.
  */
 export function isEmbeddedSampleState(state: AppState | null | undefined): boolean {
   if (!state || !Array.isArray(state.teachers) || state.teachers.length === 0) return false;
   if (state.school?.id !== DEMO_SCHOOL.id) return false;
-  const ids = state.teachers
-    .map((t) => t?.id)
-    .filter(Boolean)
-    .sort()
-    .join(',');
-  const sampleIds = DEMO_TEACHERS.map((t) => t.id)
-    .sort()
-    .join(',');
-  return ids === sampleIds;
+  // Okul profilinde tek bir alan bile değiştiyse kullanıcı düzenlemesi vardır.
+  if (
+    state.school?.okulAdi !== DEMO_SCHOOL.okulAdi ||
+    state.school?.mudurAdi !== DEMO_SCHOOL.mudurAdi ||
+    state.school?.il !== DEMO_SCHOOL.il ||
+    state.school?.ilce !== DEMO_SCHOOL.ilce
+  ) {
+    return false;
+  }
+
+  const fingerprint = (teachers: Teacher[]) =>
+    teachers
+      .map((t) => `${t?.id}|${t?.name}|${t?.branch}|${t?.role}|${t?.fixedBlock ?? ''}`)
+      .sort()
+      .join(';');
+
+  if (fingerprint(state.teachers) !== fingerprint(DEMO_TEACHERS)) return false;
+
+  // Alanlar da örnekle aynı olmalı (kullanıcı alan eklediyse/düzenlediyse veri sahibidir).
+  const areaFingerprint = (areas: Array<{ id?: string; name?: string; block?: string }> = []) =>
+    areas
+      .map((a) => `${a?.id}|${a?.name}|${a?.block ?? ''}`)
+      .sort()
+      .join(';');
+  if (state.areas && state.areas.length > 0) {
+    if (areaFingerprint(state.areas) !== areaFingerprint(DEMO_AREAS)) return false;
+  }
+
+  // Kayıtlı çizelge/geçmiş varsa bu cihaz gerçekten kullanılmıştır → örnek sayılmaz.
+  const hasWork =
+    (state.savedPlans && state.savedPlans.length > 0) ||
+    (state.auditLogs && state.auditLogs.length > 0) ||
+    state.currentPlan != null;
+  return !hasWork;
 }
 
 export function getInitialState(): AppState {

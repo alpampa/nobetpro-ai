@@ -213,6 +213,12 @@ export const App: React.FC = () => {
   const skipStampRef = useRef(false);
   /** Damga yokken “veriler farklı” bilgilendirmesi yalnızca bir kez gösterilir. */
   const cloudSyncInfoBannerShownRef = useRef(false);
+  /**
+   * Bu cihazda KULLANICI verisi oturdu mu? (kayıtlı gerçek veri veya buluttan uygulanmış veri)
+   * `false` iken ekrandaki kadro gömülü ÖRNEK'tir → buluta gönderilmez, damga ilerletilmez.
+   * Gömülü örnek kadronun buluta yazılması gerçek veriyi ezme riskidir (Kural 0).
+   */
+  const hasUserDataRef = useRef(hadStoredRecordAtBoot);
 
   useEffect(() => {
     return subscribeCloudSync((status, lastTime, error) => {
@@ -230,13 +236,25 @@ export const App: React.FC = () => {
     // damgayı kendisi kurduğu için burada atlanır (pop-pop senkron döngüsü oluşmaz).
     if (skipStampRef.current) {
       skipStampRef.current = false;
-    } else if (isCloudHydratedRef.current && state.teachers && state.teachers.length > 0) {
+    } else if (
+      isCloudHydratedRef.current &&
+      hasUserDataRef.current &&
+      state.teachers &&
+      state.teachers.length > 0
+    ) {
       setLocalSyncStamp(Date.now());
     }
 
     // Açılış eşitlemesi yapıldıktan sonra yerelde yapılan her değişikliği (öğretmen, e-posta, alan vb.)
-    // 1.5 saniye sonra otomatik olarak merkezi sunucu deposuna aktar
-    if (isCloudHydratedRef.current && state.teachers && state.teachers.length > 0) {
+    // 1.5 saniye sonra otomatik olarak merkezi sunucu deposuna aktar.
+    // KOŞUL: bu cihazda gerçek kullanıcı verisi olmalı. Gömülü ÖRNEK kadro buluta
+    // gönderilmez (gerçek veriyi ezme riski — Kural 0).
+    if (
+      isCloudHydratedRef.current &&
+      hasUserDataRef.current &&
+      state.teachers &&
+      state.teachers.length > 0
+    ) {
       scheduleCloudSync(state, 1500);
     }
 
@@ -253,6 +271,7 @@ export const App: React.FC = () => {
   // Bulut Senkronu — bulut verisini yerel duruma uygular (üzerine yazma kararları burada alınır).
   const applyCloudState = useCallback((cloudState: AppState, cloudDate: number) => {
     skipStampRef.current = true; // bulut çekme damgayı ilerletmemeli (pop-pop döngüsü)
+    hasUserDataRef.current = true; // artık bu cihazda gerçek veri var → senkron/damga serbest
     setState((prev) => {
       // DİKKAT: Bulut verisinde imza yoksa ama yerelde/kalıcı depoda imza varsa, imzaları KORU!
       const permSigs = getPermanentSignatures();
@@ -373,9 +392,10 @@ export const App: React.FC = () => {
           // 4) Aynı aralık → bir şey yapma
         }
       } else if (res.ok && !res.exists) {
-        // Sunucu henüz boşsa ve yerelde GERÇEK veri varsa bulutu başlat.
-        // Gömülü örnek kadro ile bulut başlatılmaz.
-        if (hasStoredRecord && currentState.teachers && currentState.teachers.length > 0) {
+        // Sunucuda HİÇ kayıt yok → bu cihaz bulutu başlatır (ezilecek veri yok).
+        // Böylece yeni kurulumda kadro kaydı buluta taşınır ve diğer cihazlar görür.
+        if (currentState.teachers && currentState.teachers.length > 0) {
+          hasUserDataRef.current = true;
           pushCloudState(currentState, true).catch(() => {});
         }
       }

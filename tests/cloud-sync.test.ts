@@ -177,6 +177,39 @@ const mockState: AppState = {
   );
 }
 
+// ---------------------------------------------------------------- CS7: Örnek kadroyu düzenleyen kullanıcı "örnek" sayılmaz
+{
+  // Kural 0: kullanıcı gömülü örnek kadroyu başlangıç alıp bir isim/alan değiştirdiyse
+  // bu artık KULLANICI VERİSİDİR; bulut onu ezmemeli.
+  const editedTeacher: AppState = {
+    ...mockState,
+    teachers: DEMO_TEACHERS.map((t, i) => (i === 0 ? { ...t, name: 'Ayşe YILMAZ' } : t)),
+  };
+  const editedArea: AppState = {
+    ...mockState,
+    areas: [...DEMO_AREAS, { ...DEMO_AREAS[0], id: 'area-extra', name: 'Ek Alan' }],
+  };
+  const editedSchool: AppState = {
+    ...mockState,
+    school: { ...DEMO_SCHOOL, okulAdi: 'Kendi Okulum' },
+  };
+
+  const teacherStillSample = isEmbeddedSampleState(editedTeacher);
+  const areaStillSample = isEmbeddedSampleState(editedArea);
+  const schoolStillSample = isEmbeddedSampleState(editedSchool);
+
+  record(
+    'CS7',
+    'Örnek kadro üzerinde düzenleme yapan kullanıcının verisi "örnek" sayılmaz (ezilmez)',
+    teacherStillSample === false && areaStillSample === false && schoolStillSample === false,
+    [
+      `Öğretmen adı değişti → örnek mi: ${teacherStillSample ? 'EVET (hata)' : 'HAYIR (doğru)'}`,
+      `Alan eklendi → örnek mi: ${areaStillSample ? 'EVET (hata)' : 'HAYIR (doğru)'}`,
+      `Okul adı değişti → örnek mi: ${schoolStillSample ? 'EVET (hata)' : 'HAYIR (doğru)'}`,
+    ]
+  );
+}
+
 // ---------------------------------------------------------------- ÖZET
 console.log('\n================================================================');
 const passCount = checks.filter((c) => c.pass).length;
