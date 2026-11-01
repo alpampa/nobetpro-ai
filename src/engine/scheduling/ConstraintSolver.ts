@@ -702,7 +702,10 @@ export class ConstraintSolver {
         const fifo = lastDouble ? new Date(lastDouble + 'T00:00:00').getTime() / 86400000 : 0;
         const fifoRank = Math.round(fifo) * 10;
         const gradeRank = (4 - getGradeLevel(t)) * 10;
-        if (process.env.NBP_DEBUG_FIFO && wk === weekKeys[0]) {
+        const isFifoDebug = Boolean(
+          (globalThis as { process?: { env?: Record<string, string> } }).process?.env?.NBP_DEBUG_FIFO
+        );
+        if (isFifoDebug && wk === weekKeys[0]) {
           // eslint-disable-next-line no-console
           console.log(' rank', t.name, 'tot', t.totalPastDuties, 'pc', periodCount[t.id] || 0, 'lastDouble', lastDouble, 'fifo', fifoRank);
         }

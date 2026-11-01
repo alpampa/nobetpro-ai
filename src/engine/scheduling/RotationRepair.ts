@@ -1075,7 +1075,9 @@ export function repairPlanRotations(
     }
   }
 
-  const DEBUG_ROT = !!process.env.NBP_DEBUG_ROT;
+  const DEBUG_ROT = Boolean(
+    (globalThis as { process?: { env?: Record<string, string> } }).process?.env?.NBP_DEBUG_ROT
+  );
   const debugRot = (stage: string) => {
     if (!DEBUG_ROT) return;
     let bad = 0;
