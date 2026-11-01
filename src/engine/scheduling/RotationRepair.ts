@@ -1322,6 +1322,15 @@ export function repairPlanRotations(
 
         const badWeekDuties = weekMovable.filter((x) => x.teacherId === badId);
 
+        const doubleCountOverall = (id: string): number => {
+          let c = (teacherMap.get(id)?.totalPastDoubleDuties || 0);
+          for (const w of allWeekKeys) {
+            const cnt = assignments.filter((x) => x.teacherId === id && weekKeyOf(x.date) === w).length;
+            if (cnt >= 2) c += 1;
+          }
+          return c;
+        };
+
         // Alıcı adayları: aynı hafta TAM 1 nöbeti olan ve aynı birimde olan öğretmenler.
         // Adalet sırası: en az çift nöbet → en az toplam nöbet → isim.
         const recipients = Array.from(counts.keys())
@@ -1331,10 +1340,12 @@ export function repairPlanRotations(
             return !!t && teacherBlock(t) === badBlock;
           })
           .sort((a, b) => {
+            const da = doubleCountOverall(a);
+            const db = doubleCountOverall(b);
+            if (da !== db) return da - db;
             const ta = teacherMap.get(a)!;
             const tb = teacherMap.get(b)!;
             return (
-              (ta.totalPastDoubleDuties || 0) - (tb.totalPastDoubleDuties || 0) ||
               (ta.totalPastDuties || 0) - (tb.totalPastDuties || 0) ||
               ta.name.localeCompare(tb.name, 'tr')
             );
@@ -1342,6 +1353,8 @@ export function repairPlanRotations(
 
         for (const d of badWeekDuties) {
           for (const uId of recipients) {
+            // Çift nöbet adaleti: alıcı zaten verici kadar veya daha çok çift nöbet almışsa devredilemez!
+            if (doubleCountOverall(uId) >= doubleCountOverall(badId)) continue;
             // Alıcının aynı gün başka nöbeti olmamalı
             const dayBusy = assignments.some(
               (x) => x.teacherId === uId && x.date === d.date && x.id !== d.id

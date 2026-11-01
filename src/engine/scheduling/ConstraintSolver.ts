@@ -651,6 +651,7 @@ export class ConstraintSolver {
         const doubleWeeks = sortedWeeks.filter((w) => (weekCounts[w] || 0) >= 2);
         if (doubleWeeks.length > 0) {
           lastDoubleDate[teacherId] = pastWeekLastDate[teacherId]?.[doubleWeeks[doubleWeeks.length - 1]] || '';
+          doubleDutyCount[teacherId] = doubleWeeks.length;
         }
       }
     }
@@ -686,8 +687,9 @@ export class ConstraintSolver {
        * -----------------------------------------
        * 1) ÜST ÜSTE YASAK: geçen hafta çift nöbet alan öğretmen bu hafta (başka aday varsa)
        *    seçilmez → aynı kişiye iki hafta üst üste çift nöbet yazılmaz.
-       * 2) YÜK DENGESİ: dönem toplamı az olan öğretmen öne alınır (F21: birim içi fark ≤ 1).
-       * 3) DÖNERLİ SIRA: çift nöbeti az alan öğretmen öne alınır (herkes sırayla alır).
+       * 2) DÖNGÜ KİLİDİ: herkes sırayla çift nöbet tutmadan kimseye 2. tur verilemez.
+       * 3) YÜK DENGESİ: dönem toplamı az olan öğretmen öne alınır (F21: birim içi fark ≤ 1).
+       * 4) DÖNERLİ SIRA: çift nöbeti az alan öğretmen öne alınır (herkes sırayla alır).
        */
       const consecutiveDoublePenalty = (t: Teacher): number =>
         !monFriExempt.has(t.id) && (weekCount[t.id] || 0) >= 1 && prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
@@ -696,6 +698,9 @@ export class ConstraintSolver {
         const isDouble = (weekCount[t.id] || 0) >= 1;
         const consecutive = consecutiveDoublePenalty(t) * 1_000_000_000;
         const isSecondDutyPenalty = isDouble ? 100_000_000 : 0;
+        // DÖNGÜ KİLİDİ: Herkes 1. tur çift nöbetini tamamlamadan kimse 2. tura geçemez.
+        // Çift nöbet sayısı az olan öğretmen 50 milyon puan öne geçer.
+        const cyclePenalty = (doubleDutyCount[t.id] || 0) * 50_000_000;
         const cumulative = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 1_000_000;
         // FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde).
         const lastDouble = lastDoubleDate[t.id];
@@ -709,7 +714,7 @@ export class ConstraintSolver {
           // eslint-disable-next-line no-console
           console.log(' rank', t.name, 'tot', t.totalPastDuties, 'pc', periodCount[t.id] || 0, 'lastDouble', lastDouble, 'fifo', fifoRank);
         }
-        return consecutive + isSecondDutyPenalty + cumulative + fifoRank + gradeRank;
+        return consecutive + isSecondDutyPenalty + cyclePenalty + cumulative + fifoRank + gradeRank;
       };
 
 
