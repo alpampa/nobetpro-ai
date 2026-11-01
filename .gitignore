@@ -92,9 +92,6 @@ tests/alan-rotasyon-diag.cjs
 tests/cift-nobet-diag.cjs
 tests/rules-guard.test.cjs
 
-# giriş (Google) bekçi testi çıktısı
-tests/auth.test.cjs
-
 # kaos & kirli veri bekçi testi çıktısı
 tests/chaos-fuzz.test.cjs
 

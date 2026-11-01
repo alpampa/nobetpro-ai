@@ -26,7 +26,6 @@ import { AcademicYearArchive, AppState } from '../../services/storageService';
 import { GithubBackupCard } from './GithubBackupCard';
 import { CloudSyncCard } from './CloudSyncCard';
 import { SwapApprovalCard } from './SwapApprovalCard';
-import { GoogleAuthCard } from './GoogleAuthCard';
 import type { SyncStatus } from '../../services/cloudSyncService';
 import { getEmbeddedDefaultSnapshot, getAutoSnapshotInfo, getRosterHistory, looksLikeLegacyRoster, savePermanentSignatures, removePermanentSignature } from '../../services/storageService';
 import { YearRolloverOptions, YearRolloverSummary } from '../../services/yearRolloverService';
@@ -401,9 +400,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Veri & Yedekleme */}
       <SwapApprovalCard />
-
-      {/* Yönetici girişi (Google hesabı + idareci seçimi) */}
-      <GoogleAuthCard />
 
       <Card>
         <CardHeader>

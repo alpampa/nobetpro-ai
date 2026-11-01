@@ -15,7 +15,6 @@
  */
 
 import { AppState, normalizeState } from './storageService';
-import { writeAuthFetch } from '../lib/writeCredential';
 
 /**
  * Yerel senkron damgası: bu cihazın "en son neyi gördü/senktronladığını" kalıcı tutar.
@@ -228,7 +227,7 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
   oneShotAcknowledgeDataLoss = false;
 
   try {
-    const res = await writeAuthFetch('/api/sync', {
+    const res = await fetch('/api/sync', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

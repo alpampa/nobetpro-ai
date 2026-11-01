@@ -1,12 +1,12 @@
 /**
- * YAZMA YETKİSİ BEKÇİSİ (WA1–WA7)
+ * YAZMA YETKİSİ BEKÇİSİ (WA1–WA9)
  * ==============================
- * KESİN KURAL: Okul verisini DEĞİŞTİREN uçlar (`POST /api/sync`, `POST /api/plan`,
- * idare işlemleri) yönetici kimliği ister — Google/Firebase ID belirteci veya
- * İdare Onay Kodu. Adresi bilen biri yayınlanmış çizelgenin İÇERİĞİNİ değiştiremez
- * (G18/G19 yalnızca SİLMEYİ engelliyordu).
+ * Panel ŞİFRESİZ modda çalışır (varsayılan): yazma uçları kimlik istemez.
+ * İleride şifre istenirse `NOBET_WRITE_AUTH` ile açılır — kod değişmez.
  *
- * Öğretmen okuması ve takas talebi (`create`/`peer`) etkilenmez (G12).
+ * Bu dosya iki durumu da kilitler:
+ *   - şifresiz modda yazma çalışır (panel kullanılamaz hâle gelmesin),
+ *   - şifre modunda kimliksiz/yanlış kodlu yazma reddedilir.
  */
 
 import { createHash } from 'node:crypto';
@@ -75,7 +75,6 @@ const SALT = 'test-salt';
 const CODE = 'okul-2026';
 
 async function main() {
-  // Depo "yapılandırılmış" sayılsın (GH_TOKEN). Ağa çıkmamak için fetch taklit edilir.
   process.env.GH_TOKEN = 'test-token';
 
   const calls: Array<{ url: string; method: string; body?: any }> = [];
@@ -105,73 +104,113 @@ async function main() {
   const { default: planHandler } = await import('../api/plan.js');
   const { default: requestsHandler } = await import('../api/requests.js');
 
+  const sampleState = {
+    school: { okulAdi: 'Deneme Okulu' },
+    teachers: [{ id: 't1', name: 'Örnek Öğretmen', sinifSube: '1/A' }],
+    areas: [],
+    savedPlans: [],
+  };
+
   // ---------------------------------------------------------------- WA1
   {
+    // Varsayılan mod: şifresiz (env tanımlı değil).
     const verdict = await writeAuth.authorizeWrite({ headers: {} });
-    record('WA1', 'Kimliksiz yazma reddedilir (401)', verdict.ok === false && verdict.status === 401, [
-      `Durum: ${verdict.status}`,
-      `Mesaj: ${verdict.error}`,
+    record('WA1', 'Varsayılan mod şifresizdir: kimliksiz yazma kabul edilir', verdict.ok === true, [
+      `Mod: ${writeAuth.writeAuthMode()}`,
+      `Sonuç: ${verdict.ok ? 'kabul' : 'ret'}`,
     ]);
   }
 
   // ---------------------------------------------------------------- WA2
   {
-    const wrong = await writeAuth.authorizeWrite({ headers: { 'x-nobet-idcode': 'yanlis' } });
-    const right = await writeAuth.authorizeWrite({ headers: { 'x-nobet-idcode': CODE } });
+    delete process.env.NOBET_WRITE_AUTH;
+    calls.length = 0;
+    const res = mockRes();
+    await syncHandler(
+      mockReq('POST', '/api/sync', { state: sampleState, updatedAt: '2026-10-01T00:00:00.000Z' }),
+      res as any
+    );
+    const put = calls.find((c) => c.method === 'PUT');
     record(
       'WA2',
-      'İdare Onay Kodu: yanlış kod reddedilir, doğru kod kabul edilir',
-      wrong.ok === false && wrong.status === 403 && right.ok === true,
-      [`Yanlış kod: ${wrong.status}`, `Doğru kod: ${right.ok ? 'kabul' : 'ret'}`]
+      'Şifresiz mod: kimliksiz POST /api/sync yazmayı gerçekten gerçekleştirir',
+      res.statusCode === 200 && !!put,
+      [`Durum: ${res.statusCode}`, `PUT: ${put ? 'yapıldı' : 'yok'}`]
     );
   }
 
   // ---------------------------------------------------------------- WA3
   {
-    const bad = await writeAuth.authorizeWrite(
-      { headers: { authorization: 'Bearer bozuk-belirtec' } },
-      { verifyToken: async () => ({ ok: false, error: 'Belirteç imzası doğrulanamadı.' }) }
-    );
-    const good = await writeAuth.authorizeWrite(
-      { headers: { authorization: 'Bearer gecerli' } },
-      { verifyToken: async () => ({ ok: true, identity: { email: 'mudur@okul.k12.tr' } }) }
-    );
+    process.env.NOBET_WRITE_AUTH = 'code';
+    const res = mockRes();
+    await syncHandler(mockReq('POST', '/api/sync', { state: sampleState }), res as any);
     record(
       'WA3',
-      'Google belirteci: doğrulanamayan reddedilir, doğrulanan kabul edilir',
-      bad.ok === false && bad.status === 403 && good.ok === true && good.via === 'google',
-      [`Bozuk: ${bad.status} (${bad.error})`, `Geçerli: ${good.ok ? 'kabul' : 'ret'}`]
+      "Şifre modu ('code'): kimliksiz POST /api/sync 401 döner ve depoya yazmaz",
+      res.statusCode === 401 && res.body?.authRequired === true,
+      [`Durum: ${res.statusCode}`, `Mesaj: ${res.body?.error}`]
     );
   }
 
   // ---------------------------------------------------------------- WA4
   {
-    const res = mockRes();
-    await syncHandler(mockReq('POST', '/api/sync', { state: { teachers: [] } }), res as any);
-    const wroteToRepo = calls.some((c) => c.method === 'PUT');
+    const wrong = await writeAuth.authorizeWrite({ headers: { 'x-nobet-idcode': 'yanlis' } });
+    const right = await writeAuth.authorizeWrite({ headers: { 'x-nobet-idcode': CODE } });
     record(
       'WA4',
-      'POST /api/sync kimliksiz istekte 401 döner ve depoya YAZMAZ',
-      res.statusCode === 401 && res.body?.authRequired === true && !wroteToRepo,
-      [`Durum: ${res.statusCode}`, `Depoya yazma denemesi: ${wroteToRepo ? 'VAR (hata)' : 'yok (doğru)'}`]
+      "Şifre modu ('code'): yanlış kod reddedilir, doğru kod kabul edilir",
+      wrong.ok === false && wrong.status === 403 && right.ok === true && right.via === 'code',
+      [`Yanlış kod: ${wrong.status}`, `Doğru kod: ${right.ok ? 'kabul' : 'ret'}`]
     );
   }
 
   // ---------------------------------------------------------------- WA5
   {
+    process.env.NOBET_WRITE_AUTH = 'google';
+    const viaCode = await writeAuth.authorizeWrite(
+      { headers: { 'x-nobet-idcode': CODE } },
+      { verifyToken: async () => ({ ok: true, identity: { email: 'mudur@okul.k12.tr' } }) }
+    );
+    const viaToken = await writeAuth.authorizeWrite(
+      { headers: { authorization: 'Bearer gecerli' } },
+      { verifyToken: async () => ({ ok: true, identity: { email: 'mudur@okul.k12.tr' } }) }
+    );
+    record(
+      "WA5",
+      "Şifre modu ('google'): kod reddedilir, doğrulanan Google belirteci kabul edilir",
+      viaCode.ok === false && viaToken.ok === true,
+      [`Kod ile: ${viaCode.status}`, `Belirteçle: ${viaToken.ok ? 'kabul' : 'ret'}`]
+    );
+  }
+
+  // ---------------------------------------------------------------- WA6
+  {
+    // Doğrulanamayan belirteç her modda reddedilir.
+    const bad = await writeAuth.authorizeWrite(
+      { headers: { authorization: 'Bearer bozuk' } },
+      { verifyToken: async () => ({ ok: false, error: 'Belirteç imzası doğrulanamadı.' }) }
+    );
+    record('WA6', 'Doğrulanamayan Google belirteci reddedilir', bad.ok === false && bad.status === 403, [
+      `Durum: ${bad.status}`,
+    ]);
+  }
+
+  // ---------------------------------------------------------------- WA7
+  {
+    process.env.NOBET_WRITE_AUTH = 'code';
     const res = mockRes();
     await planHandler(
       mockReq('POST', '/api/plan', { id: 'plan-1234', data: 'abc' }, { 'x-nobet-share': '1' }),
       res as any
     );
-    record('WA5', 'POST /api/plan kimliksiz istekte 401 döner', res.statusCode === 401, [
+    record('WA7', "Şifre modu ('code'): kimliksiz POST /api/plan 401 döner", res.statusCode === 401, [
       `Durum: ${res.statusCode}`,
     ]);
   }
 
-  // ---------------------------------------------------------------- WA6
+  // ---------------------------------------------------------------- WA8
   {
-    // Kod henüz tanımlı değil: ilk kurulumu herkes yapamamalı.
+    process.env.NOBET_WRITE_AUTH = 'code';
     approvalRecord = null;
     const res = mockRes();
     await requestsHandler(
@@ -179,53 +218,29 @@ async function main() {
       res as any
     );
     record(
-      'WA6',
-      'İlk kurulum kilidi: kod yokken kimliksiz setcode reddedilir',
+      'WA8',
+      'İlk kurulum kilidi: onay kodu yokken kimliksiz setcode reddedilir',
       res.statusCode === 401,
-      [`Durum: ${res.statusCode}`, `Mesaj: ${res.body?.error || ''}`]
+      [`Durum: ${res.statusCode}`]
     );
     approvalRecord = approval;
   }
 
-  // ---------------------------------------------------------------- WA7
+  // ---------------------------------------------------------------- WA9
   {
+    delete process.env.NOBET_WRITE_AUTH;
     const res = mockRes();
     await syncHandler(mockReq('GET', '/api/sync', null), res as any);
     record(
-      'WA7',
-      'Okuma (GET /api/sync) kimlik istemez — öğretmen/telefon erişimi bozulmaz',
+      'WA9',
+      'Okuma (GET /api/sync) hiçbir modda kimlik istemez — öğretmen/telefon erişimi bozulmaz',
       res.statusCode !== 401 && res.statusCode !== 403,
       [`Durum: ${res.statusCode}`]
     );
   }
 
-  // ---------------------------------------------------------------- WA8
-  {
-    // Doğru kod ile yetkilendirilen yazma depoya ULAŞIR (uçtan uca).
-    calls.length = 0;
-    const res = mockRes();
-    const state = {
-      school: { okulAdi: 'Deneme Okulu' },
-      teachers: [{ id: 't1', name: 'Örnek Öğretmen', sinifSube: '1/A' }],
-      areas: [],
-      savedPlans: [],
-    };
-    await syncHandler(
-      mockReq('POST', '/api/sync', { state, updatedAt: '2026-10-01T00:00:00.000Z' }, {
-        'x-nobet-idcode': CODE,
-      }),
-      res as any
-    );
-    const put = calls.find((c) => c.method === 'PUT');
-    record(
-      'WA8',
-      'Doğru İdare Onay Kodu ile yazma kabul edilir ve depoya yazılır',
-      res.statusCode === 200 && !!put,
-      [`Durum: ${res.statusCode}`, `PUT: ${put ? 'yapıldı' : 'yok'}`]
-    );
-  }
-
   globalThis.fetch = originalFetch;
+  delete process.env.NOBET_WRITE_AUTH;
 
   console.log('\n================================');
   console.log(` YAZMA YETKİSİ ÖZETİ: ${passCount}/${passCount + failCount} PASS`);

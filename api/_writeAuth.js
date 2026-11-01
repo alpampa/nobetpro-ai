@@ -1,20 +1,26 @@
 /**
  * YAZMA YETKİSİ (sunucu tarafı)
  * =============================
- * `/api/sync`, `/api/plan` ve idare işlemleri okulun verisini DEĞİŞTİRİR. Bu uçlar
- * kimlik sormadan açık kalırsa, adresi bilen biri yayınlanmış çizelgenin İÇERİĞİNİ
- * değiştirebilir (G18/G19 yalnızca SİLMEYİ engeller).
+ * `/api/sync`, `/api/plan` ve idare işlemleri okulun verisini DEĞİŞTİRİR.
  *
- * Kabul edilen iki kimlik:
- *   1. `Authorization: Bearer <Google/Firebase ID belirteci>` — giriş yapan yönetici.
- *      İmza, süre, audience ve yetkili e-posta listesi `/api/auth` ile aynı şekilde
- *      denetlenir (`verifyServerIdentity`).
- *   2. `x-nobet-idcode: <İdare Onay Kodu>` — Google'a ulaşılamayan acil yol.
- *      Kod depoda açık durmaz; yalnızca tuzlu SHA-256 özeti karşılaştırılır.
+ * DURUM: **ŞİFRESİZ MOD (varsayılan)** — kullanıcı isteğiyle giriş kapısı kaldırıldı,
+ * panel doğrudan açılıyor. Bu modda yazma istekleri kimlik istemez (aşağıdaki G18/G19
+ * bekçileri yine çalışır: yayınlanmış çizelge sessizce silinemez, sınıf/şube toplu
+ * temizlenemez).
+ *
+ * İleride şifre istenirse: sunucu ortamına `NOBET_WRITE_AUTH` eklenir, KOD DEĞİŞMEZ:
+ *   - `code`   → yalnızca İdare Onay Kodu (`x-nobet-idcode`)
+ *   - `google` → yalnızca Google/Firebase ID belirteci (`Authorization: Bearer ...`)
+ *   - `any`    → ikisinden biri
+ *   - `off`    → kimlik istenmez (varsayılan)
+ *
+ * Kimlik kabul edildiğinde:
+ *   - Google belirteci `/api/auth` ile aynı imza/süre/audience/yetkili-e-posta
+ *     denetiminden geçer (`verifyServerIdentity`).
+ *   - İdare Onay Kodu depoda açık durmaz; yalnızca tuzlu SHA-256 özeti karşılaştırılır.
  *
  * KAPSAM DIŞI (bilinçli): `POST /api/requests?action=create|peer` öğretmen cihazından
- * gelir; öğretmen girişi yoktur (G12). Bu iki işlem kimlik istemez ama talep sayısı
- * sınırlıdır ve yalnızca `swap-requests/` altına yazar — okul verisine dokunamaz.
+ * gelir; öğretmen girişi yoktur (G12). Bu iki işlem kimlik istemez.
  *
  * Bu dosya `_` ile başladığı için Vercel tarafından ayrı fonksiyon olarak yayınlanmaz.
  */
@@ -24,6 +30,13 @@ import { readRepoJson } from './_store.js';
 import { verifyServerIdentity } from './auth.js';
 
 const APPROVAL_PATH = 'config/approval.json';
+
+/** 'off' | 'code' | 'google' | 'any' */
+export function writeAuthMode() {
+  const raw = String(process.env.NOBET_WRITE_AUTH || '').trim().toLowerCase();
+  if (raw === 'code' || raw === 'google' || raw === 'any' || raw === 'off') return raw;
+  return 'off';
+}
 
 function headerValue(req, name) {
   const headers = req?.headers || {};
@@ -57,12 +70,20 @@ export function writeCredentialFromRequest(req) {
  * `deps` yalnızca testler için enjekte edilir (ağ/sertifika gerektirmesin).
  */
 export async function authorizeWrite(req, deps = {}) {
+  const mode = deps.mode || writeAuthMode();
+  if (mode === 'off') return { ok: true, via: 'open' };
+
   const readApproval = deps.readApproval || (() => readRepoJson(APPROVAL_PATH));
   const verifyToken = deps.verifyToken || verifyServerIdentity;
 
   const { token, code } = writeCredentialFromRequest(req);
+  const allowGoogle = mode === 'google' || mode === 'any';
+  const allowCode = mode === 'code' || mode === 'any';
 
   if (token) {
+    if (!allowGoogle) {
+      return { ok: false, status: 403, authRequired: true, error: 'Bu işlem için İdare Onay Kodu gerekli.' };
+    }
     const result = await verifyToken(token);
     if (!result?.ok) {
       return {
@@ -76,6 +97,9 @@ export async function authorizeWrite(req, deps = {}) {
   }
 
   if (code) {
+    if (!allowCode) {
+      return { ok: false, status: 403, authRequired: true, error: 'Bu işlem için Google ile giriş gerekli.' };
+    }
     const approval = await readApproval();
     if (!approval?.hash || !approval?.salt) {
       return {
@@ -97,7 +121,9 @@ export async function authorizeWrite(req, deps = {}) {
     status: 401,
     authRequired: true,
     error:
-      'Bu işlem için yönetici oturumu gerekli. Panele Google hesabıyla (veya İdare Onay Kodu ile) giriş yapın.',
+      mode === 'code'
+        ? 'Bu işlem için İdare Onay Kodu gerekli (üst çubuk → Ayarlar → Onay Kodu).'
+        : 'Bu işlem için yönetici girişi gerekli.',
   };
 }
 

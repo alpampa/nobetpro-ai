@@ -283,54 +283,44 @@ RAPORU” tablosu, Excel “İstatistikler” sayfası, Nöbet Çizelgesi öğre
 4. Özel Eğitim
 5. İdare / Müdür Yardımcıları — en sonda
 
-## 4b. YÖNETİCİ GİRİŞİ (GOOGLE) — KESİN KURAL (G16)
+## 4b. YÖNETİCİ PANELİ — ŞİFRESİZ (G16)
 
-> **Yönetici paneli doğrudan açılmaz.** `https://nobetpro-ai.vercel.app` adresine gelen
-> yönetici önce **Google hesabı ile giriş** yapar; girişten sonra **karşılama ekranında hangi
-> idareci olduğu sorulur** ve seçim "Tamam" ile onaylanır. Seçilen kimlik üst çubukta görünür
-> ve oturum kapatılana kadar saklanır.
+> **Panel giriş istemez.** `https://nobetpro-ai.vercel.app` adresini açan yönetici doğrudan
+> panele girer. Google girişi, giriş kapısı ve idareci seçimi kaldırılmıştır (kullanıcı
+> isteği). Üst çubukta okul profilindeki `mudurAdi` / `mudurUnvan` bilgisi gösterilir;
+> denetim kayıtlarındaki `user` alanı da bu değerden gelir. Oturum anahtarı
+> (`nobetpro_ai_admin_session_v1`) artık **kullanılmaz**.
 
-**Akış:**
-1. **Google ile giriş** — Giriş, okulun **kendi Firebase projesi** (`okulnobetci`) üzerinden
-   yapılır: Google, OAuth istemcisini **kendisi oluşturur**; okulun istemci kimliği
-   oluşturup kopyalaması gerekmez. Dönen **Firebase ID belirteci** (JWT)
-   `POST /api/auth?action=verify` ile **sunucuda imza düzeyinde** doğrulanır (Google
-   `securetoken` sertifikaları, RS256). Kontroller: imza, `iss` = `securetoken.google.com/{proje}`,
-   `aud` = proje, `exp`, `sub`, `firebase.sign_in_provider` = `google.com`, `email_verified`.
-   Parola vb. başka yöntemle üretilen belirteç **reddedilir**. Yetki listesi (`allowedEmails`)
-   doluysa yalnızca yazılı hesaplar geçer.
-   *İsteğe bağlı ikinci yol:* Ayarlar → **🔐 Google ile Yönetici Girişi** bölümüne bir Google
-   Cloud **OAuth istemci kimliği** yazılırsa giriş ekranında klasik Google düğmesi de çıkar
-   (o belirteç de aynı uç noktada doğrulanır). **Zorunlu değildir.**
-2. **İdareci seçimi (karşılama)** — okul müdürü + **Müdür Yardımcısı rolündeki** öğretmenler
-   listelenir; kişi kendini seçer, "Tamam" der. Pasif işaretli müdür yardımcıları da listede
-   kalır (kişi kendini seçemezse panele giremezdi).
-3. **Acil yol — İdare Onay Kodu:** Google'a ulaşılamazsa (ağ/reklam engelleyici) veya giriş
-   henüz kurulmadıysa yönetici kendi İdare Onay Kodu ile girer ve yine idareci seçimi sorulur.
-   **Amaç: yönetici kendi panelinden ASLA kilitli kalmaz.**
+**YAZMA KORUMASI — isteğe bağlı (varsayılan: KAPALI):** `/api/sync`, `/api/plan` ve idare
+yazmaları şu anda kimliksiz kabul edilir. İleride şifre istenirse **sunucu ortam
+değişkeni** yeterlidir, kod değişmez:
 
-**Kurulum — TEK ADIM (faturalandırma YOK):** Firebase Console → `okulnobetci` projesi →
-**Authentication → Sign-in method → Google → Enable**. Google, OAuth istemcisini bu sırada
-kendisi oluşturur. Yetkili alan (`nobetpro-ai.vercel.app`) ve web uygulaması tanımı
-`Identity Toolkit` / `Firebase Management` API'leriyle **zaten yapılmıştır**. Ayrıntı:
-`docs/GOOGLE-GIRIS-KURULUMU.md`. O zamana kadar **İdare Onay Kodu** ile girilir.
-Firebase yapılandırması (`projectId`/`appId`/`apiKey`/`authDomain`) uygulamaya gömülüdür ve
-**gizli değildir** (her Firebase web uygulamasında tarayıcıya açıkça yazılır).
+| `NOBET_WRITE_AUTH` | Davranış |
+|---|---|
+| `off` (varsayılan) | Kimlik istenmez (bugünkü durum) |
+| `code` | Yalnızca **İdare Onay Kodu** (`x-nobet-idcode`, tuzlu SHA-256) |
+| `google` | Yalnızca Google/Firebase ID belirteci (`Authorization: Bearer …`) |
+| `any` | İkisinden biri |
 
-**YETKİ LİSTESİ — KESİN KURAL (güvenli varsayılan):** Panelin **herkese açık kalmaması**
-esastır. `config/auth.json` içindeki `allowedEmails` listesi yalnızca yazılı Google
-hesaplarına izin verir. **Boş liste gönderildiğinde mevcut liste KORUNUR**; listeyi boşaltmak
-ancak `clearAllowedEmails: true` ile **açıkça** istenir (Ayarlar'daki "🚫 Yetki listesini
-Temizle" düğmesi). Böylece e-posta alanı boş bırakılıp "Kaydet"e basılması paneli
-yanlışlıkla açmaz.
+- `code`/`any` modunda kod, Ayarlar → *Nöbet Takas Onayı* bölümünden tanımlanır; depoda
+  **açık metin saklanmaz**. İlk kurulum (`setcode`) kimlik ister (kodu yabancı belirlemesin).
+- `google`/`any` modunda belirteç `/api/auth?action=verify` ile aynı imza/süre/audience/
+  yetkili-e-posta denetiminden geçer (`verifyServerIdentity`).
+- **Her modda çalışan bekçiler:** G18 (yayınlanmış çizelge sessizce silinemez) ve G19
+  (sınıf/şube toplu temizlenemez). Korumasız mod bunları **kaldırmaz**.
+- Okuma (`GET /api/sync`, `GET /api/plan`) ve öğretmen takas talebi (`create`/`peer`)
+  hiçbir modda kimlik istemez (G12).
+- Bekçi testleri: **WA1–WA9** (`tests/write-auth.test.ts`, `npm run test:write-auth`).
+
+**KABUL EDİLEN RİSK (kayıtlı):** Şifresiz modda panel ve yazma uçları halka açıktır;
+adresi bilen biri çizelge içeriğini değiştirebilir (G18/G19 yalnızca silmeyi engeller).
+Kullanıcı bu riski bilinçli kabul etti; gerçek şifre sonraki sürüme bırakıldı.
 
 **İSTİSNA — ÖĞRETMEN LİNKİ GİRİŞ İSTEMEZ (G12):** Paylaşılan çizelge bağlantıları
-(`/p/{planId}`, `#cizelge=…`) ve takas onay bağlantısı (`#talep=…`) bu kapıdan **geçmez**;
-öğretmen her cihazdan çizelgeyi açabilir. Kapı yalnızca **yönetim paneli** içindir.
+(`/p/{planId}`, `#cizelge=…`) ve takas onay bağlantısı (`#talep=…`) her cihazdan açılır.
 
-**VERİ DOKUNULMAZLIĞI:** Oturum bilgisi `nobetpro_ai_admin_session_v1` anahtarında, uygulama
-verisinden (AppState) **ayrı** tutulur; sıfırlama/yedek geri yükleme bu bilgiyi etkilemez.
-Giriş modülü `teachers` / `areas` / `school` verisini okur ama **değiştirmez** (bekçi: A8).
+**VERİ DOKUNULMAZLIĞI:** Giriş modülü kaldırılmış olsa da `teachers` / `areas` / `school`
+verisi bu değişiklikten **etkilenmez**; okul profilindeki ad yalnızca okunur.
 
 ---
 
@@ -366,7 +356,7 @@ Konsolide denetim: **`npm run rules`**. CI: `.github/workflows/guard.yml` (her p
 | G13 | Görünüm seçici (Günlük/Haftalık/Aylık/Benim) veriyi değiştirmez | `test:guard` (G13), `test:views` |
 | G14 | Çift nöbet rozeti: haftanın kaçıncı nöbeti (tek nöbette rozet yok) | `test:guard` (G14), `test:views` (W6–W7) |
 | G15 | İdare onaylı takas: motor çalışmaz, sayılar değişmez, hücreler kilitlenir | `test:guard` (G15), `test:views` (W10) |
-| G16 | Yönetici paneli Google hesabı ile açılır, girişten sonra idareci seçilir; öğretmen linki giriş istemez | `test:auth` (A1–A11) |
+| G16 | Yönetici paneli **şifresiz** açılır; yazma koruması `NOBET_WRITE_AUTH` ile isteğe bağlı; öğretmen linki giriş istemez | `test:write-auth` (WA1–WA9), G12 |
 | G17 | Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur | `test:guard` (G17), F32 |
 | G18 | Bayat tarayıcı sunucudaki **yayınlanmış çizelgeyi silemez** (silme kanıtı olmadan) | `test:guard` (G18) — `api/_guards.js` |
 | G19 | Bayat tarayıcı **sınıf/şube bilgilerini topluca temizleyemez** | `test:guard` (G19) — `api/_guards.js` |
@@ -403,7 +393,8 @@ Hedef: ikisini de 0'a indirmek (parite çözücü + çift nöbet rotasyonu birli
 - Eski demo kalıntısı isimler (`t-N` kimlikleri) kodda bulunmamalıdır.
 - `npm test` çıktısında **tüm takımlar PASS** olmalıdır (engine 11, units 6, violations 7,
   features 31, backup 5, share 5, views 10; ayrıca `test:donerli`, `test:rotasyon`,
-  `test:guard` (G1–G15) ve `test:auth` (A1–A11) teşhis takımları hatasız bitmelidir);
+  `test:guard` (G1–G19), `test:write-auth` (WA1–WA9), `test:cloud-sync` (CS1–CS4) ve
+  `test:chaos` (C1–C4) teşhis takımları hatasız bitmelidir);
   testleri kırmadan ilerle.
 - Resmî evrak başlığı **ilgili aya göre** üretilir: `planTitleForMonth()` →
   `"EYLÜL ÖĞRETMEN NÖBET ÇİZELGESİ"`. Ay, planın **başlangıç** tarihinden alınır. Bekçi testi: F30.

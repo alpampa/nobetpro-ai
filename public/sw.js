@@ -8,7 +8,7 @@
  * "verilerim gitti" olarak görüyordu. Artık her zaman en yeni sürüm yüklenir; internet
  * yoksa önbellekten servis edilir (uygulama çevrimdışı da açılır).
  */
-const CACHE_NAME = 'nobetpro-ai-1793512137882';
+const CACHE_NAME = 'nobetpro-ai-1793515665663';
 const CORE_ASSETS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
