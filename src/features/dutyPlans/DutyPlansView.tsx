@@ -27,6 +27,7 @@ import {
   ShieldAlert,
   Repeat,
   MessageSquare,
+  Share2,
 } from 'lucide-react';
 import { AssignmentOptimizer, computePlanSignature } from '../../engine/scheduling/AssignmentOptimizer';
 import { repairPlanRotations } from '../../engine/scheduling/RotationRepair';
@@ -49,6 +50,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ActionMenu, type ActionMenuItem } from '../../components/ui/ActionMenu';
 import {
   formatDateTR,
   formatDateTimeTR,
@@ -1065,139 +1067,6 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           <Button
-            onClick={handleToggleTableLock}
-            variant={isTableLocked ? 'secondary' : 'outline'}
-            size="sm"
-            icon={
-              isTableLocked ? (
-                <Lock className="w-4 h-4 text-amber-600" />
-              ) : (
-                <Unlock className="w-4 h-4 text-slate-500" />
-              )
-            }
-          >
-            {isTableLocked ? 'Tablo Kilidini Aç' : 'Çizelgeyi Kilitle'}
-          </Button>
-          <Button
-            onClick={handleCopyShareLink}
-            disabled={isSharePublishing}
-            variant={plan.status === 'published' ? 'outline' : 'secondary'}
-            size="sm"
-            icon={
-              plan.status === 'published' ? (
-                <Link className="w-4 h-4 text-indigo-600" />
-              ) : (
-                <Lock className="w-4 h-4 text-slate-400" />
-              )
-            }
-            title={
-              plan.status === 'published'
-                ? 'Öğretmen izleme bağlantısını kopyalar'
-                : 'Çizelge henüz onaylanmadığı için izleme bağlantısı aktif değildir (tıklayınca uyarı verir)'
-            }
-          >
-            {isSharePublishing
-              ? 'Paylaşıma hazırlanıyor…'
-              : plan.status === 'published'
-              ? 'Öğretmen İzleme Linki'
-              : '🔒 Öğretmen İzleme Linki (Onay Bekliyor)'}
-          </Button>
-          <Button
-            onClick={() => setIsWhatsAppDeskOpen(true)}
-            variant="outline"
-            size="sm"
-            icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
-            className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
-          >
-            📲 WhatsApp Masası
-          </Button>
-          <Button
-            onClick={() => setIsDoubleDutyModalOpen(true)}
-            variant="outline"
-            size="sm"
-            icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
-            className="border-emerald-300 text-emerald-900 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
-            title="Dönerli çift nöbet sırasının matematiksel kanıtı, FIFO kuyruğu ve kural denetimi sağlaması"
-          >
-            📊 Çift Nöbet Sağlama & İspat Raporu ({doubleDutyRoster.length})
-          </Button>
-          <Button
-            onClick={() => setIsArchiveModalOpen(true)}
-            variant="outline"
-            size="sm"
-            icon={<Filter className="w-4 h-4 text-indigo-600" />}
-          >
-            Plan Arşivi & Geçmiş ({savedPlans.length})
-          </Button>
-          <Button
-            onClick={onNavigateToExport}
-            variant="outline"
-            size="sm"
-            icon={<Printer className="w-4 h-4" />}
-          >
-            Yazdır / PDF / Excel
-          </Button>
-          <Button
-            onClick={handleRegenerateAlternative}
-            disabled={isGeneratingAlternative}
-            variant="outline"
-            size="sm"
-            icon={<RefreshCw className={`w-4 h-4 text-indigo-600 ${isGeneratingAlternative ? 'animate-spin' : ''}`} />}
-          >
-            {isGeneratingAlternative ? 'Alternatif Üretiliyor...' : 'Alternatif Çizelge Üret'}
-          </Button>
-          {lockedAssignments.length > 0 && (
-            <Button
-              onClick={handleUnlockAllAssignments}
-              variant="outline"
-              size="sm"
-              icon={<Unlock className="w-4 h-4 text-amber-600" />}
-              className="border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 font-bold"
-              title="Tüm kilitli hücrelerin kilidini açar, serbest dağıtıma izin verir"
-            >
-              🔓 Tüm Kilitleri Aç ({lockedAssignments.length})
-            </Button>
-          )}
-          {candidateEarlierPlans.length > 0 && (
-            <Button
-              onClick={() => handleMergeWithEarlierPlan(candidateEarlierPlans[0])}
-              variant="outline"
-              size="sm"
-              icon={<Sparkles className="w-4 h-4 text-emerald-600" />}
-              className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
-              title="Arşivdeki önceki haftaları bu çizelgeye katar ve tek bir tam aylık çizelge yapar"
-            >
-              🔗 Önceki Çizelgeyle Birleştir
-            </Button>
-          )}
-          <Button
-            onClick={onOpenStaffChangeScheduler || onOpenScheduler}
-            variant="outline"
-            size="sm"
-            icon={<RefreshCw className="w-4 h-4 text-indigo-600" />}
-            title="Geçmiş haftaları kilitler, seçilen tarihten itibaren kalan haftaları güncel kadroya göre yeniden dağıtır"
-          >
-            🔄 Kadro Değişimi: Kalanı Planla
-          </Button>
-          <Button
-            onClick={onOpenScheduler}
-            variant="outline"
-            size="sm"
-            icon={<Sparkles className="w-4 h-4 text-indigo-600" />}
-          >
-            Yeniden Planla
-          </Button>
-          <Button
-            onClick={() => setIsDoubleDutyModalOpen(true)}
-            variant="outline"
-            size="sm"
-            icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
-            className="border-blue-200 text-blue-900 bg-blue-50/70 hover:bg-blue-100 font-bold"
-            title="Dönerli çift nöbet sırasının matematiksel kanıtı, FIFO kuyruğu ve kural denetimi sağlaması"
-          >
-            📊 Çift Nöbet Sağlaması
-          </Button>
-          <Button
             onClick={() => {
               if (plan.status === 'published') {
                 onUpdatePlan({ ...plan, status: 'draft' });
@@ -1212,6 +1081,131 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           >
             {plan.status === 'published' ? 'Yayından Kaldır' : 'İncele & Onayla'}
           </Button>
+          <Button
+            onClick={onNavigateToExport}
+            variant="outline"
+            size="sm"
+            icon={<Printer className="w-4 h-4" />}
+          >
+            Yazdır / PDF / Excel
+          </Button>
+          <ActionMenu
+            label="Paylaş"
+            icon={<Share2 className="w-4 h-4" />}
+            items={
+              [
+                {
+                  key: 'teacherLink',
+                  label: isSharePublishing
+                    ? 'Paylaşıma hazırlanıyor…'
+                    : plan.status === 'published'
+                    ? 'Öğretmen İzleme Linki'
+                    : '🔒 Öğretmen İzleme Linki (Onay Bekliyor)',
+                  icon:
+                    plan.status === 'published' ? (
+                      <Link className="w-4 h-4 text-indigo-600" />
+                    ) : (
+                      <Lock className="w-4 h-4 text-slate-400" />
+                    ),
+                  onClick: handleCopyShareLink,
+                  disabled: isSharePublishing,
+                  title:
+                    plan.status === 'published'
+                      ? 'Öğretmen izleme bağlantısını kopyalar'
+                      : 'Çizelge henüz onaylanmadığı için izleme bağlantısı aktif değildir (tıklayınca uyarı verir)',
+                },
+                {
+                  key: 'whatsapp',
+                  label: '📲 WhatsApp Masası',
+                  icon: <MessageSquare className="w-4 h-4 text-emerald-600" />,
+                  onClick: () => setIsWhatsAppDeskOpen(true),
+                },
+              ] as ActionMenuItem[]
+            }
+          />
+          <ActionMenu
+            label="Diğer İşlemler"
+            items={
+              [
+                {
+                  key: 'tableLock',
+                  label: isTableLocked ? 'Tablo Kilidini Aç' : 'Çizelgeyi Kilitle',
+                  icon: isTableLocked ? (
+                    <Lock className="w-4 h-4 text-amber-600" />
+                  ) : (
+                    <Unlock className="w-4 h-4 text-slate-500" />
+                  ),
+                  onClick: handleToggleTableLock,
+                },
+                {
+                  key: 'doubleDuty',
+                  label: `📊 Çift Nöbet Sağlaması (${doubleDutyRoster.length})`,
+                  icon: <ShieldCheck className="w-4 h-4 text-emerald-600" />,
+                  onClick: () => setIsDoubleDutyModalOpen(true),
+                  title:
+                    'Dönerli çift nöbet sırasının matematiksel kanıtı, FIFO kuyruğu ve kural denetimi sağlaması',
+                },
+                {
+                  key: 'archive',
+                  label: `Plan Arşivi & Geçmiş (${savedPlans.length})`,
+                  icon: <Filter className="w-4 h-4 text-indigo-600" />,
+                  onClick: () => setIsArchiveModalOpen(true),
+                },
+                {
+                  key: 'alternative',
+                  label: isGeneratingAlternative
+                    ? 'Alternatif Üretiliyor...'
+                    : 'Alternatif Çizelge Üret',
+                  icon: (
+                    <RefreshCw
+                      className={`w-4 h-4 text-indigo-600 ${isGeneratingAlternative ? 'animate-spin' : ''}`}
+                    />
+                  ),
+                  onClick: handleRegenerateAlternative,
+                  disabled: isGeneratingAlternative,
+                  dividerBefore: true,
+                },
+                {
+                  key: 'reschedule',
+                  label: 'Yeniden Planla',
+                  icon: <Sparkles className="w-4 h-4 text-indigo-600" />,
+                  onClick: onOpenScheduler,
+                },
+                {
+                  key: 'staffChange',
+                  label: '🔄 Kadro Değişimi: Kalanı Planla',
+                  icon: <RefreshCw className="w-4 h-4 text-indigo-600" />,
+                  onClick: onOpenStaffChangeScheduler || onOpenScheduler,
+                  title:
+                    'Geçmiş haftaları kilitler, seçilen tarihten itibaren kalan haftaları güncel kadroya göre yeniden dağıtır',
+                },
+                ...(lockedAssignments.length > 0
+                  ? [
+                      {
+                        key: 'unlockAll',
+                        label: `🔓 Tüm Kilitleri Aç (${lockedAssignments.length})`,
+                        icon: <Unlock className="w-4 h-4 text-amber-600" />,
+                        onClick: handleUnlockAllAssignments,
+                        title: 'Tüm kilitli hücrelerin kilidini açar, serbest dağıtıma izin verir',
+                        dividerBefore: true,
+                      },
+                    ]
+                  : []),
+                ...(candidateEarlierPlans.length > 0
+                  ? [
+                      {
+                        key: 'mergeEarlier',
+                        label: '🔗 Önceki Çizelgeyle Birleştir',
+                        icon: <Sparkles className="w-4 h-4 text-emerald-600" />,
+                        onClick: () => handleMergeWithEarlierPlan(candidateEarlierPlans[0]),
+                        title:
+                          'Arşivdeki önceki haftaları bu çizelgeye katar ve tek bir tam aylık çizelge yapar',
+                      },
+                    ]
+                  : []),
+              ] as ActionMenuItem[]
+            }
+          />
         </div>
       </div>
 
@@ -1416,37 +1410,6 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               <Badge variant={weeklyMisses.length === 0 ? 'success' : 'warning'} size="sm">
                 Haftalık nöbet: {weeklyMisses.length === 0 ? 'Tam' : `${weeklyMisses.length} eksik`}
               </Badge>
-              <Badge variant={doubleIssues.length === 0 ? 'success' : 'warning'} size="sm">
-                Çift nöbet aralığı: {doubleIssues.length === 0 ? 'Uygun' : `${doubleIssues.length} ihlal`}
-              </Badge>
-              {unavoidableDoubles.length > 0 && (
-                <Badge variant="info" size="sm">
-                  Kadro zorunlu çift: {unavoidableDoubles.length}
-                </Badge>
-              )}
-              <Badge variant={clearedAssignments.length > 0 ? 'warning' : 'neutral'} size="sm">
-                🧹 Elle boş: {clearedAssignments.length}
-              </Badge>
-              <Badge variant={lockedAssignments.length > 0 ? 'brand' : 'neutral'} size="sm">
-                🔒 Kilitli hücre: {lockedAssignments.length}
-              </Badge>
-              {clearedAssignments.length > 0 && (
-                <button
-                  onClick={handleReleaseAllCleared}
-                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
-                  title="Elle boşaltılan hücreleri yeniden doldurulabilir hale getir"
-                >
-                  Boşaltmaları geri al
-                </button>
-              )}
-              <Badge variant={jokerWeeks.length > 0 ? 'brand' : 'neutral'} size="sm">
-                🃏 Joker: {jokerWeeks.length > 0 ? `${jokerWeeks.length} hafta` : 'Kapalı'}
-              </Badge>
-              <Badge variant={doubleDutyRoster.length === 0 ? 'success' : 'brand'} size="sm">
-                {doubleDutyRoster.length === 0
-                  ? 'Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
-                  : `Çift nöbet: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} puan`}
-              </Badge>
               <Badge
                 variant={
                   violationReport.criticalCount > 0
@@ -1471,6 +1434,47 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                   : ''}
               </Button>
             </div>
+
+            <details className="w-full mt-3 group">
+              <summary className="cursor-pointer list-none inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800">
+                <span className="group-open:hidden">▸</span>
+                <span className="hidden group-open:inline">▾</span>
+                Tüm denetim ayrıntıları ({5 + (unavoidableDoubles.length > 0 ? 1 : 0)} ölçüt)
+              </summary>
+              <div className="mt-2 flex items-center gap-2 flex-wrap">
+                <Badge variant={doubleIssues.length === 0 ? 'success' : 'warning'} size="sm">
+                  Çift nöbet aralığı: {doubleIssues.length === 0 ? 'Uygun' : `${doubleIssues.length} ihlal`}
+                </Badge>
+                {unavoidableDoubles.length > 0 && (
+                  <Badge variant="info" size="sm">
+                    Kadro zorunlu çift: {unavoidableDoubles.length}
+                  </Badge>
+                )}
+                <Badge variant={clearedAssignments.length > 0 ? 'warning' : 'neutral'} size="sm">
+                  🧹 Elle boş: {clearedAssignments.length}
+                </Badge>
+                {clearedAssignments.length > 0 && (
+                  <button
+                    onClick={handleReleaseAllCleared}
+                    className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+                    title="Elle boşaltılan hücreleri yeniden doldurulabilir hale getir"
+                  >
+                    Boşaltmaları geri al
+                  </button>
+                )}
+                <Badge variant={lockedAssignments.length > 0 ? 'brand' : 'neutral'} size="sm">
+                  🔒 Kilitli hücre: {lockedAssignments.length}
+                </Badge>
+                <Badge variant={jokerWeeks.length > 0 ? 'brand' : 'neutral'} size="sm">
+                  🃏 Joker: {jokerWeeks.length > 0 ? `${jokerWeeks.length} hafta` : 'Kapalı'}
+                </Badge>
+                <Badge variant={doubleDutyRoster.length === 0 ? 'success' : 'brand'} size="sm">
+                  {doubleDutyRoster.length === 0
+                    ? 'Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
+                    : `Çift nöbet: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} puan`}
+                </Badge>
+              </div>
+            </details>
           </div>
 
           {!rulesSatisfied && (
