@@ -283,6 +283,9 @@ export async function publishSharedPlan(
     }
 
     const permanentId = generatePermanentShareId(source.school.okulAdi);
+    // Birincil yayın kimliği: çizelgenin kendi ID'si. Böylece öğretmenlere dağıtılan
+    // /p/{plan.id} bağlantısı her zaman o planın GÜNCEL verisini gösterir.
+    const primaryId = (plan.id || '').trim() || permanentId;
     const postPayload = {
       okul: payload.okul,
       baslik: payload.baslik,
@@ -294,18 +297,18 @@ export async function publishSharedPlan(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
       body: JSON.stringify({
-        id: permanentId,
+        id: primaryId,
         ...postPayload,
       }),
     });
 
-    // Plan ID farklıysa mobil cihazların doğrudan linkleri için de yayın yap
-    if (plan.id && plan.id !== permanentId) {
+    // Geriye dönük uyum: eski sabit okul kimliğine de yaz (best-effort, beklenmez).
+    if (permanentId !== primaryId) {
       void fetch(SHARE_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-nobet-share': '1' },
         body: JSON.stringify({
-          id: plan.id,
+          id: permanentId,
           ...postPayload,
         }),
       }).catch(() => {});
@@ -323,7 +326,7 @@ export async function publishSharedPlan(
       sessionStorage.removeItem(SESSION_CACHE_KEY);
     } catch {}
 
-    const id = permanentId;
+    const id = primaryId;
     writeSessionCache(id, {
       id,
       okul: payload.okul,

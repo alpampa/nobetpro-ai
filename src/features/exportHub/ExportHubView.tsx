@@ -1837,7 +1837,8 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
     setSharePublishing(false);
 
-    const url = getShareUrl(generatePermanentShareId(school.okulAdi), linkTeacherId || undefined);
+    const shareId = (result.ok && result.id) || generatePermanentShareId(school.okulAdi);
+    const url = getShareUrl(shareId, linkTeacherId || undefined);
     const message = buildShareMessage(fullTitle, url);
     copyShareMessage(fullTitle, url);
 
@@ -1847,7 +1848,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           'Bu bağlantı HER CİHAZDA açılır: öğretmen yalnızca çizelgeyi ve özet raporu görür, yönetim panelini göremez.'
       );
     } else {
-      const fallback = getShortShareUrl(generatePermanentShareId(school.okulAdi), school.okulAdi, plan.startDate, linkTeacherId || undefined);
+      const fallback = getShortShareUrl(shareId, school.okulAdi, plan.startDate, linkTeacherId || undefined);
       const fallbackMessage = buildShareMessage(fullTitle, fallback);
       copyShareMessage(fullTitle, fallback);
       alert(

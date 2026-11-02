@@ -342,7 +342,8 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     setIsSharePublishing(true);
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, target);
     setIsSharePublishing(false);
-    const url = getShareUrl(generatePermanentShareId(school.okulAdi));
+    const shareId = (result.ok && result.id) || generatePermanentShareId(school.okulAdi);
+    const url = getShareUrl(shareId);
     const message = buildShareMessage(fullTitle, url);
     copyShareMessage(fullTitle, url);
     alert(
@@ -380,8 +381,10 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
     setIsSharePublishing(false);
 
-    const message = buildShareMessage(fullTitle, getShareUrl(generatePermanentShareId(school.okulAdi)));
-    copyShareMessage(fullTitle, getShareUrl(generatePermanentShareId(school.okulAdi)));
+    const shareId = (result.ok && result.id) || generatePermanentShareId(school.okulAdi);
+    const shareUrl = getShareUrl(shareId);
+    const message = buildShareMessage(fullTitle, shareUrl);
+    copyShareMessage(fullTitle, shareUrl);
 
     if (result.ok) {
       alert(
@@ -390,7 +393,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
       );
     } else {
       const fallbackTitle = fullTitle;
-      const fallbackUrl = getShortShareUrl(generatePermanentShareId(school.okulAdi), school.okulAdi, plan.startDate);
+      const fallbackUrl = getShortShareUrl(shareId, school.okulAdi, plan.startDate);
       alert(
         `⚠️ Çizelge sunucuya yüklenemedi: ${result.error || 'bilinmeyen hata'}\n\n` +
           `Bağlantı yine de kopyalandı; ancak yalnızca bu cihazda açılır.\n\n${buildShareMessage(fallbackTitle, fallbackUrl)}`
