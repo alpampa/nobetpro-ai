@@ -8,7 +8,7 @@
  */
 
 import type { DutyAssignment, DutyPlan, Teacher } from '../types';
-import { formatDistrictLine, getDayNameTR, teacherBlock } from './utils';
+import { formatDistrictLine, getDayNameTR, shareOrigin, teacherBlock } from './utils';
 
 export interface SwapDuty {
   date: string;
@@ -194,8 +194,8 @@ export function buildSwapRequestMessage(req: SwapRequest, approveUrl: string): s
 
 /** İdare onay ekranının bağlantısı (öğretmen linki + talep kimliği). */
 export function buildSwapApproveUrl(planId: string, requestId: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/p/${encodeURIComponent(planId)}?talep=${encodeURIComponent(requestId)}`;
+  // Yerel/önizleme adreste üretilen bağlantı telefonda açılmıyordu → canlı adres.
+  return `${shareOrigin()}/p/${encodeURIComponent(planId)}?talep=${encodeURIComponent(requestId)}`;
 }
 
 /**

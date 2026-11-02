@@ -578,6 +578,32 @@ function encodeShareCode(okulAdi: string, startDate: string): string {
  * TAŞINMAZ. Önizleme başlığını sunucu fonksiyonu (`api/share.js`) çizelgenin paylaşım
  * deposundaki kaydından üretir.
  */
+/**
+ * PAYLAŞIM KÖK ADRESİ
+ * -------------------
+ * Paylaşım bağlantıları HER CİHAZDA açılmalıdır. Bu yüzden bağlantı, uygulamanın
+ * o an açık olduğu adresten DEĞİL, herkese açık CANLI adresten üretilir.
+ *
+ * Neden: uygulama yerel geliştirme adresinde (localhost / 192.168.x.x) veya geçici
+ * bir Vercel önizleme adresinde açıkken kopyalanan bağlantı, öğretmenin telefonunda
+ * "ulaşılamıyor" hatası veriyordu.
+ */
+export const CANONICAL_SHARE_ORIGIN = 'https://nobetpro-ai.vercel.app';
+
+/** Paylaşım bağlantılarında kullanılacak herkese açık kök adres. */
+export function shareOrigin(): string {
+  if (typeof window === 'undefined') return CANONICAL_SHARE_ORIGIN;
+  const { protocol, hostname, origin } = window.location;
+  const h = (hostname || '').toLowerCase();
+  const isLocal =
+    !h || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '[::1]' || h === '::1';
+  const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(h);
+  const isPreviewAlias = h.endsWith('.vercel.app') && h !== 'nobetpro-ai.vercel.app';
+  // Yerel, ağ içi IP ve geçici önizleme adreslerinde canlı adres kullanılır.
+  if (isLocal || isIp || isPreviewAlias || protocol !== 'https:') return CANONICAL_SHARE_ORIGIN;
+  return origin;
+}
+
 export function buildSharePath(planId: string, teacherId?: string): string {
   const base = `/p/${encodeURIComponent(planId)}`;
   return teacherId ? `${base}?t=${encodeURIComponent(teacherId)}` : base;
@@ -585,8 +611,7 @@ export function buildSharePath(planId: string, teacherId?: string): string {
 
 /** Tam kısa paylaşım bağlantısı. */
 export function getShareUrl(planId: string, teacherId?: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}${buildSharePath(planId, teacherId)}`;
+  return `${shareOrigin()}${buildSharePath(planId, teacherId)}`;
 }
 
 /** Kısa (ve URL-güvenli) öğretmen paylaşım bağlantısını üretir. */
@@ -596,7 +621,7 @@ export function getShortShareUrl(
   startDate: string,
   teacherId?: string
 ): string {
-  const origin = window.location.origin + window.location.pathname;
+  const origin = `${shareOrigin()}/`;
   const code = encodeShareCode(okulAdi, startDate);
   const base = code ? `${origin}p/${planId}/${code}` : `${origin}p/${planId}`;
   return teacherId ? `${base}?t=${encodeURIComponent(teacherId)}` : base;
@@ -637,7 +662,7 @@ export function copyShareMessage(fullTitle: string, url: string): string {
  * gönderilmez). Öğretmen bağlantısı web uygulamasında yine sorunsuz açılır.
  */
 export function getShareablePlanUrl(planId?: string, teacherId?: string): string {
-  const origin = window.location.origin + window.location.pathname;
+  const origin = `${shareOrigin()}/`;
   if (!planId) return origin;
   const params = new URLSearchParams({ cizelge: planId });
   if (teacherId) params.set('t', teacherId);

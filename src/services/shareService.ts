@@ -17,7 +17,7 @@
 
 import { gzipSync, gunzipSync, strToU8, strFromU8 } from 'fflate';
 import type { CalendarEvent, DutyArea, DutyPlan, SchoolProfile, Teacher } from '../types';
-import { shareHeadingForPlan, generatePermanentShareId } from '../lib/utils';
+import { shareHeadingForPlan, generatePermanentShareId, shareOrigin } from '../lib/utils';
 
 /** Paylaşım için gereken kaynak veri (yönetici state'inin ilgili kısmı). */
 export interface ShareableSource {
@@ -27,7 +27,11 @@ export interface ShareableSource {
   calendar: CalendarEvent[];
 }
 
-export const SHARE_API = '/api/plan';
+/**
+ * Paylaşım ucu. Uygulama yerel/önizleme adreste açıkken bile yükleme CANLI sunucuya
+ * gider; aksi hâlde çizelge yerel sunucuya yazılmaya çalışılır ve link çalışmazdı.
+ */
+export const SHARE_API = `${shareOrigin()}/api/plan`;
 
 /** Aynı oturumda tekrar tekrar indirmemek için önbellek (localStorage'a DOKUNMAZ). */
 const SESSION_CACHE_KEY = 'nobetpro_ai_shared_plan_v1';
