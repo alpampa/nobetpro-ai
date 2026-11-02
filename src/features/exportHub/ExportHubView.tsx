@@ -34,6 +34,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ActionMenu, type ActionMenuItem } from '../../components/ui/ActionMenu';
 import { generateSmartMarkdownReport } from '../../lib/reportGenerator';
 import { downloadExcel } from '../../lib/excelExport';
 import {
@@ -1963,40 +1964,6 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             ))}
           </select>
           <Button
-            onClick={handleCopyShareLink}
-            disabled={sharePublishing}
-            variant={plan.status === 'published' ? 'outline' : 'secondary'}
-            size="sm"
-            icon={
-              plan.status === 'published' ? (
-                <Link className="w-4 h-4 text-indigo-600" />
-              ) : (
-                <Lock className="w-4 h-4 text-slate-400" />
-              )
-            }
-            title={
-              plan.status === 'published'
-                ? 'Öğretmen izleme bağlantısını kopyalar'
-                : 'Çizelge henüz onaylanmadığı için izleme bağlantısı aktif değildir (tıklayınca uyarı verir)'
-            }
-          >
-            {sharePublishing
-              ? 'Paylaşıma hazırlanıyor…'
-              : plan.status === 'published'
-              ? linkTeacherId
-                ? 'Kişisel Linki Kopyala'
-                : 'Öğretmen İzleme Linki'
-              : '🔒 Öğretmen İzleme Linki (Onay Bekliyor)'}
-          </Button>
-          <Button
-            onClick={() => setIsDirectiveOpen(true)}
-            variant="outline"
-            size="sm"
-            icon={<FileText className="w-4 h-4 text-indigo-600" />}
-          >
-            Talimatname &amp; Excel
-          </Button>
-          <Button
             onClick={() => setIsEmailModalOpen(true)}
             variant="primary"
             size="sm"
@@ -2004,65 +1971,74 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           >
             Öğretmenlere E-Postayla Gönder
           </Button>
-          <Button
-            onClick={() => setIsWhatsAppDeskOpen(true)}
-            variant="outline"
-            size="sm"
-            icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
-            className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-bold"
-          >
-            📲 WhatsApp Masası
-          </Button>
-          <Button
-            onClick={handleExportExcel}
-            variant="outline"
-            size="sm"
-            icon={<FileSpreadsheet className="w-4 h-4 text-emerald-600" />}
-          >
-            Excel İndir (.xlsx)
-          </Button>
-          <Button
-            onClick={handleDownloadPdf}
-            disabled={exportingPdf}
-            variant="outline"
-            size="sm"
-            icon={<Download className="w-4 h-4 text-indigo-600" />}
-          >
-            {exportingPdf ? 'PDF hazırlanıyor…' : 'PDF İndir (tek dosya)'}
-          </Button>
-          <Button
-            onClick={() => {
-              const md = generateSmartMarkdownReport(plan, teachers, areas, school, savedPlans);
-              setMarkdownContent(md);
-              setIsMarkdownModalOpen(true);
-            }}
-            variant="outline"
-            size="sm"
-            icon={<Presentation className="w-4 h-4 text-purple-600" />}
-          >
-            Yönetici Özet Raporu
-          </Button>
-          {onRegenerateAlternative && (
-            <Button
-              onClick={onRegenerateAlternative}
-              variant="secondary"
-              size="sm"
-              icon={<Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />}
-              className="bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100 font-bold"
-            >
-              ✨ Alternatif Dağıtım Üret
-            </Button>
-          )}
-          {onOpenScheduler && (
-            <Button
-              onClick={onOpenScheduler}
-              variant="outline"
-              size="sm"
-              icon={<Wand2 className="w-4 h-4 text-indigo-600" />}
-            >
-              ⚡ Yeniden Hesapla (Sihirbaz)
-            </Button>
-          )}
+          <ActionMenu
+            label="Paylaş"
+            icon={<Link className="w-4 h-4" />}
+            items={
+              [
+                {
+                  key: 'shareLink',
+                  label: sharePublishing
+                    ? 'Paylaşıma hazırlanıyor…'
+                    : plan.status === 'published'
+                    ? linkTeacherId
+                      ? 'Kişisel Linki Kopyala'
+                      : 'Öğretmen İzleme Linki'
+                    : '🔒 Öğretmen İzleme Linki (Onay Bekliyor)',
+                  icon:
+                    plan.status === 'published' ? (
+                      <Link className="w-4 h-4 text-indigo-600" />
+                    ) : (
+                      <Lock className="w-4 h-4 text-slate-400" />
+                    ),
+                  onClick: handleCopyShareLink,
+                  disabled: sharePublishing,
+                  title:
+                    plan.status === 'published'
+                      ? 'Öğretmen izleme bağlantısını kopyalar'
+                      : 'Çizelge henüz onaylanmadığı için izleme bağlantısı aktif değildir (tıklayınca uyarı verir)',
+                },
+                {
+                  key: 'whatsapp',
+                  label: '📲 WhatsApp Masası',
+                  icon: <MessageSquare className="w-4 h-4 text-emerald-600" />,
+                  onClick: () => setIsWhatsAppDeskOpen(true),
+                },
+              ] as ActionMenuItem[]
+            }
+          />
+          <ActionMenu
+            label="İndir"
+            icon={<Download className="w-4 h-4" />}
+            items={
+              [
+                {
+                  key: 'excel',
+                  label: 'Excel İndir (.xlsx)',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600" />,
+                  onClick: handleExportExcel,
+                },
+                {
+                  key: 'pdf',
+                  label: exportingPdf ? 'PDF hazırlanıyor…' : 'PDF İndir (tek dosya)',
+                  icon: <Download className="w-4 h-4 text-indigo-600" />,
+                  onClick: handleDownloadPdf,
+                  disabled: exportingPdf,
+                },
+                {
+                  key: 'markdown',
+                  label: 'Yönetici Özet Raporu',
+                  icon: <Presentation className="w-4 h-4 text-purple-600" />,
+                  onClick: () => {
+                    const md = generateSmartMarkdownReport(plan, teachers, areas, school, savedPlans);
+                    setMarkdownContent(md);
+                    setIsMarkdownModalOpen(true);
+                  },
+                  dividerBefore: true,
+                },
+              ] as ActionMenuItem[]
+            }
+          />
           <Button
             onClick={handlePrint}
             variant="outline"
@@ -2071,6 +2047,40 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
           >
             Yazdır (resmî çıktı)
           </Button>
+          <ActionMenu
+            label="Diğer"
+            items={
+              [
+                {
+                  key: 'directive',
+                  label: 'Talimatname & Excel',
+                  icon: <FileText className="w-4 h-4 text-indigo-600" />,
+                  onClick: () => setIsDirectiveOpen(true),
+                },
+                ...(onRegenerateAlternative
+                  ? [
+                      {
+                        key: 'alternative',
+                        label: '✨ Alternatif Dağıtım Üret',
+                        icon: <Sparkles className="w-4 h-4 text-amber-500" />,
+                        onClick: onRegenerateAlternative,
+                        dividerBefore: true,
+                      },
+                    ]
+                  : []),
+                ...(onOpenScheduler
+                  ? [
+                      {
+                        key: 'reschedule',
+                        label: '⚡ Yeniden Hesapla (Sihirbaz)',
+                        icon: <Wand2 className="w-4 h-4 text-indigo-600" />,
+                        onClick: onOpenScheduler,
+                      },
+                    ]
+                  : []),
+              ] as ActionMenuItem[]
+            }
+          />
         </div>
       </div>
 
