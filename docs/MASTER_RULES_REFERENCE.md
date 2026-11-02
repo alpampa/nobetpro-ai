@@ -47,3 +47,21 @@ Bu doküman, Nöbet Asistanı çizelgeleme motorunun temel referans noktası ve 
 
 **Son Güncelleme:** 12 Eylül 2026  
 **Referans Sürüm:** v2.0-Constraint-Backtracking-Engine
+
+---
+
+---
+
+## BAĞLAYICI EK KURAL SETİ
+
+`docs/ANA_TALIMAT_NOBET_DAGITIM.md` (sürüm 2.0, 13 bölüm) bu dosyayla birlikte **bağlayıcıdır**.
+Çelişki hâlinde ANA TALİMAT esas alınır.
+
+Kapsam:
+
+- Çift nöbette **geçmiş kayıtlara dayalı kesintisiz rotasyon** (isim sırası sıra üretmez).
+- Grup içindeki bütün öğretmenler çift nöbet almadan tekrar yok.
+- Çift nöbetler arası ≥2 tam gün (küçük gruplarda yalnızca bu şart esner).
+- Nöbet alanı dönüşümü; aynı hafta aynı alanda tekrar yok.
+- Toplam nöbet adaleti; rotasyon adalet uğruna bozulmaz.
+- Kanıta dayalı raporlama ve genel denetim tablosu (Bölüm 10/F).
