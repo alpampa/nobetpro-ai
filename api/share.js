@@ -125,6 +125,8 @@ export default async function handler(req, res) {
     <meta name="twitter:description" content="${esc(description)}" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>" />
     <script>location.replace(${JSON.stringify(appTarget)});</script>
+    <!-- JS engellenirse de bağlantı açılsın (bazı uygulama içi tarayıcılar inline script'i engeller) -->
+    <meta http-equiv="refresh" content="0;url=${esc(appTarget)}" />
     <noscript><meta http-equiv="refresh" content="0;url=${esc(appTarget)}" /></noscript>
   </head>
   <body>
