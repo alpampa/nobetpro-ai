@@ -1624,42 +1624,28 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             </div>
           )}
 
-          {/* ──── HIZLI EYLEMLER: Takvime Ekle & WhatsApp Paylaş ──── */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleExportIcs}
-              className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-800 px-3 py-2 text-xs font-bold transition-colors shadow-xs"
-              title="Nöbetlerinizi telefonunuzun veya bilgisayarınızın takvimine (.ics) ekler"
-            >
-              <span>📅</span> Takvimime Ekle (.ics)
-            </button>
-            <button
-              onClick={handleShareWhatsApp}
-              className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-bold transition-colors shadow-xs"
-              title="Nöbet bilgilerinizi WhatsApp üzerinden paylaşın"
-            >
-              <span>💬</span> WhatsApp'ta Paylaş
-            </button>
-          </div>
-
-          {/* ──── MİNİ İSTATİSTİK ÇUBUĞU ──── */}
-          <div className="grid grid-cols-4 gap-2">
-            <div className="rounded-xl bg-red-50 border border-red-200 px-2 py-1.5 text-center">
-              <p className="text-lg font-black text-red-700 leading-none">{todayDutiesInMyView.length}</p>
-              <p className="text-[8px] font-bold uppercase text-slate-500">Bugün</p>
-            </div>
-            <div className="rounded-xl bg-orange-50 border border-orange-200 px-2 py-1.5 text-center">
-              <p className="text-lg font-black text-orange-700 leading-none">{upcomingDuties.length}</p>
-              <p className="text-[8px] font-bold uppercase text-slate-500">Yaklaşan</p>
-            </div>
-            <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-2 py-1.5 text-center">
-              <p className="text-lg font-black text-indigo-700 leading-none">{focusDuties.length}</p>
-              <p className="text-[8px] font-bold uppercase text-slate-500">Toplam</p>
-            </div>
-            <div className="rounded-xl bg-slate-100 border border-slate-200 px-2 py-1.5 text-center">
-              <p className="text-lg font-black text-slate-500 leading-none">{pastDuties.length}</p>
-              <p className="text-[8px] font-bold uppercase text-slate-500">Tamamlanan</p>
-            </div>
+          {/* ──── HIZLI EYLEMLER: Paylaş ──── */}
+          <div className="flex items-center justify-end">
+            <ActionMenu
+              label="Paylaş"
+              icon={<Share2 className="w-4 h-4" />}
+              items={[
+                {
+                  key: 'ics',
+                  label: 'Takvimime Ekle (.ics)',
+                  icon: <span>📅</span>,
+                  onClick: handleExportIcs,
+                  title: 'Nöbetlerinizi telefonunuzun veya bilgisayarınızın takvimine (.ics) ekler',
+                },
+                {
+                  key: 'whatsapp',
+                  label: "WhatsApp'ta Paylaş",
+                  icon: <span>💬</span>,
+                  onClick: handleShareWhatsApp,
+                  title: 'Nöbet bilgilerinizi WhatsApp üzerinden paylaşın',
+                },
+              ] as ActionMenuItem[]}
+            />
           </div>
 
           {/* ──── KİŞİ BİLGİ KARTI ──── */}
@@ -1719,15 +1705,25 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
             </div>
           )}
 
-          {/* ──── 🟠 YAKLAŞAN (7 gün) ──── */}
-          {upcomingDuties.length > 0 && (
-            <div className="rounded-2xl bg-white border border-orange-200 overflow-hidden">
-              <div className="bg-orange-50 px-4 py-2 border-b border-orange-100">
-                <p className="text-[11px] font-black uppercase tracking-wider text-orange-700">
-                  🟠 YAKLAŞAN (7 gün)
-                </p>
-              </div>
+          {/* ──── 🟠 YAKLAŞAN + 🔵 BU AY ──── */}
+          {(upcomingDuties.length > 0 || thisMonthDuties.length > 0) && (
+            <details className="group rounded-2xl bg-white border border-orange-200 overflow-hidden">
+              <summary className="cursor-pointer list-none flex items-center justify-between gap-3 bg-orange-50 px-4 py-2.5 border-b border-orange-100">
+                <span className="text-[11px] font-black uppercase tracking-wider text-orange-800 inline-flex items-center gap-1.5">
+                  <span className="group-open:hidden">▸</span>
+                  <span className="hidden group-open:inline">▾</span>
+                  🟠 Yaklaşan &amp; Bu Ay ({upcomingDuties.length + thisMonthDuties.length})
+                </span>
+                <span className="text-[10px] font-bold text-orange-700">
+                  {nextDuty ? `sıradaki ${formatDateTR(nextDuty.date)}` : 'Aç'}
+                </span>
+              </summary>
               <div className="divide-y-2 divide-slate-200">
+                {upcomingDuties.length > 0 && (
+                  <p className="bg-orange-50/60 px-4 py-1 text-[9px] font-black uppercase tracking-wider text-orange-700">
+                    🟠 Yaklaşan (7 gün)
+                  </p>
+                )}
                 {upcomingDuties.map((d, i) => (
                   <div key={`upcoming-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-orange-300 px-4 py-2.5">
                     <div className="min-w-0">
@@ -1746,19 +1742,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                     )}
                   </div>
                 ))}
-              </div>
-            </div>
-          )}
-
-          {/* ──── 🔵 BU AY (kalan) ──── */}
-          {thisMonthDuties.length > 0 && (
-            <div className="rounded-2xl bg-white border border-indigo-200 overflow-hidden">
-              <div className="bg-indigo-50 px-4 py-2 border-b border-indigo-100">
-                <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
-                  🔵 BU AY
-                </p>
-              </div>
-              <div className="divide-y-2 divide-slate-200">
+                {thisMonthDuties.length > 0 && (
+                  <p className="bg-indigo-50/60 px-4 py-1 text-[9px] font-black uppercase tracking-wider text-indigo-700">
+                    🔵 Bu ay (kalan)
+                  </p>
+                )}
                 {thisMonthDuties.map((d, i) => (
                   <div key={`month-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-indigo-200 px-4 py-2.5">
                     <div className="min-w-0">
@@ -1778,17 +1766,20 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
 
           {/* ──── ⚪ GEÇMİŞ ──── */}
           {pastDuties.length > 0 && (
-            <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden opacity-60">
-              <div className="bg-slate-50 px-4 py-2 border-b border-slate-100">
-                <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  ⚪ GEÇMİŞ ({pastDuties.length} nöbet tamamlandı)
-                </p>
-              </div>
+            <details className="group rounded-2xl bg-white border border-slate-200 overflow-hidden">
+              <summary className="cursor-pointer list-none flex items-center justify-between gap-3 bg-slate-50 px-4 py-2.5 border-b border-slate-100">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5">
+                  <span className="group-open:hidden">▸</span>
+                  <span className="hidden group-open:inline">▾</span>
+                  ⚪ Geçmiş ({pastDuties.length} nöbet tamamlandı)
+                </span>
+                <span className="text-[10px] font-bold text-slate-400 group-open:hidden">Aç</span>
+              </summary>
               <div className="divide-y divide-slate-100">
                 {pastDuties.map((d, i) => (
                   <div key={`past-${d.date}-${i}`} className="flex items-center justify-between gap-3 border-l-4 border-slate-100 px-4 py-2">
@@ -1802,7 +1793,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
 
           {focusDuties.length === 0 && (
