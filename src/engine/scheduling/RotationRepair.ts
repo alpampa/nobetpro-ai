@@ -405,7 +405,7 @@ function repairPeriodDutyBalance(
         };
 
         const needyInWeek = underTeachers
-          .filter((t) => weekOf(t.id).length === 1 && !t.doubleDutyExempt)
+          .filter((t) => weekOf(t.id).length === 1 && !t.doubleDutyExempt && !hasAdjDouble(t.id))
           .filter((t) => assignments.filter((a) => a.teacherId === t.id).length < maxAllowedInPlan)
           .sort((a, b) => {
             const adjDiff = (hasAdjDouble(a.id) ? 1 : 0) - (hasAdjDouble(b.id) ? 1 : 0);
@@ -2142,7 +2142,7 @@ export function repairPlanRotations(
                 if (fifoRankOf(id) > fifoRankOf(badId) && fifoRankOf(badId) > 0) return false;
               }
               // Kümülatif nöbet dengesini bozan devir yapılamaz (üst üste çift nöbet onarımında esner)
-              if (createsUnfairSpreadInBlock(id, badId, block, isConsecutive ? 2 : 1)) return false;
+              if (!isConsecutive && createsUnfairSpreadInBlock(id, badId, block)) return false;
               const cnt = assignments.filter(
                 (a) => a.teacherId === id && weekKeyOf(a.date) === wk
               ).length;
@@ -2254,7 +2254,7 @@ export function repairPlanRotations(
             for (const uId of recipients) {
               const uTeacher = teacherMap.get(uId);
               if (!uTeacher) continue;
-              if (createsUnfairSpreadInBlock(uId, badId, block, isConsecutive ? 2 : 1)) continue;
+              if (!isConsecutive && createsUnfairSpreadInBlock(uId, badId, block)) continue;
               const uDuties = assignments.filter((a) => a.teacherId === uId && weekKeyOf(a.date) === wk && movable(a));
               if (uDuties.length !== 1) continue;
               const uDuty = uDuties[0];
