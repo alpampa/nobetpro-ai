@@ -1081,6 +1081,31 @@ export function repairPlanRotations(
     return rem.length === 0 || rem.some((x) => dayAvailabilityOf(donor, x.dayOfWeek) === 'available');
   };
 
+  /** `tid` öğretmeni `target` nöbetini aldığında komşu haftalardan biriyle üst üste çift nöbet olur mu? */
+  const createsAdjacentDouble = (tid: string, target: DutyAssignment): boolean => {
+    const wk = weekKeyOf(target.date);
+    const sameWeekCount = assignments.filter(
+      (a) => a.teacherId === tid && a.id !== target.id && weekKeyOf(a.date) === wk
+    ).length;
+    if (sameWeekCount < 1) return false; // bu hafta tek nöbeti olacaksa çift olmaz
+    const allWks = Array.from(
+      new Set(assignments.map((a) => (a.date ? weekKeyOf(a.date) : '')).filter(Boolean))
+    ).sort();
+    const idx = allWks.indexOf(wk);
+    if (idx === 0 && prevPlanDoubleTeachers.has(tid)) return true;
+    if (idx > 0) {
+      const pWk = allWks[idx - 1];
+      if (assignments.filter((a) => a.teacherId === tid && weekKeyOf(a.date) === pWk).length >= 2)
+        return true;
+    }
+    if (idx >= 0 && idx + 1 < allWks.length) {
+      const nWk = allWks[idx + 1];
+      if (assignments.filter((a) => a.teacherId === tid && weekKeyOf(a.date) === nWk).length >= 2)
+        return true;
+    }
+    return false;
+  };
+
   /** Alan türü (bahce/kat/ozel) — rotasyon karşılaştırmasında kullanılır. */
   const areaTypeOf = (areaId: string, fallbackName: string): string => {
     const a = areaMap.get(areaId);
@@ -1884,6 +1909,7 @@ export function repairPlanRotations(
     if (!d) return;
     if (assignments.some((x) => x.teacherId === tId && x.date === d.date && x.id !== d.id)) return;
     if (!donorKeepsAvailable(donorId, d)) return;
+    if (createsAdjacentDouble(tId, d)) return;
     if (!canTeacherTake(tId, d)) return;
     if (!spacingOk(tId, d, duties)) return;
     if (createsUnfairSpreadInBlock(tId, donorId, block, 2)) return;
@@ -1948,6 +1974,7 @@ export function repairPlanRotations(
             if (assignments.some((x) => x.teacherId === uId && x.date === d.date && x.id !== d.id))
               continue;
             if (!donorKeepsAvailable(donorId, d)) continue;
+            if (createsAdjacentDouble(uId, d)) continue;
             if (!canTeacherTake(uId, d)) continue;
 
             const snap = snapshot(d);
