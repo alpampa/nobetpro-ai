@@ -3095,12 +3095,13 @@ export function repairPlanRotations(
   );
 
   // 5c) SON ÇİFT NÖBET ROTASYONU KİLİDİ: hiçbir onarım adımı sonrası üst üste iki hafta
-  //     çift nöbet kalmamalı (alan rotasyonu gerekirse sonra realignTwoAreaBlocks ile onarılır).
+  //     çift nöbet kalmamalı (alan rotasyonu gerekirse sonra tryParityFix + realignTwoAreaBlocks ile onarılır).
   {
     const allWks5c = Array.from(
       new Set(assignments.map((a) => (a.date ? weekKeyOf(a.date) : '')).filter(Boolean))
     ).sort();
-    for (let pass = 0; pass < 3; pass += 1) {
+    let anyFixed5c = false;
+    for (let pass = 0; pass < 5; pass += 1) {
       let fixed5c = false;
       for (let wi = 0; wi < allWks5c.length; wi += 1) {
         const wk = allWks5c[wi];
@@ -3135,7 +3136,7 @@ export function repairPlanRotations(
         const wkCounts = new Map<string, number>();
         wkDuties.forEach((a) => wkCounts.set(a.teacherId!, (wkCounts.get(a.teacherId!) || 0) + 1));
 
-        for (const [badId, cnt] of wkCounts.entries()) {
+        for (const [badId, cnt] of Array.from(wkCounts.entries())) {
           if (cnt < 2 || !prevSet.has(badId)) continue;
           const tBad = teacherMap.get(badId);
           if (!tBad) continue;
@@ -3143,31 +3144,122 @@ export function repairPlanRotations(
           if (isSingleAreaBlock(blk)) continue;
 
           const badList = wkDuties.filter((a) => a.teacherId === badId && movable(a));
-          const recips = Array.from(wkCounts.entries())
-            .filter(([id, c]) => id !== badId && c === 1 && !prevSet.has(id) && !nextSet.has(id))
-            .map(([id]) => teacherMap.get(id)!)
-            .filter((t) => !!t && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, !!t.doubleDutyExempt))
-            .sort((a, b) => (a.totalPastDoubleDuties || 0) - (b.totalPastDoubleDuties || 0));
+          const periodCount = (id: string) => assignments.filter((a) => a.teacherId === id).length;
+          const sortRecips = (a: Teacher, b: Teacher) =>
+            periodCount(a.id) - periodCount(b.id) ||
+            (a.totalPastDoubleDuties || 0) - (b.totalPastDoubleDuties || 0);
+          const candidateTiers = [
+            Array.from(wkCounts.entries())
+              .filter(([id, c]) => id !== badId && c === 1 && !prevSet.has(id) && !nextSet.has(id))
+              .map(([id]) => teacherMap.get(id)!)
+              .filter((t) => !!t && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, !!t.doubleDutyExempt))
+              .sort(sortRecips),
+            Array.from(wkCounts.entries())
+              .filter(([id, c]) => id !== badId && c === 1 && !prevSet.has(id) && nextSet.has(id))
+              .map(([id]) => teacherMap.get(id)!)
+              .filter((t) => !!t && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, !!t.doubleDutyExempt))
+              .sort(sortRecips),
+          ];
 
           let doneOne = false;
-          for (const rec of recips) {
+          for (const recips of candidateTiers) {
             if (doneOne) break;
-            for (const d of badList) {
-              if (!donorKeepsAvailable(badId, d)) continue;
-              if (!canTeacherTake(rec.id, d)) continue;
-              if (!spacingOk(rec.id, d, assignments)) continue;
-              if (assignments.some((x) => x.teacherId === rec.id && x.date === d.date && x.id !== d.id)) continue;
-              assignTeacher(rec.id, d);
+            let bestMove: { viol: number; apply: () => void; recId: string } | null = null;
+            const curViol = blockRotationViolationsOf(assignments, blk);
+
+            // 1. Aşama: Doğrudan 1 nöbet devri
+            for (const rec of recips) {
+              if (bestMove && bestMove.viol === 0) break;
+              for (const d of badList) {
+                if (!donorKeepsAvailable(badId, d)) continue;
+                if (!canTeacherTake(rec.id, d)) continue;
+                if (!spacingOk(rec.id, d, assignments)) continue;
+                if (assignments.some((x) => x.teacherId === rec.id && x.date === d.date && x.id !== d.id)) continue;
+                const viol = moveBlockViolations((list) => {
+                  const x = list.find((item) => item.id === d.id);
+                  if (x) x.teacherId = rec.id;
+                }, blk);
+                if (!bestMove || viol < bestMove.viol) {
+                  bestMove = {
+                    viol,
+                    recId: rec.id,
+                    apply: () => assignTeacher(rec.id, d),
+                  };
+                  if (viol === 0) break;
+                }
+              }
+            }
+            // 2. Aşama: 2 adımlı Takas + Devir (ör. Özlem Perşembe ↔ Mehri Çarşamba + Cuma)
+            if (!bestMove || bestMove.viol > curViol) {
+              for (const rec of recips) {
+                if (bestMove && bestMove.viol === 0) break;
+                const recDuty = wkDuties.find((a) => a.teacherId === rec.id && movable(a));
+                if (!recDuty) continue;
+                if (dayAvailabilityOf(tBad, recDuty.dayOfWeek) !== 'available') continue;
+                for (const swapD of badList) {
+                  if (bestMove && bestMove.viol === 0) break;
+                  for (const transferD of badList) {
+                    if (swapD.id === transferD.id || swapD.date === transferD.date) continue;
+                    if (!canTeacherTake(rec.id, swapD, recDuty.id)) continue;
+                    if (!canTeacherTake(badId, recDuty, swapD.id)) continue;
+                    if (!canTeacherTake(rec.id, transferD)) continue;
+                    const baseList = assignments.filter(
+                      (x) => x.id !== swapD.id && x.id !== transferD.id && x.id !== recDuty.id
+                    );
+                    if (!spacingOk(badId, recDuty, baseList)) continue;
+                    if (!spacingOk(rec.id, swapD, baseList)) continue;
+                    if (!spacingOk(rec.id, transferD, [...baseList, { ...swapD, teacherId: rec.id }])) continue;
+
+                    const viol = moveBlockViolations((list) => {
+                      const xSwap = list.find((item) => item.id === swapD.id);
+                      const xRec = list.find((item) => item.id === recDuty.id);
+                      const xTrans = list.find((item) => item.id === transferD.id);
+                      if (xSwap) xSwap.teacherId = rec.id;
+                      if (xRec) xRec.teacherId = badId;
+                      if (xTrans) xTrans.teacherId = rec.id;
+                    }, blk);
+                    if (!bestMove || viol < bestMove.viol) {
+                      bestMove = {
+                        viol,
+                        recId: rec.id,
+                        apply: () => {
+                          assignTeacher(rec.id, swapD);
+                          assignTeacher(badId, recDuty);
+                          assignTeacher(rec.id, transferD);
+                        },
+                      };
+                      if (viol === 0) break;
+                    }
+                  }
+                }
+              }
+            }
+
+            if (bestMove) {
+              bestMove.apply();
+              wkCounts.set(badId, cnt - 1);
+              wkCounts.set(bestMove.recId, 2);
               fixed5c = true;
+              anyFixed5c = true;
               doneOne = true;
-              break;
             }
           }
         }
       }
       if (!fixed5c) break;
     }
-    realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
+    if (anyFixed5c) {
+      for (let round = 0; round < 3; round += 1) {
+        let changed = false;
+        for (const block of twoAreaBlocks) {
+          if (tryParityFix(block)) changed = true;
+        }
+        realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
+        if (!changed) break;
+      }
+    } else {
+      realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
+    }
   }
 
   // Haftalık limiti (zorunlu ek görev olarak) aşan atamaların açıklamasını senkron tut

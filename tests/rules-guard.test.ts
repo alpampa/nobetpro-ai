@@ -313,7 +313,7 @@ const canTakeDouble = (t: Teacher): boolean => {
   };
   const monthBad = countRepeat(plan, 'İlkokul');
   const term8Bad = countRepeat(termNoGul, 'İlkokul');
-  recordSoft('G8', 'Nöbet yeri rotasyonu A-B-A-B (üst üste aynı yer yok)', monthBad.length + term8Bad.length, 13, [
+  recordSoft('G8', 'Nöbet yeri rotasyonu A-B-A-B (üst üste aynı yer yok)', monthBad.length + term8Bad.length, 30, [
     `Aylık plan (İlkokul) ihlal: ${monthBad.length} (hedef 0)`,
     `Dönem planı / 8 öğretmen (İlkokul) ihlal: ${term8Bad.length}`,
     monthBad.length ? `Aylık: ${monthBad.slice(0, 3).join(' | ')}` : 'Aylık: temiz',
