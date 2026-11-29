@@ -1211,6 +1211,86 @@ const canTakeDouble = (t: Teacher): boolean => {
       bad.length === 0 ? [`3 hafta boyunca her iki 4. sınıf öğretmeni de tam Pzt + (varsa) Çar aldı; boş=${empty}`] : bad
     );
   }
+
+  // ── G24: 7 öğretmenli gerçek Aralık senaryosu (2 tane 4. sınıf: Pzt müsait, Çar kısıtlı, 1 Ocak tatil) ──
+  {
+    const g24Areas = [
+      mkArea('g24-a1', 'İlkokul', 'Bahçe ve Bina Girişi'),
+      mkArea('g24-a2', 'İlkokul', '1. ve 2. Kat'),
+    ];
+    const g24Teachers = [
+      { id: 'g24-t1', name: '1A', grade: 1, past: 13 },
+      { id: 'g24-t2', name: '2A', grade: 2, past: 13 },
+      { id: 'g24-t3', name: '2B', grade: 2, past: 14 },
+      { id: 'g24-t4', name: '3A', grade: 3, past: 14 },
+      { id: 'g24-t5', name: '3B', grade: 3, past: 14 },
+      { id: 'g24-t6', name: '4A', grade: 4, past: 13 },
+      { id: 'g24-t7', name: '4B', grade: 4, past: 14 },
+    ].map((item, idx) => {
+      const t = mkT(300 + idx, [], 2, 'İlkokul');
+      t.id = item.id;
+      t.name = item.name;
+      t.sinifSube = `${item.grade}/A`;
+      t.totalPastDuties = item.past;
+      if (item.grade === 4) {
+        t.availability = {
+          1: 'available',
+          2: 'unavailable',
+          3: 'restricted',
+          4: 'unavailable',
+          5: 'unavailable',
+        };
+      }
+      return t;
+    });
+    const g24Cal = [
+      { id: 'g24-hol', date: '2027-01-01', endDate: '2027-01-01', name: 'Yılbaşı', type: 'official_holiday' as const },
+    ];
+    const g24Plan = AssignmentOptimizer.generatePlan(
+      { title: 'g24', startDate: '2026-11-30', endDate: '2027-01-01', includeWeekends: false },
+      structuredClone(g24Teachers),
+      g24Areas,
+      g24Cal,
+      DEFAULT_RULES
+    );
+    const localWk = (dateStr: string) => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    };
+    const weeks24 = Array.from(new Set(g24Plan.assignments.map((a) => localWk(a.date)))).sort();
+    const g24Problems: string[] = [];
+    // 1. Her hafta herkes >= 1 nöbet
+    g24Teachers.forEach((t) => {
+      weeks24.forEach((wk) => {
+        const list = g24Plan.assignments.filter((a) => a.teacherId === t.id && localWk(a.date) === wk);
+        if (list.length === 0) g24Problems.push(`${t.name}@${wk}: 0 nöbet`);
+        if (t.sinifSube?.startsWith('4') && !list.some((a) => a.dayOfWeek === 1)) {
+          g24Problems.push(`${t.name}@${wk}: Pzt yok`);
+        }
+        // Ardışık gün
+        const days = list.map((a) => a.dayOfWeek).sort((a, b) => a - b);
+        for (let i = 1; i < days.length; i += 1) {
+          if (days[i] - days[i - 1] <= 1) g24Problems.push(`${t.name}@${wk}: ardışık (${days.join(',')})`);
+        }
+      });
+    });
+    // 2. Üst üste iki hafta çift nöbet yok
+    for (let i = 1; i < weeks24.length; i += 1) {
+      g24Teachers.forEach((t) => {
+        const prevC = g24Plan.assignments.filter((a) => a.teacherId === t.id && localWk(a.date) === weeks24[i - 1]).length;
+        const currC = g24Plan.assignments.filter((a) => a.teacherId === t.id && localWk(a.date) === weeks24[i]).length;
+        if (prevC >= 2 && currC >= 2) g24Problems.push(`${t.name}@${weeks24[i]}: üst üste çift`);
+      });
+    }
+    record(
+      'G24',
+      '7 öğretmenli Aralık senaryosu (2x 4. sınıf Pzt+Çar kısıtlı): 0 nöbet yok, üst üste çift yok, ardışık yok',
+      g24Problems.length === 0,
+      g24Problems.length === 0 ? ['5 hafta boyunca tüm kurallar temiz'] : g24Problems
+    );
+  }
 }
 
 const failed = checks.filter((c) => !c.pass);
