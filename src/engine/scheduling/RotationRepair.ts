@@ -1,6 +1,7 @@
 import { DutyPlan, DutyAssignment, Teacher, DutyArea, DutyRuleConfig } from '../../types';
 import { isExemptOnDay } from '../../lib/exemption';
 import { getWeekNumber, teacherBlock, toLocalDateISO } from '../../lib/utils';
+import { canTakeDoubleByAvailability, dayAvailabilityOf } from '../../lib/dayAvailability';
 import { getGradeLevel } from './DoubleDutyQueueManager';
 
 /**
@@ -211,7 +212,12 @@ function repairWeeklyCoverage(
               if (visited.has(other.id)) continue;
               const transferable = weekMovable(other.id);
               if (transferable.length === 0) continue;
-              const candidate = transferable.find((d) => canTake(cur, d));
+              const heldOther = weekHeld(other.id);
+              const candidate = transferable.find((d) => {
+                if (!canTake(cur, d)) return false;
+                const rem = heldOther.filter((x) => x.id !== d.id);
+                return rem.length === 0 || rem.some((x) => dayAvailabilityOf(other, x.dayOfWeek) === 'available');
+              });
               if (!candidate) continue;
               visited.add(other.id);
               parent.set(other.id, { from: cur, assignment: candidate });
@@ -401,7 +407,13 @@ function repairPeriodDutyBalance(
           const canTakeWithoutHardViolation = (curId: string, d: DutyAssignment): boolean => {
             if (!canTeacherTake(curId, d)) return false;
             const givenAwayId = parent.get(curId)?.assignment.id;
-            const mine = assignments.filter((x) => x.teacherId === curId && x.id !== givenAwayId);
+            const dMs = dateMs(d.date);
+            const mine = assignments.filter(
+              (x) =>
+                x.teacherId === curId &&
+                x.id !== givenAwayId &&
+                Math.abs(dMs - dateMs(x.date)) <= 7 * DAY_MS
+            );
             for (const m of mine) {
               if (m.id === d.id) continue;
               if (m.date === d.date) return false;
@@ -431,7 +443,14 @@ function repairPeriodDutyBalance(
               if (visited.has(other.id)) continue;
               const duties = weekOf(other.id);
               if (duties.length === 0) continue;
-              const candidate = duties.find((d) => canTakeWithoutHardViolation(cur, d));
+              const allOtherWeek = assignments.filter(
+                (x) => x.teacherId === other.id && weekKeyOf(x.date) === wk && !x.manuallyCleared
+              );
+              const candidate = duties.find((d) => {
+                if (!canTakeWithoutHardViolation(cur, d)) return false;
+                const rem = allOtherWeek.filter((x) => x.id !== d.id);
+                return rem.length === 0 || rem.some((x) => dayAvailabilityOf(other, x.dayOfWeek) === 'available');
+              });
               if (!candidate) continue;
               visited.add(other.id);
               parent.set(other.id, { from: cur, assignment: candidate });
@@ -1010,10 +1029,33 @@ export function repairPlanRotations(
     if (!area.isShared && areaBlockOf(area) !== block) return false;
 
     if (t.availability?.[target.dayOfWeek] === 'unavailable') return false;
+    // KESİN KURAL: kısıtlı gün, öğretmenin haftadaki İLK nöbeti olamaz (sadece çift
+    // nöbetin ikinci ayağı olarak tam müsait günün yanında taşınabilir).
+    if (dayAvailabilityOf(t, target.dayOfWeek) === 'restricted') {
+      const wk = weekKeyOf(target.date);
+      const otherWeek = assignments.filter(
+        (x) => x.teacherId === id && x.id !== target.id && weekKeyOf(x.date) === wk
+      );
+      if (!otherWeek.some((x) => dayAvailabilityOf(t, x.dayOfWeek) === 'available')) return false;
+    }
     if (t.leaves?.some((l) => target.date >= l.startDate && target.date <= l.endDate)) return false;
     if (isExemptOnDay(t, target.dayOfWeek).exempt) return false;
 
     return true;
+  };
+
+  const donorKeepsAvailable = (donorId: string, removed: DutyAssignment): boolean => {
+    const donor = teacherMap.get(donorId);
+    if (!donor) return true;
+    const wk = weekKeyOf(removed.date);
+    const rem = assignments.filter(
+      (x) =>
+        x.teacherId === donorId &&
+        x.id !== removed.id &&
+        weekKeyOf(x.date) === wk &&
+        !x.manuallyCleared
+    );
+    return rem.length === 0 || rem.some((x) => dayAvailabilityOf(donor, x.dayOfWeek) === 'available');
   };
 
   /** Alan türü (bahce/kat/ozel) — rotasyon karşılaştırmasında kullanılır. */
@@ -1417,6 +1459,7 @@ export function repairPlanRotations(
               (x) => x.teacherId === uId && x.date === d.date && x.id !== d.id
             );
             if (dayBusy) continue;
+            if (!donorKeepsAvailable(badId, d)) continue;
             if (!canTeacherTake(uId, d)) continue;
             const blockOfD = blockOfAssignment(d);
             if (createsUnfairSpreadInBlock(uId, badId, blockOfD)) continue;
@@ -1948,17 +1991,7 @@ export function repairPlanRotations(
      * Öğretmen ÇİFT NÖBET alabilir mi? Haftada 2 nöbet, aralarında en az 1 gün boşluk olacak
      * şekilde iki uygun gün gerektirir (Pazartesi+Cuma birlikte yasak).
      */
-    const canTakeDouble = (t: Teacher): boolean => {
-      const days = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
-      for (let i = 0; i < days.length; i += 1) {
-        for (let j = i + 1; j < days.length; j += 1) {
-          if (Math.abs(days[i] - days[j]) < 2) continue;
-          if (Math.min(days[i], days[j]) === 1 && Math.max(days[i], days[j]) === 5) continue;
-          return true;
-        }
-      }
-      return false;
-    };
+    const canTakeDouble = (t: Teacher): boolean => canTakeDoubleByAvailability(t, !!t.doubleDutyExempt);
 
     /**
      * FIFO KİLİDİ: bir birimde HİÇ çift nöbet almamış (geçmiş + bu plan) öğretmen varsa,
@@ -2113,6 +2146,9 @@ export function repairPlanRotations(
             if (!uTeacher) continue;
             for (const d of badDuties) {
               if (assignments.some((x) => x.teacherId === uId && x.date === d.date && x.id !== d.id)) {
+                continue;
+              }
+              if (!donorKeepsAvailable(badId, d)) {
                 continue;
               }
               if (!canTeacherTake(uId, d)) {
@@ -2312,6 +2348,7 @@ export function repairPlanRotations(
               for (const d of badDuties) {
                 if (assignments.some((x) => x.teacherId === u.id && x.date === d.date && x.id !== d.id))
                   continue;
+                if (!donorKeepsAvailable(badId, d)) continue;
                 if (!canTeacherTake(u.id, d)) continue;
                 if (!spacingOk(u.id, d, assignments)) continue;
                 if (createsUnfairSpreadInBlock(u.id, badId, block)) continue;
@@ -2573,11 +2610,24 @@ export function repairPlanRotations(
       (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlockOf(t.id) === block
     );
 
-    const hardOk = (tid: string, date: string): boolean => {
+    const hardOk = (tid: string, date: string, chain?: Chain): boolean => {
       const t = teacherMap.get(tid);
       if (!t || !t.active) return false;
-      if (t.availability?.[dayOfWeekOf(date)] === 'unavailable') return false;
+      const dow = dayOfWeekOf(date);
+      if (t.availability?.[dow] === 'unavailable') return false;
       if (t.leaves?.some((l) => date >= l.startDate && date <= l.endDate)) return false;
+      // KESİN KURAL: kısıtlı güne ancak O HAFTA daha önce TAM MÜSAİT bir güne nöbet
+      // yazılmışsa ikinci ayak olarak yazılabilir.
+      if (dayAvailabilityOf(t, dow) === 'restricted') {
+        const ld = chain?.date.get(tid);
+        if (
+          !ld ||
+          weekKeyOf(ld) !== weekKeyOf(date) ||
+          dayAvailabilityOf(t, dayOfWeekOf(ld)) !== 'available'
+        ) {
+          return false;
+        }
+      }
       return true;
     };
 
@@ -2587,7 +2637,7 @@ export function repairPlanRotations(
     const cloneChain = (c: Chain): Chain => ({ area: new Map(c.area), date: new Map(c.date) });
 
     const fits = (chain: Chain, tid: string, date: string, areaId: string): boolean => {
-      if (!hardOk(tid, date)) return false;
+      if (!hardOk(tid, date, chain)) return false;
       const ld = chain.date.get(tid);
       if (ld) {
         const diff = Math.round((dateMs(date) - dateMs(ld)) / DAY_MS);
@@ -2860,6 +2910,7 @@ export function repairPlanRotations(
   // - Müsait olmadığı bir güne (availability === 'unavailable')
   // - İzinli olduğu tarihe
   // - Pasif olduğu duruma
+  // - Kısıtlı gününe, o hafta TAM MÜSAİT bir günde başka nöbeti YOKSA
   // atanmış kalamaz. Böyle bir ihlal varsa, görev temizlenip aynı birimdeki en uygun öğretmene aktarılır.
   assignments.forEach((a) => {
     if (!a.teacherId) return;
@@ -2867,22 +2918,46 @@ export function repairPlanRotations(
     if (!t) return;
     const isUnavailable = t.availability?.[a.dayOfWeek] === 'unavailable';
     const hasLeave = t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate);
-    if (isUnavailable || hasLeave) {
+    const isRestricted = dayAvailabilityOf(t, a.dayOfWeek) === 'restricted';
+    const wk = weekKeyOf(a.date);
+    // Kısıtlı gün meşru mu? Öğretmenin aynı hafta içinde TAM MÜSAİT bir güne düşen
+    // başka nöbeti varsa evet (çift nöbetin ikinci ayağı).
+    const hasAvailableAnchor = assignments.some(
+      (x) =>
+        x.id !== a.id &&
+        x.teacherId === t.id &&
+        weekKeyOf(x.date) === wk &&
+        dayAvailabilityOf(t, x.dayOfWeek) === 'available'
+    );
+    if (isUnavailable || hasLeave || (isRestricted && !hasAvailableAnchor)) {
       const block = teacherBlock(t);
       const eligibleSubs = teachers
         .filter((sub) => {
           if (!sub.active || sub.id === t.id) return false;
           if (teacherBlock(sub) !== block) return false;
           if (sub.availability?.[a.dayOfWeek] === 'unavailable') return false;
-          if (sub.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
+          if (sub.leaves?.some((l) => a.date >= l.startDate && l.endDate >= a.date)) return false;
           if (assignments.some((x) => x.teacherId === sub.id && x.date === a.date && x.id !== a.id))
             return false;
+          // İkameci de kısıtlı güne tek başına düşmesin.
+          if (dayAvailabilityOf(sub, a.dayOfWeek) === 'restricted') {
+            const hasAnchor = assignments.some(
+              (x) =>
+                x.id !== a.id &&
+                x.teacherId === sub.id &&
+                weekKeyOf(x.date) === wk &&
+                dayAvailabilityOf(sub, x.dayOfWeek) === 'available'
+            );
+            if (!hasAnchor) return false;
+          }
           return true;
         })
         .sort((x, y) => {
           const cntX = assignments.filter((d) => d.teacherId === x.id).length;
           const cntY = assignments.filter((d) => d.teacherId === y.id).length;
-          return cntX - cntY || (x.totalPastDuties || 0) - (y.totalPastDuties || 0);
+          const availX = dayAvailabilityOf(x, a.dayOfWeek) === 'available' ? 0 : 1;
+          const availY = dayAvailabilityOf(y, a.dayOfWeek) === 'available' ? 0 : 1;
+          return availX - availY || cntX - cntY || (x.totalPastDuties || 0) - (y.totalPastDuties || 0);
         });
 
       if (eligibleSubs.length > 0) {
@@ -2898,6 +2973,32 @@ export function repairPlanRotations(
   });
 
   debugRot('5 güvenlik bekçisi');
+
+  // Haftalık limiti (zorunlu ek görev olarak) aşan atamaların açıklamasını senkron tut
+  {
+    const byTeacherWeek = new Map<string, DutyAssignment[]>();
+    assignments.forEach((a) => {
+      if (!a.teacherId || a.teacherId === 'unassigned' || !a.date) return;
+      const k = `${a.teacherId}|${weekKeyOf(a.date)}`;
+      const arr = byTeacherWeek.get(k);
+      if (arr) arr.push(a);
+      else byTeacherWeek.set(k, [a]);
+    });
+    byTeacherWeek.forEach((list, k) => {
+      const tid = k.split('|')[0];
+      const t = teacherMap.get(tid);
+      if (!t) return;
+      const limit = t.weeklyLimit ?? 1;
+      if (list.length <= limit) return;
+      const sorted = [...list].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+      for (let i = limit; i < sorted.length; i += 1) {
+        const a = sorted[i];
+        if (!a.explanation || !/zorunlu (ek görev|destek)/i.test(a.explanation)) {
+          a.explanation = `${a.areaName} nöbeti; kadro/limit dengesi için zorunlu ek görev olarak atandı.`;
+        }
+      }
+    });
+  }
 
   return { ...plan, assignments };
 }

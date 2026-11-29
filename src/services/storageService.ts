@@ -16,7 +16,7 @@ import {
 } from '../types';
 import { DEMO_SCHOOL, DEMO_TEACHERS, DEMO_AREAS } from './demoDataService';
 import { MEB_2026_HOLIDAYS, DEFAULT_RULES } from '../lib/constants';
-import { generateId, generateTeacherEmail, selectWeeklyVicePrincipal, toLocalDateISO, formatDateTR } from '../lib/utils';
+import { generateId, generateTeacherEmail, getWeekNumber, selectWeeklyVicePrincipal, toLocalDateISO, formatDateTR } from '../lib/utils';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { migrateLegacyBackup } from './legacyMigrator';
 
@@ -1429,6 +1429,9 @@ export function applyPlanToState(plan: DutyPlan, state: AppState): AppState {
   });
 
   const weekTeacherCounts: Record<string, Record<string, number>> = {};
+  // Hafta bazında nöbetin EN GEÇ tarihi: çift nöbetin "son çift nöbet tarihi" olarak
+  // yazılabilmesi için (motor, FIFO kuyruğunu bu tarihe göre kurar).
+  const weekLastDate: Record<string, Record<string, string>> = {};
 
   plan.assignments.forEach((a) => {
     if (!a.teacherId || !teacherMap[a.teacherId]) return;
@@ -1442,17 +1445,27 @@ export function applyPlanToState(plan: DutyPlan, state: AppState): AppState {
     t.lastAssignedAreaType = areaType;
 
     const d = new Date(a.date + 'T00:00:00');
-    const wk = `${d.getFullYear()}-W${Math.ceil(d.getDate() / 7)}`;
+    // Motorun hafta anahtarıyla BİREBİR aynı olmalı (`YYYY-haftaNo`); aksi halde
+    // "aynı haftadaki ikinci nöbet" çift nöbet sayılmaz ve rotasyon bozulur.
+    const wk = `${d.getFullYear()}-${getWeekNumber(d)}`;
     if (!weekTeacherCounts[wk]) weekTeacherCounts[wk] = {};
+    if (!weekLastDate[wk]) weekLastDate[wk] = {};
     weekTeacherCounts[wk][a.teacherId] = (weekTeacherCounts[wk][a.teacherId] || 0) + 1;
+    if (!weekLastDate[wk][a.teacherId] || a.date > weekLastDate[wk][a.teacherId]) {
+      weekLastDate[wk][a.teacherId] = a.date;
+    }
   });
 
   // Calculate double duty counts
-  Object.values(weekTeacherCounts).forEach((wkCounts) => {
+  Object.entries(weekTeacherCounts).forEach(([wk, wkCounts]) => {
     Object.entries(wkCounts).forEach(([tId, count]) => {
       if (count > 1 && teacherMap[tId]) {
         const extra = count - 1;
         teacherMap[tId].totalPastDoubleDuties = (teacherMap[tId].totalPastDoubleDuties || 0) + extra;
+        const lastDouble = weekLastDate[wk]?.[tId];
+        if (lastDouble && (!teacherMap[tId].lastDoubleDutyDate || lastDouble > teacherMap[tId].lastDoubleDutyDate!)) {
+          teacherMap[tId].lastDoubleDutyDate = lastDouble;
+        }
       }
     });
   });

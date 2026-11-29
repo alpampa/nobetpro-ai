@@ -21,6 +21,9 @@
  *   G17 Dönem ortası kadro değişimi: tutulmuş hafta kilitlenir, kalan haftalar üzerine kurulur
  *   G18 Yayınlanmış çizelge kaybı: bayat tarayıcı sunucudaki onaylı çizelgeyi SİLEMEZ
  *   G19 Sınıf/şube toplu silmesi: bayat tarayıcı sinifSube bilgilerini TEMİZLEYEMEZ
+ *   G20 Uygunluk (availability) güvenliği: kısıtlı gün yalnızca çift nöbetin 2. ayağı olabilir
+ *   G21 Çift nöbet katı rotasyonu: herkes 1 çift tutmadan hiç kimse 2. çifti alamaz (aylar arası)
+ *   G22 Zorunlu çift nöbet kadro matematiği: sessiz geçmez, uyarı olarak raporlanır
  */
 import { AssignmentOptimizer, computePlanSignature } from '../src/engine/scheduling/AssignmentOptimizer';
 import { evaluateSyncWrite } from '../api/_guards.js';
@@ -49,7 +52,7 @@ import {
   peerPendingFor,
   type SwapRequest,
 } from '../src/lib/swapRequests';
-import type { DutyArea, DutyPlan, Teacher } from '../src/types';
+import type { DayAvailability, DutyArea, DutyPlan, Teacher } from '../src/types';
 
 const checks: { id: string; pass: boolean }[] = [];
 function record(id: string, name: string, pass: boolean, details: string[]) {
@@ -976,6 +979,238 @@ const canTakeDouble = (t: Teacher): boolean => {
       `sinifSube hiç yoksa (yeni okul): ${w4.allowed ? 'yazabilir' : 'HAYIR'}`,
     ]
   );
+}
+
+// ---------------------------------------------------------------------------
+// G20/G21/G22 — UYGUNLUK (AVAILABILITY) + ÇİFT NÖBET KATİ ROTASYONU
+// Kullanıcının "anayasa" kuralları:
+//  1) Tek/zorunlu nöbet TAM MÜSAİT güne düşer; kısıtlı gün ancak çift nöbetin
+//     İKİNCİ ayağı olabilir (aynı hafta o öğretmenin müsait günde nöbeti olmalı).
+//  2) Herkes 1 çift nöbet tutmadan hiç kimse 2. çiftini alamaz — AYLAR ARASI,
+//     önceki onaylı çizelgeler tohumlanarak (savedPlans).
+//  3) Kadro matematiği çift nöbeti ZORLUYORSA bu sessizce geçilmez, uyarılır.
+// ---------------------------------------------------------------------------
+{
+  const mkAvail = (restricted: number[] = [], unavail: number[] = []): Record<number, DayAvailability> => {
+    const av: Record<number, DayAvailability> = { 0: 'unavailable', 6: 'unavailable' };
+    for (const d of [1, 2, 3, 4, 5]) {
+      av[d] = unavail.includes(d) ? 'unavailable' : restricted.includes(d) ? 'restricted' : 'available';
+    }
+    return av;
+  };
+  const mkT = (i: number, restricted: number[], limit = 2, block = 'İlkokul'): Teacher => ({
+    id: `g20-t${i}`,
+    name: `ÖĞRETMEN ${String(i).padStart(2, '0')} TEST`,
+    branch: 'Sınıf Öğretmeni',
+    role: 'Öğretmen',
+    active: true,
+    fixedBlock: block,
+    weeklyLimit: limit,
+    availability: mkAvail(restricted),
+    leaves: [],
+    exemptions: [],
+    totalPastDuties: 0,
+    totalDifficultyScore: 0,
+    dutyDayHistory: {},
+    dutyAreaHistory: {},
+  });
+  const mkArea = (id: string, block: string, name: string): DutyArea => ({
+    id,
+    block,
+    name,
+    requiredTeachers: 1,
+    difficultyWeight: 3,
+    activeDays: [1, 2, 3, 4, 5],
+    slotType: 'full_day',
+    color: '#ef4444',
+  });
+  // 10 yuva/hafta, 8 öğretmen (limit 2) → hafta başına TAM 2 çift nöbet.
+  const RR_AREAS: DutyArea[] = [mkArea('g20-ar-a', 'İlkokul', 'G20 Bahçe'), mkArea('g20-ar-b', 'İlkokul', 'G20 Kat')];
+  const RR_RESTRICTED: number[][] = [[1], [2], [3], [4], [5], [1, 3], [2, 4], []];
+  const rrTeachers = (): Teacher[] => structuredClone(RR_RESTRICTED.map((r, i) => mkT(i + 1, r)));
+  const genRR = (start: string, end: string, savedPlans?: DutyPlan[]): DutyPlan =>
+    AssignmentOptimizer.generatePlan(
+      { title: 'g20', startDate: start, endDate: end, includeWeekends: false, savedPlans },
+      rrTeachers(),
+      RR_AREAS,
+      [],
+      DEFAULT_RULES
+    );
+
+  // ── G20: uygunluk güvenlik değişmezleri (3 hafta) ─────────────────────────
+  const g20 = genRR('2026-09-14', '2026-10-02');
+  const g20Problems: string[] = [];
+  let restrictedUse = 0;
+  {
+    const unassigned = g20.assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı')).length;
+    if (unassigned > 0) g20Problems.push(`Boş yuva: ${unassigned}`);
+    const avByTeacher = new Map(rrTeachers().map((t) => [t.id, t.availability]));
+    // öğretmen+hafta → nöbet günleri
+    const perWeek = new Map<string, { dow: number; id: string; date: string }[]>();
+    g20.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const k = `${a.teacherId}|${weekKey(a.date)}`;
+      if (!perWeek.has(k)) perWeek.set(k, []);
+      perWeek.get(k)!.push({ dow: a.dayOfWeek, id: a.id, date: a.date });
+    });
+    perWeek.forEach((list, k) => {
+      const tid = k.split('|')[0];
+      const av = avByTeacher.get(tid);
+      if (!av) return;
+      list.forEach((d) => {
+        const state = av[d.dow] || 'available';
+        if (state === 'unavailable') {
+          g20Problems.push(`${tid}: MÜSAİT DEĞİL güne nöbet (gün ${d.dow}, ${d.date})`);
+        } else if (state === 'restricted') {
+          restrictedUse += 1;
+          const others = list.filter((x) => x.id !== d.id);
+          const hasAvailableAnchor = others.some((x) => (av[x.dow] || 'available') === 'available');
+          if (list.length < 2 || !hasAvailableAnchor) {
+            g20Problems.push(`${tid}: kısıtlı gün (${d.dow}) İLK/tek nöbet olarak yazıldı (${d.date})`);
+          }
+        }
+      });
+      // Tek nöbeti olan öğretmen kesinlikle TAM müsait günde olmalı
+      if (list.length === 1 && (av[list[0].dow] || 'available') !== 'available') {
+        g20Problems.push(`${tid}: tek nöbeti müsait/kısıtlı güne düştü (gün ${list[0].dow})`);
+      }
+    });
+  }
+  record(
+    'G20',
+    'Uygunluk güvenliği: kısıtlı gün yalnızca müsait günün yanında 2. ayak; tek nöbet daima tam müsait gün',
+    g20Problems.length === 0,
+    [
+      `İhlal: ${g20Problems.length}`, ...g20Problems.slice(0, 8),
+      `Kısıtlı gün 2. ayak olarak kullanıldı: ${restrictedUse} kez (0 olabilir — motor önce tam müsait çift tercih eder)`,
+    ]
+  );
+
+  // ── G21: aylar arası KATİ çift nöbet rotasyonu ──────────────────────────
+  const pub = (p: DutyPlan): DutyPlan => ({ ...p, status: 'published' });
+  const doublesOf = (p: DutyPlan): Map<string, number> => {
+    const m = new Map<string, number>();
+    const wk = new Map<string, number>();
+    p.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const k = `${a.teacherId}|${weekKey(a.date)}`;
+      wk.set(k, (wk.get(k) || 0) + 1);
+    });
+    wk.forEach((count, k) => {
+      if (count >= 2) {
+        const tid = k.split('|')[0];
+        m.set(tid, (m.get(tid) || 0) + 1);
+      }
+    });
+    return m;
+  };
+  const m1 = genRR('2026-09-14', '2026-10-02');
+  const m2 = genRR('2026-10-05', '2026-10-23', [pub(m1)]);
+  const m3 = genRR('2026-10-26', '2026-11-13', [pub(m1), pub(m2)]);
+  const totalDoubles = new Map<string, number>();
+  [m1, m2, m3].forEach((p) => {
+    doublesOf(p).forEach((n, tid) => totalDoubles.set(tid, (totalDoubles.get(tid) || 0) + n));
+  });
+  const rrVals = rrTeachers().map((t) => totalDoubles.get(t.id) || 0);
+  const rrSpread = Math.max(...rrVals) - Math.min(...rrVals);
+  const totalDoubleEvents = rrVals.reduce((s, v) => s + v, 0);
+  record(
+    'G21',
+    'Çift nöbet katı rotasyonu: herkes 1 çift almadan 2.ye geçilmez (3 ay, onaylı çizelge tohumlu)',
+    rrSpread <= 1 && totalDoubleEvents === 18,
+    [
+      `Toplam çift nöbet olayı: ${totalDoubleEvents} (beklenen 18 = 3 ay × 3 hafta × 2)`,
+      `Kişi başı dağılım: ${rrVals.join(', ')}`,
+      `Fark (max-min): ${rrSpread} (≤ 1 olmalı — anayasa kuralı)`,
+    ]
+  );
+
+  // ── G22: kadro matematiği çift nöbeti ZORLUYORSA uyar ───────────────────
+  {
+    const onlyArea = [mkArea('g22-ar', 'Okul Öncesi', 'G22 Anasınıfı')];
+    const pair = structuredClone([mkT(91, [], 3, 'Okul Öncesi'), mkT(92, [], 3, 'Okul Öncesi')]);
+    const forced = AssignmentOptimizer.generatePlan(
+      { title: 'g22', startDate: '2026-09-14', endDate: '2026-09-25', includeWeekends: false },
+      pair,
+      onlyArea,
+      [],
+      DEFAULT_RULES
+    );
+    const empty = forced.assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı')).length;
+    const warned = (forced.alternativeWarning || '').toLowerCase().includes('çift');
+    record(
+      'G22',
+      'Zorunlu çift nöbet (2 öğretmen / 5 günlük alan): tam kapsama + dürüst uyarı',
+      empty === 0 && forced.assignments.length === 10 && warned,
+      [
+        `Atanmadı: ${empty} (0 olmalı)`,
+        `Doluluk: ${forced.assignments.length}/10`,
+        `Uyarı verildi mi: ${warned ? 'EVET' : 'HAYIR (sessiz zorlama kabul edilemez)'}`,
+        `Uyarı metni: ${(forced.alternativeWarning || '(yok)').slice(0, 120)}`,
+      ]
+    );
+  }
+
+  // ── G23: Tek müsait gün (Pzt) + kısıtlı 2. gün (Çar) garantisi ──────────
+  {
+    const g23Areas = [
+      mkArea('g23-a1', 'İlkokul', 'G23 Bahçe'),
+      mkArea('g23-a2', 'İlkokul', 'G23 Kat'),
+    ];
+    const g23Teachers = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+      const grade = n <= 2 ? 4 : n <= 4 ? 3 : n <= 6 ? 2 : 1;
+      const t = mkT(200 + n, [], 2, 'İlkokul');
+      t.sinifSube = `${grade}/A`;
+      if (n <= 2) {
+        t.availability = {
+          1: 'available',
+          2: 'unavailable',
+          3: 'restricted',
+          4: 'unavailable',
+          5: 'unavailable',
+        };
+      }
+      return t;
+    });
+    const g23Plan = AssignmentOptimizer.generatePlan(
+      { title: 'g23', startDate: '2026-09-14', endDate: '2026-10-02', includeWeekends: false },
+      structuredClone(g23Teachers),
+      g23Areas,
+      [],
+      DEFAULT_RULES
+    );
+    const empty = g23Plan.assignments.filter((a) => !a.teacherId || a.teacherName.includes('Atanmadı')).length;
+    const localWeekKey = (dateStr: string) => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    };
+    const wkMap = new Map<string, number[]>();
+    g23Plan.assignments.forEach((a) => {
+      if (!a.teacherId) return;
+      const wk = localWeekKey(a.date);
+      const k = `${a.teacherId}|${wk}`;
+      const arr = wkMap.get(k) || [];
+      arr.push(a.dayOfWeek);
+      wkMap.set(k, arr);
+    });
+    const weeks = Array.from(new Set(g23Plan.assignments.map((a) => localWeekKey(a.date)))).sort();
+    const bad: string[] = [];
+    g23Teachers.slice(0, 2).forEach((t) => {
+      weeks.forEach((wk) => {
+        const days = wkMap.get(`${t.id}|${wk}`) || [];
+        if (!days.includes(1)) bad.push(`${t.name}@${wk}: Pzt yok (günler=${days.join(',')})`);
+        if (days.some((d) => d !== 1 && d !== 3)) bad.push(`${t.name}@${wk}: kapalı güne yazıldı (${days.join(',')})`);
+      });
+    });
+    record(
+      'G23',
+      'Tek müsait gün (Pzt) + kısıtlı 2. gün (Çar): 4. sınıf öğretmenleri her hafta Pzt alır, 2. nöbet Çar olur',
+      empty === 0 && bad.length === 0,
+      bad.length === 0 ? [`3 hafta boyunca her iki 4. sınıf öğretmeni de tam Pzt + (varsa) Çar aldı; boş=${empty}`] : bad
+    );
+  }
 }
 
 const failed = checks.filter((c) => !c.pass);

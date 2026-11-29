@@ -302,15 +302,18 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             if (dateSet.size >= 2) {
               pastDoubleCount += 1;
               const dates = Array.from(dateSet).sort();
-              latestDoubleDate = dates[dates.length - 1];
+              const wkLast = dates[dates.length - 1];
+              // Hafta anahtarı sözlüksel sıra bozabiliyor (2026-10 < 2026-9): gerçek MAKİMUM kullan.
+              if (wkLast > latestDoubleDate) latestDoubleDate = wkLast;
             }
           });
 
           return {
             ...t,
-            totalPastDuties: earlierDates.size,
-            totalPastDoubleDuties: pastDoubleCount,
-            lastDutyDate: latestDoubleDate || t.lastDutyDate,
+            // Math.max: savedPlans kısmi liste içerirse bilinen geçmiş yük ASLA küçülmez.
+            totalPastDuties: Math.max(t.totalPastDuties || 0, earlierDates.size),
+            totalPastDoubleDuties: Math.max(t.totalPastDoubleDuties || 0, pastDoubleCount),
+            lastDoubleDutyDate: latestDoubleDate || t.lastDoubleDutyDate,
           };
         });
 

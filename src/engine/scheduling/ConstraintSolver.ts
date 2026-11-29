@@ -8,6 +8,7 @@ import {
 } from '../../types';
 import { generateId, getDayNameTR, getWeekNumber, toLocalDateISO } from '../../lib/utils';
 import { hasFullWeekExemption, isExemptOnDay } from '../../lib/exemption';
+import { canTakeDoubleByAvailability, dayAvailabilityOf } from '../../lib/dayAvailability';
 import { DoubleDutyQueueManager, getGradeLevel } from './DoubleDutyQueueManager';
 import { FairnessCalculator } from './FairnessCalculator';
 import { ExplanationGenerator } from './ExplanationGenerator';
@@ -38,6 +39,15 @@ export function computePlanSignature(plan: { assignments: DutyAssignment[] }): s
     .map((a) => `${a.teacherId}:${a.date}:${a.areaId}`)
     .sort();
   return sorted.join('|');
+}
+
+/**
+ * Alternatif üretilemediğinde yazılan uyarı, yapısısal uyarıyı (zorunlu çift nöbet vb.)
+ * EZMEMELİ: ikisi bir arada taşınır.
+ */
+function noAltWarning(existing?: string): string {
+  const msg = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+  return [existing, msg].filter(Boolean).join(' ');
 }
 
 interface RequiredSlot {
@@ -115,7 +125,7 @@ export class ConstraintSolver {
       const defaultRaw = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
       const defaultPlan = repairPlanRotations(defaultRaw, teachers, areas, rules, options.savedPlans);
       defaultPlan.signature = computePlanSignature(defaultPlan);
-      defaultPlan.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+      defaultPlan.alternativeWarning = noAltWarning(defaultPlan.alternativeWarning);
       return defaultPlan;
     }
 
@@ -160,7 +170,7 @@ export class ConstraintSolver {
     const defaultRaw = ConstraintSolver.solveWeekly(options, teachers, areas, calendar, rules);
     const defaultPlan = repairPlanRotations(defaultRaw, teachers, areas, rules, options.savedPlans);
     defaultPlan.signature = computePlanSignature(defaultPlan);
-    defaultPlan.alternativeWarning = 'Bu koşullarda başka geçerli alternatif bulunamadı.';
+    defaultPlan.alternativeWarning = noAltWarning(defaultPlan.alternativeWarning);
     return defaultPlan;
   }
 
@@ -306,15 +316,20 @@ export class ConstraintSolver {
       });
 
       for (const t of validTeachers) {
+        // Math.max: savedPlans kısmi Liste içerirse bilinen geçmiş yük ASLA küçülmez.
+        // (Küçülürse çift nöbet borcu silinir ve aynı kişi yeniden öne geçer → döngü bozulur.)
         if (pastDutiesCount[t.id] !== undefined) {
-          t.totalPastDuties = pastDutiesCount[t.id];
+          t.totalPastDuties = Math.max(t.totalPastDuties || 0, pastDutiesCount[t.id]);
         }
         if (pastWeekDutyCount[t.id]) {
           const sortedWeeks = Object.keys(pastWeekDutyCount[t.id]).sort();
           const doubleWeeks = sortedWeeks.filter((w) => (pastWeekDutyCount[t.id][w] || 0) >= 2);
-          t.totalPastDoubleDuties = doubleWeeks.length;
-          if (doubleWeeks.length > 0) {
-            t.lastDoubleDutyDate = pastWeekLastDate[t.id]?.[doubleWeeks[doubleWeeks.length - 1]] || '';
+          t.totalPastDoubleDuties = Math.max(t.totalPastDoubleDuties || 0, doubleWeeks.length);
+          const lastDouble = doubleWeeks.length > 0
+            ? pastWeekLastDate[t.id]?.[doubleWeeks[doubleWeeks.length - 1]] || ''
+            : '';
+          if (lastDouble && (!t.lastDoubleDutyDate || lastDouble > t.lastDoubleDutyDate)) {
+            t.lastDoubleDutyDate = lastDouble;
           }
         }
       }
@@ -622,6 +637,10 @@ export class ConstraintSolver {
       doubleDutyCount[t.id] = t.totalPastDoubleDuties || 0;
       planDoubleDutiesCount[t.id] = 0;
     }
+    /** Herkese çift nöbetin matematiksel olarak YETMEDİĞİ birimler (kullanıcıya dürüst bildirim) */
+    const forcedDoubleBlocks: string[] = [];
+    /** Boş yuva kalmaması için tek nöbeti kısıtlı güne yazılan yuvalar (son çare, raporlanır) */
+    const restrictedResortSlots = new Set<string>();
     const doubleDutyLastWeek: Record<string, string> = {};
 
     /**
@@ -734,27 +753,44 @@ export class ConstraintSolver {
        * 3) YÜK DENGESİ: dönem toplamı az olan öğretmen öne alınır (F21: birim içi fark ≤ 1).
        * 4) DÖNERLİ SIRA: çift nöbeti az alan öğretmen öne alınır (herkes sırayla alır).
        */
-      const consecutiveDoublePenalty = (t: Teacher): number =>
-        !monFriExempt.has(t.id) && (weekCount[t.id] || 0) >= 1 && prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
-
-      const doubleDutyRank = (t: Teacher): number => {
-        const isDouble = (weekCount[t.id] || 0) >= 1;
-        const consecutive = consecutiveDoublePenalty(t) * 10_000_000_000;
-        const isSecondDutyPenalty = isDouble ? 1_000_000_000 : 0;
-        // 1) AY İÇİ ADALET (1. Tur bitmeden kimseye 2. tur verilemez):
-        const planDoubles = isDouble ? (planDoubleDutiesCount[t.id] || 0) * 100_000_000 : 0;
-        // 2) DÖNGÜ KİLİDİ: Herkes 1. tur çift nöbetini tamamlamadan kimse 2. tura geçemez.
-        const cyclePenalty = (doubleDutyCount[t.id] || 0) * 1_000_000_000_000;
-        // 3) KÜMÜLATİF NÖBET YÜKÜ DENGESİ: Geçmiş + dönem toplam nöbeti az olan öğretmen daima öne alınır.
-        const cumulativeRank = ((t.totalPastDuties || 0) + (periodCount[t.id] || 0)) * 100_000_000;
-        // 4) FIFO: en son çift nöbet tarihi (hiç tutmamış = 0 → en önde, en eski tutan önde).
+      /**
+       * ÇİFT NÖBET SIRASI — SÖZLÜK (lexicographic) KARŞILAŞTIRMA
+       * ---------------------------------------------------------
+       * Ağırlıklı TOPLAM yerine anahtar anahtar karşılaştırma. Eski toplamda
+       * planDoubles × 1e8 ile cumulativeRank × 1e8 ÇAKIŞIYORDU; toplam nöbeti büyük
+       * bir öğretmen döngü kilidini ezip sırayı bozabiliyordu.
+       * Anahtarlar (küçük = önde):
+       *  1) geçen hafta çift nöbet tuttu mu (üst üste yasak)
+       *  2) bu plandaki çift nöbet sayısı (ay içi adalet)
+       *  3) dönem/genel çift nöbet sayısı (DÖNGÜ KİLİDİ: herkese sıra gelmeden 2. tur yok)
+       *  4) bu hafta henüz nöbeti yok mu (kapsama önce gelir)
+       *  5) FIFO: en son çift nöbet tarihi (hiç tutmamış en önde)
+       *  6) genel nöbet yükü (geçmiş + dönem)
+       *  7) İlkokul hiyerarşisi 4 → 1
+       */
+      const doubleDutyKeys = (t: Teacher): number[] => {
+        const doubledLastWeek =
+          !monFriExempt.has(t.id) && !!prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
         const lastDouble = lastDoubleDate[t.id] || t.lastDoubleDutyDate;
-        const fifo = lastDouble ? new Date(lastDouble + 'T00:00:00').getTime() / 86400000 : 0;
-        // FIFO sırası (gün bazlı): en eski çift nöbet tutan önceliklidir
-        const fifoRank = fifo > 0 ? Math.round(fifo) * 100 : 0;
-        // 5) İLKOKUL ÇİFT NÖBET HİYERARŞİSİ (4 -> 3 -> 2 -> 1): Yalnızca geçmiş çift nöbeti olmayanlar için (Eylül başı)
-        const gradeRank = fifo === 0 ? (4 - getGradeLevel(t)) * 10 : (4 - getGradeLevel(t));
-        return consecutive + isSecondDutyPenalty + planDoubles + cyclePenalty + cumulativeRank + fifoRank + gradeRank;
+        const fifoKey = lastDouble ? Math.round(new Date(lastDouble + 'T00:00:00').getTime() / 86400000) : -1;
+        return [
+          doubledLastWeek,
+          planDoubleDutiesCount[t.id] || 0,
+          doubleDutyCount[t.id] || 0,
+          (weekCount[t.id] || 0) >= 1 ? 1 : 0,
+          fifoKey,
+          (t.totalPastDuties || 0) + (periodCount[t.id] || 0),
+          4 - getGradeLevel(t),
+        ];
+      };
+
+      const doubleDutyCompare = (a: Teacher, b: Teacher): number => {
+        const ka = doubleDutyKeys(a);
+        const kb = doubleDutyKeys(b);
+        for (let i = 0; i < ka.length; i += 1) {
+          if (ka[i] !== kb[i]) return ka[i] - kb[i];
+        }
+        return varSeed ? variationTieBreaker(a, b) : a.name.localeCompare(b.name, 'tr');
       };
 
 
@@ -794,6 +830,10 @@ export class ConstraintSolver {
           ignoreProtectedArea?: boolean;
           /** Aynı hafta aynı alana ikinci nöbet yazmaya izin ver (yalnızca son çare) */
           allowRepeatArea?: boolean;
+          /** Bu yuva öğretmenin bu haftaki İKİNCİ nöbeti (kısıtlı gün bu hâlde serbest) */
+          asSecondDuty?: boolean;
+          /** Son çare: boş yuva kalmaması için tek nöbet de kısıtlı güne yazılabilir (raporlanır) */
+          allowRestrictedFirst?: boolean;
         }
       ): boolean => {
         if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
@@ -804,6 +844,17 @@ export class ConstraintSolver {
         if (slot.area.fixedTeacherId && slot.area.fixedTeacherId !== t.id) return false;
         if (t.leaves?.some((l) => slot.dateStr >= l.startDate && slot.dateStr <= l.endDate)) return false;
         if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
+        // KISITLI GÜN (KESİN KURAL): öğretmenin o haftaki İLK nöbeti kısıtlı güne yazılamaz.
+        // Kısıtlı gün yalnızca çift nöbetin İKİNCİ günü içindir; tek nöbeti olan öğretmen
+        // daima tam müsaid gününe yazılır. (FAZ 0D çiftli yerleşimde asSecondDuty kullanılır.)
+        if (
+          !opts?.asSecondDuty &&
+          !opts?.allowRestrictedFirst &&
+          (weekCount[t.id] || 0) === 0 &&
+          dayAvailabilityOf(t, slot.dayOfWeek) === 'restricted'
+        ) {
+          return false;
+        }
         // JOKER: o hafta normal nöbete yazılmaz (son çare fazları hariç)
         if (!opts?.ignoreJoker && jokerId && t.id === jokerId) return false;
         // ÇİFT NÖBETTEN MUAF: aynı hafta ikinci nöbet kesinlikle yazılmaz
@@ -967,18 +1018,13 @@ export class ConstraintSolver {
       });
 
 
+      const availableDayCount = (t: Teacher): number =>
+        [1, 2, 3, 4, 5].filter((d) => dayAvailabilityOf(t, d) === 'available').length;
+
       const canTakeDouble = (t: Teacher): boolean => {
         if (t.doubleDutyExempt) return false;
-        const days = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable');
-        const monFriOk = monFriExempt.has(t.id);
-        for (let i = 0; i < days.length; i += 1) {
-          for (let j = i + 1; j < days.length; j += 1) {
-            if (Math.abs(days[i] - days[j]) < 2) continue;
-            if (Math.min(days[i], days[j]) === 1 && Math.max(days[i], days[j]) === 5 && !monFriOk) continue;
-            return true;
-          }
-        }
-        return false;
+        // Kısıtlı gün yalnızca 2. nöbettir: iki kısıtlı günden çift nöbet üretilemez.
+        return canTakeDoubleByAvailability(t, monFriExempt.has(t.id));
       };
 
       // FAZ 0D — ÇİFT NÖBET ÖNCELİKLİ ÇİFTLİ YERLEŞTİRME (FIFO KUYRUĞU)
@@ -999,22 +1045,56 @@ export class ConstraintSolver {
         // Çift nöbet adaylarını FIFO ve kural sırasına göre diz
         const candidates = blkTeachers
           .filter((t) => canTakeDouble(t) && (doubleDutyLastWeek[t.id] !== prevWeekKey) && (weekCount[t.id] || 0) === 0)
-          .sort((a, b) => doubleDutyRank(a) - doubleDutyRank(b));
+          .sort((a, b) => doubleDutyCompare(a, b));
 
         const targetDoubles = candidates.slice(0, neededDoubles);
+        // DÜRÜST BİLDİRİM — iki ayrı durum:
+        //  a) Kadro matematiksel olarak yetmiyor (ör. 2 öğretmen / 5 günlük alan) → çift nöbet her hafta zorunlu.
+        //  b) Kadro yetiyor ama üst üste çift nöbet yasağı bu haftayı bloke ediyor.
+        // Sistem hiçbir durumda boş yuva bırakmaz ve olanı kullanıcıdan GİZLEMEZ.
+        const capacityEligible = blkTeachers.filter(
+          (t) => canTakeDouble(t) && (weekCount[t.id] || 0) === 0
+        ).length;
+        if (neededDoubles > capacityEligible) {
+          const msg =
+            `${blk} birimi: haftada ${neededDoubles} çift nöbet gerekiyor ama çift nöbet tutabilecek öğretmen ` +
+            `sayısı ${capacityEligible}. Kadro yetersiz olduğu için bu birimde çift nöbet her haftaya düşüyor (döngü işleyemez).`;
+          if (!forcedDoubleBlocks.includes(msg)) forcedDoubleBlocks.push(msg);
+        } else if (neededDoubles > candidates.length) {
+          const msg =
+            `${blk} birimi: bu hafta ${neededDoubles} çift nöbet gerekiyor; üst üste iki hafta çift nöbet ` +
+            `yasağı yüzünden ${candidates.length} adayla kalındı, kalanlar kuyruğun başındaki öğretmenlere verildi.`;
+          if (!forcedDoubleBlocks.includes(msg)) forcedDoubleBlocks.push(msg);
+        }
         targetDoubles.forEach((t) => {
           if ((weekCount[t.id] || 0) > 0) return;
           const openForBlock = weekSlots.filter((s) => !slotTeacher[s.key] && blockKeyOfArea(s.area) === blk);
+          // Tek müsait günü olan diğer öğretmenlerin (henüz yerleşmemiş) gün talebini koru
+          const scarceDemand: Record<number, number> = {};
+          blkTeachers.forEach((other) => {
+            if (other.id === t.id || (weekCount[other.id] || 0) > 0) return;
+            const availDays = [1, 2, 3, 4, 5].filter((d) => dayAvailabilityOf(other, d) === 'available');
+            if (availDays.length === 1) {
+              scarceDemand[availDays[0]] = (scarceDemand[availDays[0]] || 0) + 1;
+            }
+          });
+          const openCountByDay: Record<number, number> = {};
+          openForBlock.forEach((s) => {
+            openCountByDay[s.dayOfWeek] = (openCountByDay[s.dayOfWeek] || 0) + 1;
+          });
           let bestPair: [Slot, Slot] | null = null;
           let bestScore = -Infinity;
 
           for (let i = 0; i < openForBlock.length; i++) {
             const s1 = openForBlock[i];
-            if (!canAssign(t, s1, { ignoreAreaRotation: true })) continue;
+            // Çiftli yerleşimde hangi günün "ilk" hangisinin "ikinci" nöbet olacağı
+            // burada belirsizdir: her iki yuva da kısıtlı güne açık tutulur, kural
+            // aşağıdaki "iki kısıtlı gün yasak" kontrolü ile korunur.
+            if (!canAssign(t, s1, { ignoreAreaRotation: true, asSecondDuty: true })) continue;
 
             for (let j = i + 1; j < openForBlock.length; j++) {
               const s2 = openForBlock[j];
-              if (!canAssign(t, s2, { ignoreAreaRotation: true })) continue;
+              if (!canAssign(t, s2, { ignoreAreaRotation: true, asSecondDuty: true })) continue;
               // Aynı gün olamaz
               if (s1.dateStr === s2.dateStr) continue;
               // Ardışık gün olamaz
@@ -1023,11 +1103,35 @@ export class ConstraintSolver {
               if (Math.min(s1.dayOfWeek, s2.dayOfWeek) === 1 && Math.max(s1.dayOfWeek, s2.dayOfWeek) === 5 && !monFriExempt.has(t.id)) continue;
               // Aynı alana iki nöbet olamaz (çok alanlı birimlerde)
               if (s1.area.id === s2.area.id) continue;
+              // KISITLI GÜN KURALI: çift nöbetin EN AZ BİR nöbeti tam müsaid günde olmalı
+              if (
+                dayAvailabilityOf(t, s1.dayOfWeek) === 'restricted' &&
+                dayAvailabilityOf(t, s2.dayOfWeek) === 'restricted'
+              ) {
+                continue;
+              }
 
               const minD = Math.min(s1.dayOfWeek, s2.dayOfWeek);
               const maxD = Math.max(s1.dayOfWeek, s2.dayOfWeek);
               let pairScore = 1000 - (minD === 5 || maxD === 5 ? 300 : 0);
               if (maxD - minD === 2 || maxD - minD === 3) pairScore += 200;
+              // Kısıtlı güne temas eden çift cezalandırılır → tam müsaid çift tercih edilir
+              if (
+                dayAvailabilityOf(t, s1.dayOfWeek) === 'restricted' ||
+                dayAvailabilityOf(t, s2.dayOfWeek) === 'restricted'
+              ) {
+                pairScore -= 400;
+              }
+              // Esnek öğretmen (birden fazla müsait günü olan), tek müsait günü bu gün olan
+              // başka bir öğretmenin yuvasını tüketmesin
+              if (availableDayCount(t) > 1) {
+                if ((scarceDemand[s1.dayOfWeek] || 0) >= (openCountByDay[s1.dayOfWeek] || 0)) {
+                  pairScore -= 5000;
+                }
+                if ((scarceDemand[s2.dayOfWeek] || 0) >= (openCountByDay[s2.dayOfWeek] || 0)) {
+                  pairScore -= 5000;
+                }
+              }
 
               // Rotasyon skoru: s1 geçmiş alandan dönerse + s2 s1'den dönerse
               const lastA = lastAssignedAreaId[t.id];
@@ -1046,13 +1150,19 @@ export class ConstraintSolver {
           if (bestPair) {
             assign(t, bestPair[0]);
             assign(t, bestPair[1]);
+            if (1 >= (monFriExempt.has(t.id) ? 3 : t.weeklyLimit)) {
+              forcedSlots.add(bestPair[1].key);
+            }
           }
         });
       });
 
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)
+      // Darboğaz öğretmenler (en az tam müsait günü olanlar) önce yerleştirilir ki tek müsait
+      // günleri esnek öğretmenler tarafından doldurulmasın.
       const coverageOrder = [...validTeachers].sort(
         (a, b) =>
+          availableDayCount(a) - availableDayCount(b) ||
           ((a.totalPastDuties || 0) + (periodCount[a.id] || 0)) -
           ((b.totalPastDuties || 0) + (periodCount[b.id] || 0)) ||
           (doubleDutyCount[a.id] || 0) - (doubleDutyCount[b.id] || 0) ||
@@ -1062,7 +1172,10 @@ export class ConstraintSolver {
 
       coverageOrder.forEach((t) => {
         if ((weekCount[t.id] || 0) > 0) return;
-        const candidates = weekSlots.filter((s) => !slotTeacher[s.key] && canAssign(t, s));
+        let candidates = weekSlots.filter((s) => !slotTeacher[s.key] && canAssign(t, s));
+        if (candidates.length === 0 && availableDayCount(t) <= 1) {
+          candidates = weekSlots.filter((s) => !slotTeacher[s.key] && canAssign(t, s, { ignoreAreaRotation: true }));
+        }
         if (candidates.length === 0) return;
         candidates.sort(
           (x, y) =>
@@ -1120,7 +1233,7 @@ export class ConstraintSolver {
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) => {
-            const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+            const rankDiff = doubleDutyCompare(a, b);
             if (rankDiff !== 0) return rankDiff;
 
             const remDiff = remainingQuota(b) - remainingQuota(a);
@@ -1149,7 +1262,7 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) => {
-              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+              const rankDiff = doubleDutyCompare(a, b);
               if (rankDiff !== 0) return rankDiff;
               return (
                 remainingQuota(b) - remainingQuota(a) ||
@@ -1175,7 +1288,7 @@ export class ConstraintSolver {
           if (candidates.length === 0) return;
           candidates.sort(
             (a, b) => {
-              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+              const rankDiff = doubleDutyCompare(a, b);
               if (rankDiff !== 0) return rankDiff;
               return (
                 getDayPairScore(b, slot) - getDayPairScore(a, slot) ||
@@ -1191,21 +1304,21 @@ export class ConstraintSolver {
 
       // FAZ 4 — SON ÇARE (BOŞ YUVA KESİNLİKLE BIRAKILMAZ):
       // Gün aralığı ve aynı-alan tekrarı tercihi esnetilir; birim izolasyonu ve Pzt+Cuma yasağı korunur.
+      // KISITLI GÜN kuralı önce korunur; hiç aday kalmazsa son çare olarak esnetilir ve RAPORLANIR.
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
-          const candidates = validTeachers.filter((t) =>
-            canAssign(t, slot, {
-              ignoreLimit: true,
-              ignoreJoker: true,
-              ignoreGap: true,
-              allowRepeatArea: true,
-            })
-          );
-          if (candidates.length === 0) return;
+          const strict = { ignoreLimit: true, ignoreJoker: true, ignoreGap: true, allowRepeatArea: true };
+          let candidates = validTeachers.filter((t) => canAssign(t, slot, strict));
+          let lastResort = false;
+          if (candidates.length === 0) {
+            candidates = validTeachers.filter((t) => canAssign(t, slot, { ...strict, allowRestrictedFirst: true }));
+            if (candidates.length === 0) return;
+            lastResort = true;
+          }
           candidates.sort(
             (a, b) => {
-              const rankDiff = doubleDutyRank(a) - doubleDutyRank(b);
+              const rankDiff = doubleDutyCompare(a, b);
               if (rankDiff !== 0) return rankDiff;
               return (
                 remainingQuota(b) - remainingQuota(a) ||
@@ -1214,7 +1327,11 @@ export class ConstraintSolver {
               );
             }
           );
-          assign(candidates[0], slot);
+          const chosen = candidates[0];
+          if (lastResort && (weekCount[chosen.id] || 0) === 0 && dayAvailabilityOf(chosen, slot.dayOfWeek) === 'restricted') {
+            restrictedResortSlots.add(slot.key);
+          }
+          assign(chosen, slot);
           forcedSlots.add(slot.key);
         });
 
@@ -1223,22 +1340,25 @@ export class ConstraintSolver {
       weekSlots
         .filter((s) => !slotTeacher[s.key])
         .forEach((slot) => {
-          const candidates = validTeachers.filter((t) =>
-            canAssign(t, slot, {
-              ignoreLimit: true,
-              ignoreJoker: true,
-              ignoreGap: true,
-              allowRepeatArea: true,
-            })
-          );
-          if (candidates.length === 0) return;
+          const strict = { ignoreLimit: true, ignoreJoker: true, ignoreGap: true, allowRepeatArea: true };
+          let candidates = validTeachers.filter((t) => canAssign(t, slot, strict));
+          let lastResort = false;
+          if (candidates.length === 0) {
+            candidates = validTeachers.filter((t) => canAssign(t, slot, { ...strict, allowRestrictedFirst: true }));
+            if (candidates.length === 0) return;
+            lastResort = true;
+          }
           candidates.sort(
             (a, b) =>
-              doubleDutyRank(a) - doubleDutyRank(b) ||
+              doubleDutyCompare(a, b) ||
               remainingQuota(b) - remainingQuota(a) ||
               dayDistanceTo(b, slot) - dayDistanceTo(a, slot)
           );
-          assign(candidates[0], slot);
+          const chosen = candidates[0];
+          if (lastResort && (weekCount[chosen.id] || 0) === 0 && dayAvailabilityOf(chosen, slot.dayOfWeek) === 'restricted') {
+            restrictedResortSlots.add(slot.key);
+          }
+          assign(chosen, slot);
           forcedSlots.add(slot.key);
         });
     });
@@ -1265,6 +1385,8 @@ export class ConstraintSolver {
             ? 'Kilitli görev korundu: bu nöbet tutulduğu için yeniden planlamada değiştirilmedi.'
             : repeatAreaSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; bu birimde haftalık yuva sayısı kadroyu aştığı için aynı alana ikinci kez yazıldı (zorunlu tekrar — boş yuva bırakılmadı).`
+            : restrictedResortSlots.has(slot.key)
+            ? `${slot.area.name} nöbeti; öğretmenin bu haftaki tek nöbeti kısıtlı görünen güne düştü. Boş yuva kalmaması için son çare olarak yazıldı (kadro/uygunluk yetersizliği).`
             : fixedAreaSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; bu alana kalıcı (sabit) olarak atanmış öğretmen olduğu için yazıldı.`
             : forcedSlots.has(slot.key)
@@ -1272,9 +1394,11 @@ export class ConstraintSolver {
             : borrowedSlots.has(slot.key)
             ? `${slot.area.name} nöbeti; kapasite dengelemesi (adalet) için farklı bloktan destek olarak atandı.`
             : `${slot.area.name} nöbeti; haftalık kapsama ve dönerli rotasyon dengesiyle atandı.`,
-          conflictLevel: repeatAreaSlots.has(slot.key) || rotationBrokenSlots.has(slot.key) ? 'warning' : 'none',
+          conflictLevel: repeatAreaSlots.has(slot.key) || rotationBrokenSlots.has(slot.key) || restrictedResortSlots.has(slot.key) ? 'warning' : 'none',
           conflictReason: repeatAreaSlots.has(slot.key)
             ? 'Aynı hafta aynı alana ikinci nöbet: bu birimde kadro, haftalık yuva sayısını karşılamıyor.'
+            : restrictedResortSlots.has(slot.key)
+            ? 'Kısıtlı gün istisnası: bu öğretmenin bu haftaki tek nöbeti kısıtlı görünen güne düştü (boş yuva bırakmamak için son çare).'
             : rotationBrokenSlots.has(slot.key)
             ? 'Dönerli rotasyon korunamadı: bu öğretmenin uygun günleri kısıtlı olduğu için aynı alana üst üste yazıldı.'
             : undefined,
@@ -1320,6 +1444,22 @@ export class ConstraintSolver {
       };
     });
 
+    /** KISITLI GÜN KURALI (dengeleme/takas yolları): öğretmenin aynı haftada (devredilen
+     *  görev hariç) başka nöbeti yoksa bu görev bir İLK nöbettir ve kısıtlı güne geçmez. */
+    const hasOtherDutySameWeek = (
+      teacherId: string,
+      dateStr: string,
+      list: DutyAssignment[],
+      excludeId?: string
+    ): boolean => {
+      const key = (d: string) => {
+        const dt = new Date(d + 'T00:00:00');
+        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+      };
+      const wk = key(dateStr);
+      return list.some((x) => x.teacherId === teacherId && x.id !== excludeId && key(x.date) === wk);
+    };
+
     // --- HAFTA İÇİ KOTA DENGELEME (ADALET 1. KURAL) ---
     // Blok yapısı yüzünden bir blokta yığılan fazla nöbetler, yükü az olan öğretmenlere devredilir.
     // Böylece bir öğretmene 7-8 nöbet yıkılmaz; dönem yükü eşitlenir.
@@ -1332,6 +1472,8 @@ export class ConstraintSolver {
       if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
       if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
       if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+      // KISITLI GÜN: tek nöbet kısıtlı güne devredilemez
+      if (dayAvailabilityOf(t, a.dayOfWeek) === 'restricted' && (counts[t.id] || 0) === 0) return false;
       // JOKER: o hafta dinlenen öğretmene dengeleme sırasında da görev devredilmez
       if (jokerByWeek[`${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`] === t.id) {
         return false;
@@ -1397,8 +1539,19 @@ export class ConstraintSolver {
         if (!lo) break;
         if ((counts[hi.id] || 0) - (counts[lo.id] || 0) < 2) break;
 
+        const donorHasAvailableLeft = (donorId: string, removedId: string): boolean => {
+          const remaining = list.filter((x) => x.teacherId === donorId && x.id !== removedId);
+          if (remaining.length === 0) return true;
+          return remaining.some((x) => dayAvailabilityOf(hi, x.dayOfWeek) === 'available');
+        };
         const movable = list
-          .filter((a) => a.teacherId === hi.id && !a.isLocked && canTakeForWeek(lo, a, list, counts))
+          .filter(
+            (a) =>
+              a.teacherId === hi.id &&
+              !a.isLocked &&
+              donorHasAvailableLeft(hi.id, a.id) &&
+              canTakeForWeek(lo, a, list, counts)
+          )
           .sort((x, y) => (y.areaDifficulty || 1) - (x.areaDifficulty || 1));
         const target = movable[0];
         if (!target) break;
@@ -1488,6 +1641,7 @@ export class ConstraintSolver {
         if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
         if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+        if (dayAvailabilityOf(t, a.dayOfWeek) === 'restricted' && !hasOtherDutySameWeek(t.id, a.date, assignments, a.id)) return false;
         if (!area?.isShared && !isMatchingBlock(t, aBlock)) return false;
         if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
         // DÖNERLİ ROTASYON: üst üste aynı alana yazılmaz (bu geçişte elenir, son çare 2. geçişte esner)
@@ -1526,6 +1680,7 @@ export class ConstraintSolver {
           if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
           if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
           if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+          if (dayAvailabilityOf(t, a.dayOfWeek) === 'restricted' && !hasOtherDutySameWeek(t.id, a.date, assignments, a.id)) return false;
           if (!area?.isShared && !isMatchingBlock(t, aBlock)) return false;
           if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
           const monFri = assignments.some((x) => {
@@ -1590,6 +1745,7 @@ export class ConstraintSolver {
         if (isExemptOnDay(t, a.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => a.date >= l.startDate && a.date <= l.endDate)) return false;
         if (t.availability?.[a.dayOfWeek] === 'unavailable') return false;
+        if (dayAvailabilityOf(t, a.dayOfWeek) === 'restricted' && !hasOtherDutySameWeek(t.id, a.date, assignments, a.id)) return false;
         if (jokerByWeek[weekKeyOf(a.date)] === t.id) return false;
         const hasHistory = (datesByTeacher[t.id] || []).length > 0;
         if (hasHistory && t.doubleDutyExempt) return false;
@@ -1658,7 +1814,13 @@ export class ConstraintSolver {
                   !x.isLocked &&
                   !x.manuallyCleared &&
                   !usedDonorSlots.has(x.id) &&
-                  (weekCounts[x.teacherId as string] || 0) >= 2
+                  (weekCounts[x.teacherId as string] || 0) >= 2 &&
+                  (() => {
+                    const donorTeacher = validTeachers.find((vt) => vt.id === x.teacherId);
+                    if (!donorTeacher) return true;
+                    const rem = weekAssignments.filter((y) => y.teacherId === x.teacherId && y.id !== x.id);
+                    return rem.length === 0 || rem.some((y) => dayAvailabilityOf(donorTeacher, y.dayOfWeek) === 'available');
+                  })()
               )
               .sort((a, b) => (b.areaDifficulty || 1) - (a.areaDifficulty || 1))
               .find((x) => canTakeSlot(t, x));
@@ -1776,6 +1938,11 @@ export class ConstraintSolver {
         if (isExemptOnDay(t, incoming.dayOfWeek).exempt) return false;
         if (t.leaves?.some((l) => incoming.date >= l.startDate && incoming.date <= l.endDate)) return false;
         if (t.availability?.[incoming.dayOfWeek] === 'unavailable') return false;
+        if (
+          dayAvailabilityOf(t, incoming.dayOfWeek) === 'restricted' &&
+          !hasOtherDutySameWeek(t.id, incoming.date, list, outgoing.id)
+        )
+          return false;
         if (jokerByWeek[weekKeyOf(incoming.date)] === t.id) return false;
         const incomingWeek = weekKeyOf(incoming.date);
 
@@ -1975,6 +2142,15 @@ export class ConstraintSolver {
 
     const fairnessScore = FairnessCalculator.calculate(assignments, teachers, areas);
 
+    /** DÜRÜST BİLDİRİM: çift nöbet döngüsünün işleyemediği birimler ve kısıtlı gün istisnaları
+     *  kullanıcıdan gizlenmez (AGENTS.md: halüsinasyon/hile yok, gerçek neyse o). */
+    const structuralWarnings: string[] = [...forcedDoubleBlocks];
+    if (restrictedResortSlots.size > 0) {
+      structuralWarnings.push(
+        `${restrictedResortSlots.size} nöbet, öğretmenin bu haftaki tek nöbeti olduğu halde kısıtlı görünen güne düştü; boş yuva kalmaması için son çare olarak yazıldı.`
+      );
+    }
+
     return {
       id: generateId(),
       title: options.title,
@@ -1985,6 +2161,7 @@ export class ConstraintSolver {
       status: 'draft',
       assignments,
       fairnessScore,
+      ...(structuralWarnings.length > 0 ? { alternativeWarning: structuralWarnings.join(' ') } : {}),
       versions: [
         {
           version: 1,
