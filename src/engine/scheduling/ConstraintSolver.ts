@@ -738,12 +738,26 @@ export class ConstraintSolver {
         wkIdx > 0 ? weekKeys[wkIdx - 1] : undefined;
       if (!prevWeekKey && wkIdx === 0) {
         // Geçmiş planlardan yüklenen en son çift nöbet haftasını sanal önceki hafta olarak kullan
-        const pastLastWeeks = Object.values(doubleDutyLastWeek);
+        const pastLastWeeks = Object.values(doubleDutyLastWeek).filter(Boolean).sort();
         if (pastLastWeeks.length > 0) {
-          // Hepsinin aynı (geçmiş planın son haftası) olması beklenir; herhangi birini al
-          prevWeekKey = pastLastWeeks[0];
+          prevWeekKey = pastLastWeeks[pastLastWeeks.length - 1];
         }
       }
+      const isDoubledPrevWeek = (t: Teacher): boolean => {
+        if (monFriExempt.has(t.id)) return false;
+        if (prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey) return true;
+        if (wkIdx === 0) {
+          const ld = lastDoubleDate[t.id] || t.lastDoubleDutyDate;
+          if (ld && options.startDate) {
+            const diffDays = Math.round(
+              (new Date(options.startDate + 'T00:00:00').getTime() - new Date(ld + 'T00:00:00').getTime()) /
+                86400000
+            );
+            if (diffDays > 0 && diffDays <= 7) return true;
+          }
+        }
+        return false;
+      };
       /**
        * ÇİFT NÖBET DÖNERLİ SIRA (ADALET 2. KURAL)
        * -----------------------------------------
@@ -769,8 +783,7 @@ export class ConstraintSolver {
        *  7) İlkokul hiyerarşisi 4 → 1
        */
       const doubleDutyKeys = (t: Teacher): number[] => {
-        const doubledLastWeek =
-          !monFriExempt.has(t.id) && !!prevWeekKey && doubleDutyLastWeek[t.id] === prevWeekKey ? 1 : 0;
+        const doubledLastWeek = isDoubledPrevWeek(t) ? 1 : 0;
         const lastDouble = lastDoubleDate[t.id] || t.lastDoubleDutyDate;
         const fifoKey = lastDouble ? Math.round(new Date(lastDouble + 'T00:00:00').getTime() / 86400000) : -1;
         return [
@@ -1044,7 +1057,7 @@ export class ConstraintSolver {
 
         // Çift nöbet adaylarını FIFO ve kural sırasına göre diz
         const candidates = blkTeachers
-          .filter((t) => canTakeDouble(t) && (doubleDutyLastWeek[t.id] !== prevWeekKey) && (weekCount[t.id] || 0) === 0)
+          .filter((t) => canTakeDouble(t) && !isDoubledPrevWeek(t) && (weekCount[t.id] || 0) === 0)
           .sort((a, b) => doubleDutyCompare(a, b));
 
         const targetDoubles = candidates.slice(0, neededDoubles);

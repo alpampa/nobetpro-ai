@@ -1153,6 +1153,21 @@ export function repairPlanRotations(
   // G9: Önceki onaylı planların son haftasında çift nöbet tutmuş öğretmenleri tespit et.
   // Bu set, repairWeeklyCoverage içinde ilk haftada çift nöbet hedef seçimini kısıtlar.
   const prevPlanDoubleTeachers = new Set<string>();
+  if (plan.assignments.length > 0) {
+    const planFirstDate = plan.assignments
+      .map((a) => a.date)
+      .filter(Boolean)
+      .sort()[0];
+    if (planFirstDate) {
+      const firstMs = dateMs(planFirstDate);
+      teachers.forEach((t) => {
+        if (t.lastDoubleDutyDate) {
+          const diffDays = Math.round((firstMs - dateMs(t.lastDoubleDutyDate)) / DAY_MS);
+          if (diffDays > 0 && diffDays <= 7) prevPlanDoubleTeachers.add(t.id);
+        }
+      });
+    }
+  }
   if (savedPlans && savedPlans.length > 0 && plan.assignments.length > 0) {
     const planFirstDate = plan.assignments
       .map((a) => a.date)
