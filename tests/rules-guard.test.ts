@@ -1219,19 +1219,21 @@ const canTakeDouble = (t: Teacher): boolean => {
       mkArea('g24-a2', 'İlkokul', '1. ve 2. Kat'),
     ];
     const g24Teachers = [
-      { id: 'g24-t1', name: '1A', grade: 1, past: 13 },
-      { id: 'g24-t2', name: '2A', grade: 2, past: 13 },
-      { id: 'g24-t3', name: '2B', grade: 2, past: 14 },
-      { id: 'g24-t4', name: '3A', grade: 3, past: 14 },
-      { id: 'g24-t5', name: '3B', grade: 3, past: 14 },
-      { id: 'g24-t6', name: '4A', grade: 4, past: 13 },
-      { id: 'g24-t7', name: '4B', grade: 4, past: 14 },
+      { id: 'g24-t1', name: 'Pınar Ece', grade: 1, past: 13, pd: 3, lastD: '2026-11-12' },
+      { id: 'g24-t2', name: 'Filiz', grade: 2, past: 13, pd: 3, lastD: '2026-11-05' },
+      { id: 'g24-t3', name: 'Özlem', grade: 2, past: 14, pd: 4, lastD: '2026-11-26' },
+      { id: 'g24-t4', name: 'Çiğdem', grade: 3, past: 14, pd: 4, lastD: '2026-11-27' },
+      { id: 'g24-t5', name: 'Mehri', grade: 3, past: 14, pd: 4, lastD: '2026-11-26' },
+      { id: 'g24-t6', name: 'Tülay', grade: 4, past: 13, pd: 3, lastD: '2026-11-13' },
+      { id: 'g24-t7', name: 'Nurseven', grade: 4, past: 14, pd: 4, lastD: '2026-11-13' },
     ].map((item, idx) => {
       const t = mkT(300 + idx, [], 2, 'İlkokul');
       t.id = item.id;
       t.name = item.name;
       t.sinifSube = `${item.grade}/A`;
       t.totalPastDuties = item.past;
+      t.totalPastDoubleDuties = item.pd;
+      t.lastDoubleDutyDate = item.lastD;
       if (item.grade === 4) {
         t.availability = {
           1: 'available',
@@ -1244,10 +1246,39 @@ const canTakeDouble = (t: Teacher): boolean => {
       return t;
     });
     const g24Cal = [
-      { id: 'g24-hol', date: '2027-01-01', endDate: '2027-01-01', name: 'Yılbaşı', type: 'official_holiday' as const },
+      {
+        id: 'g24-hol',
+        startDate: '2027-01-01',
+        endDate: '2027-01-01',
+        title: 'Yılbaşı',
+        type: 'holiday' as const,
+        isNoDutyDay: true,
+      },
     ];
+    // Kasım son haftası onaylı plan: Özlem, Mehri, Çiğdem çift nöbet tutmuştu
+    const g24PrevPlan: DutyPlan = {
+      id: 'g24-prev',
+      title: 'Kasım',
+      startDate: '2026-11-23',
+      endDate: '2026-11-27',
+      createdAt: '2026-11-01T00:00:00Z',
+      status: 'published',
+      assignments: [
+        { id: 'p1', slotId: 's1', date: '2026-11-23', dayOfWeek: 1, dayName: 'Pazartesi', areaId: 'g24-a1', areaName: 'Bahçe', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t6', teacherName: 'Tülay', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p2', slotId: 's2', date: '2026-11-23', dayOfWeek: 1, dayName: 'Pazartesi', areaId: 'g24-a2', areaName: 'Kat', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t7', teacherName: 'Nurseven', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p3', slotId: 's3', date: '2026-11-24', dayOfWeek: 2, dayName: 'Salı', areaId: 'g24-a1', areaName: 'Bahçe', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t3', teacherName: 'Özlem', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p4', slotId: 's4', date: '2026-11-24', dayOfWeek: 2, dayName: 'Salı', areaId: 'g24-a2', areaName: 'Kat', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t5', teacherName: 'Mehri', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p5', slotId: 's5', date: '2026-11-25', dayOfWeek: 3, dayName: 'Çarşamba', areaId: 'g24-a1', areaName: 'Bahçe', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t4', teacherName: 'Çiğdem', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p6', slotId: 's6', date: '2026-11-25', dayOfWeek: 3, dayName: 'Çarşamba', areaId: 'g24-a2', areaName: 'Kat', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t1', teacherName: 'Pınar Ece', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p7', slotId: 's7', date: '2026-11-26', dayOfWeek: 4, dayName: 'Perşembe', areaId: 'g24-a1', areaName: 'Bahçe', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t3', teacherName: 'Özlem', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p8', slotId: 's8', date: '2026-11-26', dayOfWeek: 4, dayName: 'Perşembe', areaId: 'g24-a2', areaName: 'Kat', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t5', teacherName: 'Mehri', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p9', slotId: 's9', date: '2026-11-27', dayOfWeek: 5, dayName: 'Cuma', areaId: 'g24-a1', areaName: 'Bahçe', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t4', teacherName: 'Çiğdem', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+        { id: 'p10', slotId: 's10', date: '2026-11-27', dayOfWeek: 5, dayName: 'Cuma', areaId: 'g24-a2', areaName: 'Kat', areaBlock: 'İlkokul', areaDifficulty: 3, teacherId: 'g24-t2', teacherName: 'Filiz', teacherRole: 'Öğretmen', conflictLevel: 'none', explanation: '' },
+      ],
+      versions: [],
+    };
     const g24Plan = AssignmentOptimizer.generatePlan(
-      { title: 'g24', startDate: '2026-11-30', endDate: '2027-01-01', includeWeekends: false },
+      { title: 'g24', startDate: '2026-11-30', endDate: '2027-01-01', includeWeekends: false, savedPlans: [g24PrevPlan] },
       structuredClone(g24Teachers),
       g24Areas,
       g24Cal,
@@ -1288,7 +1319,21 @@ const canTakeDouble = (t: Teacher): boolean => {
       'G24',
       '7 öğretmenli Aralık senaryosu (2x 4. sınıf Pzt+Çar kısıtlı): 0 nöbet yok, üst üste çift yok, ardışık yok',
       g24Problems.length === 0,
-      g24Problems.length === 0 ? ['5 hafta boyunca tüm kurallar temiz'] : g24Problems
+      g24Problems.length === 0
+        ? ['5 hafta boyunca tüm kurallar temiz']
+        : [
+            ...g24Problems,
+            ...weeks24.map((wk) => {
+              const summary = g24Teachers
+                .map((t) => `${t.name}:${g24Plan.assignments.filter((a) => a.teacherId === t.id && localWk(a.date) === wk).length}`)
+                .join(' ');
+              return `${wk} => ${summary}`;
+            }),
+            `W4_SLOTS => ${g24Plan.assignments
+              .filter((a) => localWk(a.date) === weeks24[3])
+              .map((a) => `${a.dayOfWeek}:${a.areaName}:${a.teacherName}`)
+              .join(' | ')}`,
+          ]
     );
   }
 }

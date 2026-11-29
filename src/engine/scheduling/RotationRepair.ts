@@ -126,7 +126,7 @@ function repairWeeklyCoverage(
   teachers: Teacher[],
   teacherMap: Map<string, Teacher>,
   teacherBlockOf: (id: string) => string,
-  canTeacherTake: (id: string, target: DutyAssignment) => boolean,
+  canTeacherTake: (id: string, target: DutyAssignment, excludeId?: string) => boolean,
   teacherScore: (id: string) => number,
   /** Önceki onaylı planın son haftasında çift nöbet tutmuş öğretmen ID'leri (G9 için) */
   prevPlanDoubleTeachers?: Set<string>
@@ -313,7 +313,7 @@ function repairPeriodDutyBalance(
   teachers: Teacher[],
   teacherMap: Map<string, Teacher>,
   teacherBlockOf: (id: string) => string,
-  canTeacherTake: (teacherId: string, a: DutyAssignment) => boolean,
+  canTeacherTake: (teacherId: string, a: DutyAssignment, excludeId?: string) => boolean,
   baseScore: (tId: string, currentDuties: DutyAssignment[]) => number
 ): number {
   if (!teachers.some((t) => (t.totalPastDuties || 0) > 0)) return 0;
@@ -387,10 +387,27 @@ function repairPeriodDutyBalance(
         const blockAssignments = assignments.filter((a) => teacherBlockOf(a.teacherId || '') === block);
         const maxAllowedInPlan = Math.ceil(blockAssignments.length / blockStaff.length);
 
+        const wkIdxB = weekKeys.indexOf(wk);
+        const hasAdjDouble = (id: string): boolean => {
+          if (wkIdxB > 0) {
+            const pWk = weekKeys[wkIdxB - 1];
+            if (assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === pWk).length >= 2)
+              return true;
+          }
+          if (wkIdxB + 1 < weekKeys.length) {
+            const nWk = weekKeys[wkIdxB + 1];
+            if (assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === nWk).length >= 2)
+              return true;
+          }
+          return false;
+        };
+
         const needyInWeek = underTeachers
           .filter((t) => weekOf(t.id).length === 1 && !t.doubleDutyExempt)
           .filter((t) => assignments.filter((a) => a.teacherId === t.id).length < maxAllowedInPlan)
           .sort((a, b) => {
+            const adjDiff = (hasAdjDouble(a.id) ? 1 : 0) - (hasAdjDouble(b.id) ? 1 : 0);
+            if (adjDiff !== 0) return adjDiff;
             const cntA = assignments.filter((x) => x.teacherId === a.id).length;
             const cntB = assignments.filter((x) => x.teacherId === b.id).length;
             return cntA - cntB;
@@ -405,8 +422,8 @@ function repairPeriodDutyBalance(
           const targets: string[] = [];
 
           const canTakeWithoutHardViolation = (curId: string, d: DutyAssignment): boolean => {
-            if (!canTeacherTake(curId, d)) return false;
             const givenAwayId = parent.get(curId)?.assignment.id;
+            if (!canTeacherTake(curId, d, givenAwayId)) return false;
             const dMs = dateMs(d.date);
             const mine = assignments.filter(
               (x) =>
@@ -1017,7 +1034,7 @@ export function repairPlanRotations(
   const teacherScore = (id: string): number => baseScore(id) + areaRotationScore(id);
 
   /** `id` öğretmeni `target` nöbetini devralabilir mi? (kural kontrolü) */
-  const canTeacherTake = (id: string, target: DutyAssignment): boolean => {
+  const canTeacherTake = (id: string, target: DutyAssignment, excludeId?: string): boolean => {
     const t = teacherMap.get(id);
     if (!t) return false;
     const area = areaMap.get(target.areaId);
@@ -1034,7 +1051,11 @@ export function repairPlanRotations(
     if (dayAvailabilityOf(t, target.dayOfWeek) === 'restricted') {
       const wk = weekKeyOf(target.date);
       const otherWeek = assignments.filter(
-        (x) => x.teacherId === id && x.id !== target.id && weekKeyOf(x.date) === wk
+        (x) =>
+          x.teacherId === id &&
+          x.id !== target.id &&
+          x.id !== excludeId &&
+          weekKeyOf(x.date) === wk
       );
       if (!otherWeek.some((x) => dayAvailabilityOf(t, x.dayOfWeek) === 'available')) return false;
     }
@@ -1261,8 +1282,8 @@ export function repairPlanRotations(
           // Yalnızca aynı birim içinde takas
           if (teacherBlock(aTeacher) !== teacherBlock(bTeacher)) continue;
 
-          if (!canTeacherTake(badId, b)) continue;
-          if (!canTeacherTake(otherId, a)) continue;
+          if (!canTeacherTake(badId, b, a.id)) continue;
+          if (!canTeacherTake(otherId, a, b.id)) continue;
 
           const before = teacherScore(badId) + teacherScore(otherId);
 
@@ -1345,9 +1366,9 @@ export function repairPlanRotations(
               );
             if (dayBusy(uId, d.date) || dayBusy(vId, e.date) || dayBusy(badId, f.date)) continue;
 
-            if (!canTeacherTake(uId, d)) continue;
-            if (!canTeacherTake(vId, e)) continue;
-            if (!canTeacherTake(badId, f)) continue;
+            if (!canTeacherTake(uId, d, e.id)) continue;
+            if (!canTeacherTake(vId, e, f.id)) continue;
+            if (!canTeacherTake(badId, f, d.id)) continue;
 
             const before = teacherScore(badId) + teacherScore(uId) + teacherScore(vId);
 
@@ -1430,10 +1451,29 @@ export function repairPlanRotations(
           return c;
         };
 
+        const allWksSorted = Array.from(
+          new Set(assignments.map((a) => (a.date ? weekKeyOf(a.date) : '')).filter(Boolean))
+        ).sort();
+        const wkIdxNow = allWksSorted.indexOf(wk);
+        const hasAdjacentDouble = (tid: string): boolean => {
+          if (wkIdxNow === 0 && prevPlanDoubleTeachers?.has(tid)) return true;
+          if (wkIdxNow > 0) {
+            const pWk = allWksSorted[wkIdxNow - 1];
+            if (assignments.filter((a) => a.teacherId === tid && weekKeyOf(a.date) === pWk).length >= 2)
+              return true;
+          }
+          if (wkIdxNow >= 0 && wkIdxNow + 1 < allWksSorted.length) {
+            const nWk = allWksSorted[wkIdxNow + 1];
+            if (assignments.filter((a) => a.teacherId === tid && weekKeyOf(a.date) === nWk).length >= 2)
+              return true;
+          }
+          return false;
+        };
+
         // Alıcı adayları: aynı hafta TAM 1 nöbeti olan ve aynı birimde olan öğretmenler.
         // Adalet sırası: en az çift nöbet → en az toplam nöbet → isim.
         const recipients = Array.from(counts.keys())
-          .filter((id) => id !== badId && (counts.get(id) || 0) === 1)
+          .filter((id) => id !== badId && (counts.get(id) || 0) === 1 && !hasAdjacentDouble(id))
           .filter((id) => {
             const t = teacherMap.get(id);
             return !!t && teacherBlock(t) === badBlock;
@@ -1603,7 +1643,7 @@ export function repairPlanRotations(
       const tA = teacherMap.get(b.teacherId as string);
       const tB = teacherMap.get(a.teacherId as string);
       if (!tA || !tB) return false;
-      if (!canTeacherTake(tA.id, a) || !canTeacherTake(tB.id, b)) return false;
+      if (!canTeacherTake(tA.id, a, b.id) || !canTeacherTake(tB.id, b, a.id)) return false;
       const list = blockDutiesOf(block);
       if (!spacingOk(tA.id, a, list) || !spacingOk(tB.id, b, list)) return false;
       if (assignments.some((x) => x.teacherId === tA.id && x.date === a.date && x.id !== a.id))
@@ -1649,6 +1689,7 @@ export function repairPlanRotations(
                 for (const d of wl.filter((x) => x.teacherId === donorId)) {
                   if (assignments.some((x) => x.teacherId === tId && x.date === d.date && x.id !== d.id))
                     continue;
+                  if (!donorKeepsAvailable(donorId, d)) continue;
                   if (!canTeacherTake(tId, d)) continue;
                   if (createsConsecutiveDouble(tId, d)) continue;
                   if (createsUnfairSpreadInBlock(tId, donorId, block, 2)) continue;
@@ -1691,7 +1732,9 @@ export function repairPlanRotations(
                   )
                 )
                   continue;
+                if (!donorKeepsAvailable(tId, d)) continue;
                 if (!canTeacherTake(uId, d)) continue;
+                if (createsConsecutiveDouble(uId, d)) continue;
                 if (createsConsecutiveDouble(uId, d)) continue;
                 if (createsUnfairSpreadInBlock(uId, tId, block, 2)) continue;
                 out.push({ toId: uId, d });
@@ -1822,6 +1865,7 @@ export function repairPlanRotations(
     const d = donorDuties[Math.floor(rng() * donorDuties.length)];
     if (!d) return;
     if (assignments.some((x) => x.teacherId === tId && x.date === d.date && x.id !== d.id)) return;
+    if (!donorKeepsAvailable(donorId, d)) return;
     if (!canTeacherTake(tId, d)) return;
     if (!spacingOk(tId, d, duties)) return;
     if (createsUnfairSpreadInBlock(tId, donorId, block, 2)) return;
@@ -1885,6 +1929,7 @@ export function repairPlanRotations(
             if (pastDoubleRec === pastDoubleDonor && fifoRankOf(uId) > fifoRankOf(donorId) && fifoRankOf(donorId) > 0) continue;
             if (assignments.some((x) => x.teacherId === uId && x.date === d.date && x.id !== d.id))
               continue;
+            if (!donorKeepsAvailable(donorId, d)) continue;
             if (!canTeacherTake(uId, d)) continue;
 
             const snap = snapshot(d);
@@ -1917,8 +1962,8 @@ export function repairPlanRotations(
               continue;
             if (assignments.some((x) => x.teacherId === b.teacherId && x.date === a.date && x.id !== a.id))
               continue;
-            if (!canTeacherTake(a.teacherId, b)) continue;
-            if (!canTeacherTake(b.teacherId, a)) continue;
+            if (!canTeacherTake(a.teacherId, b, a.id)) continue;
+            if (!canTeacherTake(b.teacherId, a, b.id)) continue;
 
             const snapA = snapshot(a);
             const snapB = snapshot(b);
@@ -2049,6 +2094,10 @@ export function repairPlanRotations(
           if ((areasPerBlock.get(block)?.size || 0) < 2) continue; // tek alanlı birim: zorunlu
 
           // Alıcı: aynı birim, bu hafta TAM 1 nöbeti olan, geçen/gelecek hafta çift nöbeti olmayan
+          const badCount = doubleTotal.get(badId) || 0;
+          const isConsecutive = prevDoubled.has(badId);
+          const tooMany = badCount >= blockMinDouble(block) + 2;
+
           const recipients = Array.from(
             new Set(
               assignments
@@ -2062,18 +2111,18 @@ export function repairPlanRotations(
               if (!t || teacherBlock(t) !== block) return false;
               if (!canTakeDouble(t)) return false;
               if (prevDoubled.has(id) || nextDoubled.has(id)) return false;
-              // FIFO: birimde hiç çift nöbet almamış biri varken veya bu planda henüz çift nöbet almamış varken ikinci tur verilmez.
-              if (staffWithoutDouble(block, wk) && (lastDoubleSeen.has(id) || doubledBefore(id, wk)))
-                return false;
-              if (staffWithoutDoubleInPlan(block) && (doubleTotal.get(id) || 0) > 0)
-                return false;
-              // FIFO ve Çift Nöbet Sırası Koruması:
-              // Alıcı, badId'den daha çok geçmiş çift nöbet tutmuşsa devralamaz
-              if ((t.totalPastDoubleDuties || 0) > (tBad.totalPastDoubleDuties || 0)) return false;
-              // Alıcı, badId'den daha yeni çift nöbet tutmuşsa (kuyrukta arkadaysa) devralamaz
-              if (fifoRankOf(id) > fifoRankOf(badId) && fifoRankOf(badId) > 0) return false;
-              // Kümülatif nöbet dengesini bozan devir yapılamaz
-              if (createsUnfairSpreadInBlock(id, badId, block)) return false;
+              // FIFO: üst üste çift nöbet (isConsecutive) veya aşırı yük (tooMany) yoksa
+              // geçmiş çift ve FIFO kuyruğu sıkı korunur.
+              if (!isConsecutive && !tooMany) {
+                if (staffWithoutDouble(block, wk) && (lastDoubleSeen.has(id) || doubledBefore(id, wk)))
+                  return false;
+                if (staffWithoutDoubleInPlan(block) && (doubleTotal.get(id) || 0) > 0)
+                  return false;
+                if ((t.totalPastDoubleDuties || 0) > (tBad.totalPastDoubleDuties || 0)) return false;
+                if (fifoRankOf(id) > fifoRankOf(badId) && fifoRankOf(badId) > 0) return false;
+              }
+              // Kümülatif nöbet dengesini bozan devir yapılamaz (üst üste çift nöbet onarımında esner)
+              if (createsUnfairSpreadInBlock(id, badId, block, isConsecutive ? 2 : 1)) return false;
               const cnt = assignments.filter(
                 (a) => a.teacherId === id && weekKeyOf(a.date) === wk
               ).length;
@@ -2102,10 +2151,6 @@ export function repairPlanRotations(
               }
               return 0;
             });
-
-          const badCount = doubleTotal.get(badId) || 0;
-          const isConsecutive = prevDoubled.has(badId);
-          const tooMany = badCount >= blockMinDouble(block) + 2;
 
           // Kuyruk sırası denetimi (FIFO): bu hafta çift nöbet sırası gelmiş daha eski bir öğretmen
           // varken badId sırayı atlayıp öne geçmişse devredilir.
@@ -2189,7 +2234,7 @@ export function repairPlanRotations(
             for (const uId of recipients) {
               const uTeacher = teacherMap.get(uId);
               if (!uTeacher) continue;
-              if (createsUnfairSpreadInBlock(uId, badId, block)) continue;
+              if (createsUnfairSpreadInBlock(uId, badId, block, isConsecutive ? 2 : 1)) continue;
               const uDuties = assignments.filter((a) => a.teacherId === uId && weekKeyOf(a.date) === wk && movable(a));
               if (uDuties.length !== 1) continue;
               const uDuty = uDuties[0];
@@ -2199,7 +2244,7 @@ export function repairPlanRotations(
                 const transferD = badDuties[1 - i];
                 if (!swapD || !transferD) continue;
 
-                if (!canTeacherTake(uId, swapD) || !canTeacherTake(badId, uDuty)) continue;
+                if (!canTeacherTake(uId, swapD, uDuty.id) || !canTeacherTake(badId, uDuty, swapD.id)) continue;
                 if (!canTeacherTake(uId, transferD)) continue;
 
                 const snapSwapD = snapshot(swapD);
@@ -2326,8 +2371,26 @@ export function repairPlanRotations(
           const repeats = Array.from(counts.entries())
             .filter(([id, c]) => c >= 2 && hadDouble.has(id))
             .map(([id]) => id);
+          const allWksR = Array.from(
+            new Set(assignments.map((a) => (a.date ? weekKeyOf(a.date) : '')).filter(Boolean))
+          ).sort();
+          const wkIdxR = allWksR.indexOf(wk);
+          const hasAdjR = (tid: string): boolean => {
+            if (wkIdxR === 0 && prevPlanDoubleTeachers?.has(tid)) return true;
+            if (wkIdxR > 0) {
+              const pWk = allWksR[wkIdxR - 1];
+              if (assignments.filter((a) => a.teacherId === tid && weekKeyOf(a.date) === pWk).length >= 2)
+                return true;
+            }
+            if (wkIdxR >= 0 && wkIdxR + 1 < allWksR.length) {
+              const nWk = allWksR[wkIdxR + 1];
+              if (assignments.filter((a) => a.teacherId === tid && weekKeyOf(a.date) === nWk).length >= 2)
+                return true;
+            }
+            return false;
+          };
           const uncovered = staff
-            .filter((t) => !hadDouble.has(t.id) && canTakeDouble(t))
+            .filter((t) => !hadDouble.has(t.id) && canTakeDouble(t) && !hasAdjR(t.id))
             .sort(
               (x, y) =>
                 (counts.get(x.id) || 0) - (counts.get(y.id) || 0) ||
@@ -2429,8 +2492,8 @@ export function repairPlanRotations(
           const bTeacher = teacherMap.get(otherId);
           if (!aTeacher || !bTeacher) continue;
           if (teacherBlock(aTeacher) !== teacherBlock(bTeacher)) continue;
-          if (!canTeacherTake(badId, b)) continue;
-          if (!canTeacherTake(otherId, a)) continue;
+          if (!canTeacherTake(badId, b, a.id)) continue;
+          if (!canTeacherTake(otherId, a, b.id)) continue;
 
           const before = teacherScore(badId) + teacherScore(otherId);
           const snapA = snapshot(a);
@@ -2973,6 +3036,18 @@ export function repairPlanRotations(
   });
 
   debugRot('5 güvenlik bekçisi');
+
+  // 5b) KAPSAMA SON KONTROLÜ: 5. güvenlik bekçisi veya önceki takaslar bir öğretmeni
+  //     haftalık 0 nöbette bıraktıysa, 2+ nöbetli aynı birim öğretmeninden devralarak kurtar.
+  repairWeeklyCoverage(
+    assignments,
+    teachers,
+    teacherMap,
+    teacherBlockOf,
+    canTeacherTake,
+    baseScore,
+    prevPlanDoubleTeachers
+  );
 
   // Haftalık limiti (zorunlu ek görev olarak) aşan atamaların açıklamasını senkron tut
   {
