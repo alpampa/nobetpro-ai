@@ -1246,6 +1246,9 @@ export class ConstraintSolver {
         if (candidates.length === 0) return;
         candidates.sort(
           (a, b) => {
+            const consecA = (weekCount[a.id] || 0) >= 1 && isDoubledPrevWeek(a) ? 1 : 0;
+            const consecB = (weekCount[b.id] || 0) >= 1 && isDoubledPrevWeek(b) ? 1 : 0;
+            if (consecA !== consecB) return consecA - consecB;
             const rankDiff = doubleDutyCompare(a, b);
             if (rankDiff !== 0) return rankDiff;
 

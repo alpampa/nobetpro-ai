@@ -405,7 +405,7 @@ function repairPeriodDutyBalance(
         };
 
         const needyInWeek = underTeachers
-          .filter((t) => weekOf(t.id).length === 1 && !t.doubleDutyExempt && !hasAdjDouble(t.id))
+          .filter((t) => weekOf(t.id).length === 1 && !t.doubleDutyExempt)
           .filter((t) => assignments.filter((a) => a.teacherId === t.id).length < maxAllowedInPlan)
           .sort((a, b) => {
             const adjDiff = (hasAdjDouble(a.id) ? 1 : 0) - (hasAdjDouble(b.id) ? 1 : 0);
@@ -1909,7 +1909,6 @@ export function repairPlanRotations(
     if (!d) return;
     if (assignments.some((x) => x.teacherId === tId && x.date === d.date && x.id !== d.id)) return;
     if (!donorKeepsAvailable(donorId, d)) return;
-    if (createsAdjacentDouble(tId, d)) return;
     if (!canTeacherTake(tId, d)) return;
     if (!spacingOk(tId, d, duties)) return;
     if (createsUnfairSpreadInBlock(tId, donorId, block, 2)) return;
@@ -1974,7 +1973,6 @@ export function repairPlanRotations(
             if (assignments.some((x) => x.teacherId === uId && x.date === d.date && x.id !== d.id))
               continue;
             if (!donorKeepsAvailable(donorId, d)) continue;
-            if (createsAdjacentDouble(uId, d)) continue;
             if (!canTeacherTake(uId, d)) continue;
 
             const snap = snapshot(d);
