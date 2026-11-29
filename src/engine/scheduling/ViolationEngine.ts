@@ -545,6 +545,55 @@ export class ViolationEngine {
           });
         });
       });
+
+      // 3e) ÇİFT NÖBET TUR ATLAMASI: herkes 1. turu tamamlamadan 2. tura geçilmemelidir.
+      const planDoublesByTeacher = new Map<string, number>();
+      doubledByWeek.forEach((set) => {
+        set.forEach((id) => planDoublesByTeacher.set(id, (planDoublesByTeacher.get(id) || 0) + 1));
+      });
+      const blocksChecked = new Set<string>();
+      teachers.forEach((t) => {
+        if (!t.active || t.role === 'Müdür Yardımcısı') return;
+        const block = this.blockOfTeacher(t);
+        if (blocksChecked.has(block)) return;
+        blocksChecked.add(block);
+        const blockAreas = areas.filter((x) => this.blockOfArea(x) === block);
+        if (blockAreas.length < 2) return;
+
+        const eligible = teachers.filter((x) => {
+          if (!x.active || x.role === 'Müdür Yardımcısı' || x.doubleDutyExempt) return false;
+          if (this.blockOfTeacher(x) !== block) return false;
+          const avail = [1, 2, 3, 4, 5].filter((d) => x.availability?.[d] !== 'unavailable');
+          for (let i = 0; i < avail.length; i += 1) {
+            for (let j = i + 1; j < avail.length; j += 1) {
+              const a = avail[i];
+              const b = avail[j];
+              if (b - a >= 2 && !(a === 1 && b === 5)) return true;
+            }
+          }
+          return false;
+        });
+        if (eligible.length < 2) return;
+
+        const totalDoubles = (x: Teacher) =>
+          (x.totalPastDoubleDuties || 0) + (planDoublesByTeacher.get(x.id) || 0);
+        const minD = Math.min(...eligible.map(totalDoubles));
+        const maxD = Math.max(...eligible.map(totalDoubles));
+        if (maxD - minD >= 2) {
+          const ahead = eligible.filter((x) => totalDoubles(x) === maxD).map((x) => x.name);
+          const behind = eligible.filter((x) => totalDoubles(x) === minD).map((x) => x.name);
+          violations.push({
+            id: `double-cycle-skip-${block}`,
+            severity: 'warning',
+            category: 'rotation',
+            title: 'Çift nöbet tur sırası atlaması',
+            detail: `${block} biriminde henüz çift nöbet turunu tamamlamayan öğretmenler (${behind.slice(0, 3).join(', ')}) varken ${ahead.slice(0, 3).join(', ')} fazla çift nöbet almış (${minD} ↔ ${maxD}).`,
+            scope: { areaName: block, teacherName: ahead.join(', ') },
+            suggestion:
+              'Fazla çift nöbeti, henüz çift nöbet almamış veya daha az almış uygun bir öğretmene devredin.',
+          });
+        }
+      });
     }
 
     // ------------------------------------------------------------------
