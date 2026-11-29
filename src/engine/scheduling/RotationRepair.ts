@@ -3094,6 +3094,82 @@ export function repairPlanRotations(
     prevPlanDoubleTeachers
   );
 
+  // 5c) SON ÇİFT NÖBET ROTASYONU KİLİDİ: hiçbir onarım adımı sonrası üst üste iki hafta
+  //     çift nöbet kalmamalı (alan rotasyonu gerekirse sonra realignTwoAreaBlocks ile onarılır).
+  {
+    const allWks5c = Array.from(
+      new Set(assignments.map((a) => (a.date ? weekKeyOf(a.date) : '')).filter(Boolean))
+    ).sort();
+    for (let pass = 0; pass < 3; pass += 1) {
+      let fixed5c = false;
+      for (let wi = 0; wi < allWks5c.length; wi += 1) {
+        const wk = allWks5c[wi];
+        const prevSet =
+          wi === 0
+            ? prevPlanDoubleTeachers
+            : new Set(
+                Array.from(
+                  assignments
+                    .filter((a) => weekKeyOf(a.date) === allWks5c[wi - 1] && a.teacherId)
+                    .reduce((m, a) => m.set(a.teacherId!, (m.get(a.teacherId!) || 0) + 1), new Map<string, number>())
+                    .entries()
+                )
+                  .filter(([, c]) => c >= 2)
+                  .map(([id]) => id)
+              );
+        const nextSet =
+          wi + 1 < allWks5c.length
+            ? new Set(
+                Array.from(
+                  assignments
+                    .filter((a) => weekKeyOf(a.date) === allWks5c[wi + 1] && a.teacherId)
+                    .reduce((m, a) => m.set(a.teacherId!, (m.get(a.teacherId!) || 0) + 1), new Map<string, number>())
+                    .entries()
+                )
+                  .filter(([, c]) => c >= 2)
+                  .map(([id]) => id)
+              )
+            : new Set<string>();
+
+        const wkDuties = assignments.filter((a) => weekKeyOf(a.date) === wk && a.teacherId);
+        const wkCounts = new Map<string, number>();
+        wkDuties.forEach((a) => wkCounts.set(a.teacherId!, (wkCounts.get(a.teacherId!) || 0) + 1));
+
+        for (const [badId, cnt] of wkCounts.entries()) {
+          if (cnt < 2 || !prevSet.has(badId)) continue;
+          const tBad = teacherMap.get(badId);
+          if (!tBad) continue;
+          const blk = teacherBlock(tBad);
+          if (isSingleAreaBlock(blk)) continue;
+
+          const badList = wkDuties.filter((a) => a.teacherId === badId && movable(a));
+          const recips = Array.from(wkCounts.entries())
+            .filter(([id, c]) => id !== badId && c === 1 && !prevSet.has(id) && !nextSet.has(id))
+            .map(([id]) => teacherMap.get(id)!)
+            .filter((t) => !!t && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, !!t.doubleDutyExempt))
+            .sort((a, b) => (a.totalPastDoubleDuties || 0) - (b.totalPastDoubleDuties || 0));
+
+          let doneOne = false;
+          for (const rec of recips) {
+            if (doneOne) break;
+            for (const d of badList) {
+              if (!donorKeepsAvailable(badId, d)) continue;
+              if (!canTeacherTake(rec.id, d)) continue;
+              if (!spacingOk(rec.id, d, assignments)) continue;
+              if (assignments.some((x) => x.teacherId === rec.id && x.date === d.date && x.id !== d.id)) continue;
+              assignTeacher(rec.id, d);
+              fixed5c = true;
+              doneOne = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!fixed5c) break;
+    }
+    realignTwoAreaBlocks(assignments, teacherMap, areas, savedPlans);
+  }
+
   // Haftalık limiti (zorunlu ek görev olarak) aşan atamaların açıklamasını senkron tut
   {
     const byTeacherWeek = new Map<string, DutyAssignment[]>();

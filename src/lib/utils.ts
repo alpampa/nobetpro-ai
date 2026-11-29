@@ -410,8 +410,10 @@ export function planTitleForMonth(startDate: string): string {
   if (!startDate) return 'Öğretmen Nöbet Çizelgesi';
   const dt = new Date(startDate + 'T00:00:00');
   if (isNaN(dt.getTime())) return 'Öğretmen Nöbet Çizelgesi';
-  const year = dt.getFullYear();
-  const month = dt.toLocaleString('tr-TR', { month: 'long' });
+  // Ayın son 3 gününden (ör. 30 Kasım Pazartesi) başlayan planlar bir sonraki aya aittir.
+  const effective = dt.getDate() >= 28 ? new Date(dt.getFullYear(), dt.getMonth() + 1, 1) : dt;
+  const year = effective.getFullYear();
+  const month = effective.toLocaleString('tr-TR', { month: 'long' });
   return `${year} ${month} Ayı Öğretmen Nöbet Çizelgesi`;
 }
 
@@ -437,8 +439,9 @@ export function shareTitleForPlan(okulAdi: string, startDate: string): string {
 export function shareHeadingForPlan(startDate: string): string {
   const dt = startDate ? new Date(startDate + 'T00:00:00') : new Date(NaN);
   if (isNaN(dt.getTime())) return 'Öğretmen Nöbet Çizelgesi';
-  const year = dt.getFullYear();
-  const month = dt.toLocaleString('tr-TR', { month: 'long' });
+  const effective = dt.getDate() >= 28 ? new Date(dt.getFullYear(), dt.getMonth() + 1, 1) : dt;
+  const year = effective.getFullYear();
+  const month = effective.toLocaleString('tr-TR', { month: 'long' });
   return `${year} ${month} Ayı Öğretmen Nöbet Çizelgesi`;
 }
 
