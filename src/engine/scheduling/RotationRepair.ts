@@ -314,7 +314,8 @@ function repairPeriodDutyBalance(
   teacherMap: Map<string, Teacher>,
   teacherBlockOf: (id: string) => string,
   canTeacherTake: (teacherId: string, a: DutyAssignment, excludeId?: string) => boolean,
-  baseScore: (tId: string, currentDuties: DutyAssignment[]) => number
+  baseScore: (tId: string, currentDuties: DutyAssignment[]) => number,
+  prevPlanDoubleTeachers?: Set<string>
 ): number {
   if (!teachers.some((t) => (t.totalPastDuties || 0) > 0)) return 0;
 
@@ -389,6 +390,7 @@ function repairPeriodDutyBalance(
 
         const wkIdxB = weekKeys.indexOf(wk);
         const hasAdjDouble = (id: string): boolean => {
+          if (wkIdxB === 0 && prevPlanDoubleTeachers?.has(id)) return true;
           if (wkIdxB > 0) {
             const pWk = weekKeys[wkIdxB - 1];
             if (assignments.filter((a) => a.teacherId === id && weekKeyOf(a.date) === pWk).length >= 2)
@@ -1243,7 +1245,8 @@ export function repairPlanRotations(
     teacherMap,
     teacherBlockOf,
     canTeacherTake,
-    baseScore
+    baseScore,
+    prevPlanDoubleTeachers
   );
   debugRot('1b adalet');
 
@@ -2096,7 +2099,9 @@ export function repairPlanRotations(
         if (!doubledHere || doubledHere.size === 0) continue;
 
         const prevDoubled =
-          wi > 0 ? doubledMap.get(weekKeysAll[wi - 1]) || new Set<string>() : new Set<string>();
+          wi > 0
+            ? doubledMap.get(weekKeysAll[wi - 1]) || new Set<string>()
+            : prevPlanDoubleTeachers;
         const nextDoubled =
           wi + 1 < weekKeysAll.length
             ? doubledMap.get(weekKeysAll[wi + 1]) || new Set<string>()
