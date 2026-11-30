@@ -139,6 +139,37 @@ export const EmailDispatchModal: React.FC<EmailDispatchModalProps> = ({
     return `mailto:?bcc=${encodeURIComponent(emails)}&subject=${subject}&body=${encodeURIComponent(bodyText)}`;
   };
 
+  const getBccPayload = () => {
+    const emails = teachers
+      .filter((t) => selectedTeacherIds.includes(t.id) && t.email)
+      .map((t) => t.email)
+      .join(',');
+    const subject = `[${school.okulAdi}] ${plan.title} — Nöbet Görev Çizelgesi Yayınlandı`;
+    const bodyText =
+      `Değerli Öğretmenlerimiz,\n\n` +
+      `${school.okulAdi} bünyesinde ${formatDateTR(plan.startDate)} - ${formatDateTR(plan.endDate)} tarihleri arasında geçerli olan "${plan.title}" hazırlanmış ve onaylanmıştır.\n\n` +
+      `Nöbet görev yerlerinizi ve günlerinizi inceleyerek belirtilen saatlerde görev yerlerinizde hazır bulunmanızı rica ederiz.\n\n` +
+      `İyi çalışmalar dileriz.\n${school.okulAdi} Müdürlüğü\n${school.mudurAdi}`;
+    return { emails, subject, bodyText };
+  };
+
+  const generateGmailUrl = () => {
+    const { emails, subject, bodyText } = getBccPayload();
+    return `https://mail.google.com/mail/?view=cm&fs=1&bcc=${encodeURIComponent(emails)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+  };
+
+  const generateOutlookWebUrl = () => {
+    const { emails, subject, bodyText } = getBccPayload();
+    return `https://outlook.office.com/mail/deeplink/compose?bcc=${encodeURIComponent(emails)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+  };
+
+  const handleCopyMessageBody = () => {
+    const { bodyText } = getBccPayload();
+    navigator.clipboard.writeText(bodyText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   const handleCompleteDispatch = () => {
     const sentNames = teachers
       .filter((t) => selectedTeacherIds.includes(t.id))
@@ -401,25 +432,49 @@ export const EmailDispatchModal: React.FC<EmailDispatchModalProps> = ({
             </div>
 
             {/* Alt Butonlar */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-              <span className="text-xs text-slate-400">
-                {selectedTeacherIds.length} öğretmen seçili
-              </span>
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <p className="text-[11px] text-slate-500">
+                ℹ️ Tarayıcıdan doğrudan e-posta çıkışı yapılmaz; aşağıdaki butonlar seçili alıcıları ve mesajı hazır doldurarak posta servisinizi açar. Bilgisayarınızda masaüstü posta uygulaması yoksa <b>Gmail</b> veya <b>Outlook Web</b> kullanın.
+              </p>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs text-slate-400">
+                  {selectedTeacherIds.length} öğretmen seçili
+                </span>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <Button variant="outline" size="sm" onClick={onClose}>
-                  Kapat
-                </Button>
-
-                {/* Toplu BCC Linki */}
-                <a
-                  href={generateBccMailtoUrl()}
-                  onClick={handleCompleteDispatch}
-                  className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-sm"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Mail Uygulamasında Toplu Aç (BCC)</span>
-                </a>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button variant="outline" size="sm" onClick={onClose}>
+                    Kapat
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={handleCopyMessageBody}>
+                    📋 Metni Kopyala
+                  </Button>
+                  <a
+                    href={generateGmailUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow-sm"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Gmail&apos;de Aç</span>
+                  </a>
+                  <a
+                    href={generateOutlookWebUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow-sm"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Outlook Web</span>
+                  </a>
+                  <a
+                    href={generateBccMailtoUrl()}
+                    onClick={handleCompleteDispatch}
+                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow-sm"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Mail Uygulaması (BCC)</span>
+                  </a>
+                </div>
               </div>
             </div>
           </>
