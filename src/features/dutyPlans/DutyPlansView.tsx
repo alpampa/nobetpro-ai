@@ -137,6 +137,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
   const [explanationAssignment, setExplanationAssignment] = useState<DutyAssignment | null>(null);
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
   const [isViolationModalOpen, setIsViolationModalOpen] = useState(false);
+  const [showCriticalDetails, setShowCriticalDetails] = useState(false);
   const [isDoubleDutyModalOpen, setIsDoubleDutyModalOpen] = useState(false);
   const [isWhatsAppDeskOpen, setIsWhatsAppDeskOpen] = useState(false);
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
@@ -1099,6 +1100,26 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           >
             Yazdır / PDF / Excel
           </Button>
+          {onDeletePlan && savedPlans.some((p) => p.status !== 'published' && p.id !== plan?.id) && (
+            <Button
+              onClick={() => {
+                const drafts = savedPlans.filter((p) => p.status !== 'published' && p.id !== plan?.id);
+                if (
+                  confirm(
+                    `${drafts.length} adet eski taslak çizelge silinecek (yayındaki onaylı çizelgeler ve aktif ekran korunur). Emin misiniz?`
+                  )
+                ) {
+                  drafts.forEach((d) => onDeletePlan(d.id));
+                }
+              }}
+              variant="outline"
+              size="sm"
+              className="border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100"
+              title="Yayındaki onaylı çizelgelere dokunmadan eski taslak denemeleri tek tıkla temizler"
+            >
+              🧹 Taslakları Temizle ({savedPlans.filter((p) => p.status !== 'published' && p.id !== plan?.id).length})
+            </Button>
+          )}
           <ActionMenu
             label="Paylaş"
             icon={<Share2 className="w-4 h-4" />}
@@ -1260,52 +1281,39 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           Yönetici her seferinde tek tek kontrol etmesin diye tüm kesin kurallar tek bakışta
           karara bağlanır: TEMİZ ise yayınlanabilir; KRİTİK ihlal varsa yayın engellenir. */}
       <div
-        className={`no-print rounded-2xl border-2 px-4 py-3 ${
+        className={`no-print rounded-xl border px-3.5 py-2 ${
           violationReport.criticalCount === 0
-            ? 'border-emerald-300 bg-emerald-50'
-            : 'border-rose-300 bg-rose-50'
+            ? 'border-emerald-200 bg-emerald-50/70'
+            : 'border-rose-200 bg-rose-50/80'
         }`}
       >
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex items-start gap-3">
-            <span className="text-2xl leading-none mt-0.5">
-              {violationReport.criticalCount === 0 ? '✅' : '⛔'}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <span className="text-base leading-none">
+              {violationReport.criticalCount === 0 ? '✅' : '⚠️'}
             </span>
-            <div>
-              <p
-                className={`text-sm font-black tracking-tight ${
-                  violationReport.criticalCount === 0 ? 'text-emerald-800' : 'text-rose-800'
-                }`}
-              >
-                {violationReport.criticalCount === 0
-                  ? 'KURAL DENETİMİ: TEMİZ — çizelge yayınlanabilir'
-                  : `KURAL DENETİMİ: ${violationReport.criticalCount} KRİTİK İHLAL — yayınlanmamalı`}
-              </p>
-              <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
-                Boş yuva yok • her öğretmen her hafta en az 1 nöbet • nöbet yeri rotasyonu (A-B-A-B) •
-                çift nöbet rotasyonu • ardışık gün ve Pazartesi+Cuma yasağı • birim izolasyonu
-              </p>
-            </div>
+            <p
+              className={`text-xs font-bold tracking-tight ${
+                violationReport.criticalCount === 0 ? 'text-emerald-800' : 'text-rose-800'
+              }`}
+            >
+              {violationReport.criticalCount === 0
+                ? 'KURAL DENETİMİ: TEMİZ — çizelge yayınlanabilir'
+                : `KURAL DENETİMİ: ${violationReport.criticalCount} KRİTİK İHLAL — yayınlanmamalı`}
+            </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {violationReport.criticalCount > 0 && (
-              <Badge variant="danger" size="sm">
-                {violationReport.criticalCount} kritik
-              </Badge>
-            )}
-            {violationReport.warningCount > 0 && (
-              <Badge variant="warning" size="sm">
-                {violationReport.warningCount} uyarı
-              </Badge>
-            )}
-            {violationReport.criticalCount === 0 && violationReport.warningCount === 0 && (
-              <Badge variant="success" size="sm">
-                İhlal yok
-              </Badge>
+              <button
+                onClick={() => setShowCriticalDetails((v) => !v)}
+                className="text-[11px] font-bold text-rose-700 hover:text-rose-900 underline px-1.5 py-0.5"
+              >
+                {showCriticalDetails ? 'Detayları Gizle' : `Detayları Göster (${violationReport.criticalCount})`}
+              </button>
             )}
             <Button
               onClick={() => setIsViolationModalOpen(true)}
-              variant={violationReport.criticalCount === 0 ? 'outline' : 'primary'}
+              variant="outline"
               size="sm"
               icon={<ShieldAlert className="w-3.5 h-3.5" />}
             >
@@ -1325,14 +1333,14 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </div>
         </div>
 
-        {violationReport.criticalCount > 0 && (
-          <div className="mt-3 space-y-1.5">
+        {violationReport.criticalCount > 0 && showCriticalDetails && (
+          <div className="mt-2.5 pt-2 border-t border-rose-200/70 space-y-1">
             {violationReport.violations
               .filter((v) => v.severity === 'critical')
               .slice(0, 6)
               .map((v) => (
                 <p key={v.id} className="text-[11px] text-rose-900 leading-snug">
-                  ⛔ <b>{v.title}</b> — {v.detail}
+                  • <b>{v.title}:</b> {v.detail}
                 </p>
               ))}
             {violationReport.criticalCount > 6 && (
