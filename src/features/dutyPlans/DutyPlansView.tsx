@@ -2240,18 +2240,33 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             <p className="text-xs text-slate-500">
               Okulunuz için daha önce hesaplanmış ve kaydedilmiş tüm nöbet planları. İşlem yapmak istediğiniz planı seçebilir, onaylayabilir veya kalıcı olarak silebilirsiniz.
             </p>
-            {savedPlans.length > 0 && onClearAllPlans && (
-              <button
-                onClick={() => {
-                  if (confirm('Tüm arşivlenmiş ve kaydedilmiş planlar kalıcı olarak silinecektir. Emin misiniz?')) {
-                    onClearAllPlans();
-                  }
-                }}
-                className="text-xs font-bold text-rose-600 hover:underline shrink-0"
-              >
-                🗑️ Tüm Arşivi Temizle
-              </button>
-            )}
+            <div className="flex items-center gap-3 shrink-0">
+              {onDeletePlan && savedPlans.some((p) => p.status !== 'published' && p.id !== plan?.id) && (
+                <button
+                  onClick={() => {
+                    const drafts = savedPlans.filter((p) => p.status !== 'published' && p.id !== plan?.id);
+                    if (confirm(`${drafts.length} adet eski taslak plan silinecek (yayındaki onaylı planlar ve aktif ekran korunur). Emin misiniz?`)) {
+                      drafts.forEach((d) => onDeletePlan(d.id));
+                    }
+                  }}
+                  className="text-xs font-bold text-amber-700 hover:underline shrink-0"
+                >
+                  🧹 Eski Taslakları Temizle ({savedPlans.filter((p) => p.status !== 'published' && p.id !== plan?.id).length})
+                </button>
+              )}
+              {savedPlans.length > 0 && onClearAllPlans && (
+                <button
+                  onClick={() => {
+                    if (confirm('Tüm arşivlenmiş ve kaydedilmiş planlar kalıcı olarak silinecektir. Emin misiniz?')) {
+                      onClearAllPlans();
+                    }
+                  }}
+                  className="text-xs font-bold text-rose-600 hover:underline shrink-0"
+                >
+                  🗑️ Tüm Arşivi Temizle
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="max-h-96 overflow-y-auto space-y-2.5 pr-1">
@@ -2261,7 +2276,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
               </p>
             ) : (
               [...savedPlans]
-                .sort((a, b) => b.startDate.localeCompare(a.startDate))
+                .sort((a, b) => b.startDate.localeCompare(a.startDate) || (b.createdAt || '').localeCompare(a.createdAt || ''))
                 .map((p) => {
                 const isActive = plan?.id === p.id;
                 return (
@@ -2276,7 +2291,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-slate-900">
-                          📅 {planTitleForMonth(p.startDate)}
+                          📅 {p.title || planTitleForMonth(p.startDate)}
                         </span>
                         <Badge
                           variant={

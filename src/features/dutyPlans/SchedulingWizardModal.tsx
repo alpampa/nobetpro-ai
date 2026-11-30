@@ -317,9 +317,15 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           };
         });
 
+        const now = new Date();
+        const timeTag = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const stampedTitle = /\(\d{2}:\d{2}\)\s*$/.test(title.trim())
+          ? title.trim()
+          : `${title.trim()} (${timeTag})`;
+
         const newPlan = AssignmentOptimizer.generatePlan(
           {
-            title,
+            title: stampedTitle,
             startDate: effectiveStart,
             endDate: effectiveEnd,
             includeWeekends,
