@@ -2059,27 +2059,6 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   icon: <FileText className="w-4 h-4 text-indigo-600" />,
                   onClick: () => setIsDirectiveOpen(true),
                 },
-                ...(onRegenerateAlternative
-                  ? [
-                      {
-                        key: 'alternative',
-                        label: '✨ Alternatif Dağıtım Üret',
-                        icon: <Sparkles className="w-4 h-4 text-amber-500" />,
-                        onClick: onRegenerateAlternative,
-                        dividerBefore: true,
-                      },
-                    ]
-                  : []),
-                ...(onOpenScheduler
-                  ? [
-                      {
-                        key: 'reschedule',
-                        label: '⚡ Yeniden Hesapla (Sihirbaz)',
-                        icon: <Wand2 className="w-4 h-4 text-indigo-600" />,
-                        onClick: onOpenScheduler,
-                      },
-                    ]
-                  : []),
               ] as ActionMenuItem[]
             }
           />

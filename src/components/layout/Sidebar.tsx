@@ -49,9 +49,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="overflow-hidden min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-[15px] tracking-tight text-slate-900">NÖBETPRO</span>
-              <span className="px-1.5 py-[1px] rounded-md text-[10px] font-black bg-rose-50 text-rose-600 border border-rose-200 uppercase tracking-wide">
-                V2 (YENİ)
-              </span>
             </div>
             <p className="text-[11px] font-medium text-slate-400 truncate" title={schoolName}>
               {schoolName || 'Akıllı Nöbet Platformu'}

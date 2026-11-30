@@ -1303,6 +1303,15 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            {clearedAssignments.length > 0 && (
+              <button
+                onClick={handleReleaseAllCleared}
+                className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline px-1.5 py-0.5"
+                title="Elle boşaltılan hücreleri yeniden doldurulabilir hale getir"
+              >
+                🧹 Boşaltmaları geri al ({clearedAssignments.length})
+              </button>
+            )}
             {violationReport.criticalCount > 0 && (
               <button
                 onClick={() => setShowCriticalDetails((v) => !v)}
@@ -1401,137 +1410,6 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Kural Uyumluluk Denetimi: Haftada 1 nöbet zorunluluğu & çift nöbet aralığı */}
-      <Card
-        className={`no-print border ${
-          rulesSatisfied ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-amber-50/40'
-        }`}
-      >
-        <CardContent className="py-4">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                {rulesSatisfied ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 text-amber-600" />
-                )}
-                <span>Kural Uyumluluk Denetimi</span>
-              </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Her öğretmen her hafta 1 nöbet • çift nöbetler arası en az 1 gün boşluk • Pazartesi+Cuma yasağı
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant={weeklyMisses.length === 0 ? 'success' : 'warning'} size="sm">
-                Haftalık nöbet: {weeklyMisses.length === 0 ? 'Tam' : `${weeklyMisses.length} eksik`}
-              </Badge>
-              <Badge
-                variant={
-                  violationReport.criticalCount > 0
-                    ? 'danger'
-                    : violationReport.warningCount > 0
-                    ? 'warning'
-                    : 'success'
-                }
-                size="sm"
-              >
-                Uyumluluk: %{violationReport.complianceScore}
-              </Badge>
-              <Button
-                onClick={() => setIsViolationModalOpen(true)}
-                variant="outline"
-                size="sm"
-                icon={<ShieldAlert className="w-3.5 h-3.5 text-rose-600" />}
-              >
-                Detaylı İhlal Raporu
-                {violationReport.criticalCount + violationReport.warningCount > 0
-                  ? ` (${violationReport.criticalCount + violationReport.warningCount})`
-                  : ''}
-              </Button>
-            </div>
-
-            <details className="w-full mt-3 group">
-              <summary className="cursor-pointer list-none inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800">
-                <span className="group-open:hidden">▸</span>
-                <span className="hidden group-open:inline">▾</span>
-                Tüm denetim ayrıntıları ({5 + (unavoidableDoubles.length > 0 ? 1 : 0)} ölçüt)
-              </summary>
-              <div className="mt-2 flex items-center gap-2 flex-wrap">
-                <Badge variant={doubleIssues.length === 0 ? 'success' : 'warning'} size="sm">
-                  Çift nöbet aralığı: {doubleIssues.length === 0 ? 'Uygun' : `${doubleIssues.length} ihlal`}
-                </Badge>
-                {unavoidableDoubles.length > 0 && (
-                  <Badge variant="info" size="sm">
-                    Kadro zorunlu çift: {unavoidableDoubles.length}
-                  </Badge>
-                )}
-                <Badge variant={clearedAssignments.length > 0 ? 'warning' : 'neutral'} size="sm">
-                  🧹 Elle boş: {clearedAssignments.length}
-                </Badge>
-                {clearedAssignments.length > 0 && (
-                  <button
-                    onClick={handleReleaseAllCleared}
-                    className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
-                    title="Elle boşaltılan hücreleri yeniden doldurulabilir hale getir"
-                  >
-                    Boşaltmaları geri al
-                  </button>
-                )}
-                <Badge variant={lockedAssignments.length > 0 ? 'brand' : 'neutral'} size="sm">
-                  🔒 Kilitli hücre: {lockedAssignments.length}
-                </Badge>
-                <Badge variant={jokerWeeks.length > 0 ? 'brand' : 'neutral'} size="sm">
-                  🃏 Joker: {jokerWeeks.length > 0 ? `${jokerWeeks.length} hafta` : 'Kapalı'}
-                </Badge>
-                <Badge variant={doubleDutyRoster.length === 0 ? 'success' : 'brand'} size="sm">
-                  {doubleDutyRoster.length === 0
-                    ? 'Kadro Tam Dengeli (Çift Nöbete Gerek Yok)'
-                    : `Çift nöbet: ${doubleDutyRoster.length} öğretmen • ${totalDoublePoints} puan`}
-                </Badge>
-              </div>
-            </details>
-          </div>
-
-          {!rulesSatisfied && (
-            <div className="mt-3 space-y-1.5">
-              {weeklyMisses.slice(0, 6).map((m, i) => (
-                <p key={`wm-${i}`} className="text-[11px] text-amber-900">
-                  ⚠️ <b>{m.teacherName}</b> — {m.week} haftasında nöbet almamış (haftada 1 nöbet zorunlu).
-                </p>
-              ))}
-              {weeklyMisses.length > 6 && (
-                <p className="text-[11px] text-amber-700 italic">
-                  … ve {weeklyMisses.length - 6} eksik kayıt daha.
-                </p>
-              )}
-              {doubleIssues.slice(0, 6).map((v, i) => (
-                <p key={`di-${i}`} className="text-[11px] text-rose-900">
-                  ⛔ <b>{v.teacherName}</b> — {v.week}: {v.type} ({v.days}).
-                </p>
-              ))}
-              {doubleIssues.length > 6 && (
-                <p className="text-[11px] text-rose-700 italic">
-                  … ve {doubleIssues.length - 6} ihlal daha.
-                </p>
-              )}
-              {unavoidableDoubles.slice(0, 6).map((v, i) => (
-                <p key={`ud-${i}`} className="text-[11px] text-sky-900">
-                  ℹ️ <b>{v.teacherName}</b> — {v.week}: {v.days} (kadro zorunluluğu: {v.block} bloğunda
-                  haftalık nöbet sayısı öğretmen sayısından fazla olduğu için çift nöbet kaçınılmaz).
-                </p>
-              ))}
-              {unavoidableDoubles.length > 6 && (
-                <p className="text-[11px] text-sky-700 italic">
-                  … ve {unavoidableDoubles.length - 6} kadro zorunlu çift nöbet daha.
-                </p>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
       {/* 1. HAFTA GÖRÜNÜMÜ */}
       {plan && onApplySwap && (
