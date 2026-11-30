@@ -68,7 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
   });
 
   return (
-    <header className="h-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-6 md:px-8 flex items-center justify-between gap-4 z-20 shrink-0">
+    <header className="relative h-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-6 md:px-8 flex items-center justify-between gap-4 z-40 shrink-0">
       {/* Sayfa kimliği */}
       <div className="flex items-center gap-3.5 min-w-0">
         <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
