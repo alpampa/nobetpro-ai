@@ -195,6 +195,54 @@ export async function fetchCloudState(): Promise<CloudSyncResult> {
   }
 }
 
+const MAX_CLOUD_PAYLOAD_BYTES = 3_200_000; // Vercel 4.5MB serverless gövde sınırının altında kal
+
+/**
+ * Buluta gönderilecek state'i Vercel 4.5MB limitinin altında tutar.
+ * KESİN KURAL (G18 & AGENTS.md §0): Onaylı ('published') planlar, currentPlan,
+ * öğretmenler, alanlar ve okul bilgisi ASLA silinmez; yalnızca eski taslak
+ * denemeler (draft) ve eski bildirim/denetim kayıtları budanır.
+ */
+function compactStateForCloud(state: AppState): AppState {
+  const buildBody = (s: AppState) =>
+    JSON.stringify({
+      state: s,
+      updatedAt: '',
+      force: false,
+      deletedPlanIds: [],
+      acknowledgeDataLoss: false,
+    });
+
+  if (buildBody(state).length <= MAX_CLOUD_PAYLOAD_BYTES) return state;
+
+  let next: AppState = {
+    ...state,
+    notifications: (state.notifications || []).slice(0, 30),
+    auditLogs: (state.auditLogs || []).slice(0, 60),
+  };
+  if (buildBody(next).length <= MAX_CLOUD_PAYLOAD_BYTES) return next;
+
+  const currentId = state.currentPlan?.id;
+  const saved = [...(state.savedPlans || [])];
+  // Taslakları (published olmayan ve currentPlan olmayanları) sondan (en eskiden) buda;
+  // en güncel 3 taslağı yine de koru.
+  const draftIndices: number[] = [];
+  saved.forEach((p, idx) => {
+    if (p.status !== 'published' && p.id !== currentId) {
+      draftIndices.push(idx);
+    }
+  });
+  // İlk 3 taslak en yenilerdir (savedPlans başına eklenir); 3'ten sonrasını sondan sil.
+  const toDrop = draftIndices.slice(3).reverse();
+  for (const idx of toDrop) {
+    saved.splice(idx, 1);
+    next = { ...next, savedPlans: saved };
+    if (buildBody(next).length <= MAX_CLOUD_PAYLOAD_BYTES) return next;
+  }
+
+  return next;
+}
+
 /** Yerel veriyi sunucudaki merkezi depoya gönderir. */
 export async function pushCloudState(state: AppState, force = false): Promise<CloudSyncResult> {
   if (typeof window !== 'undefined' && !navigator.onLine) {
@@ -227,13 +275,14 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
   oneShotAcknowledgeDataLoss = false;
 
   try {
+    const payloadState = compactStateForCloud(state);
     const res = await fetch('/api/sync', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        state,
+        state: payloadState,
         updatedAt: clientUpdatedAt,
         force,
         deletedPlanIds,
