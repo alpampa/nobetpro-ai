@@ -57,7 +57,13 @@ import {
   planTitleForMonth,
   teacherBlock,
   getActiveCalculatedPlan,
+  getWeekNumber,
 } from '../../lib/utils';
+
+const weekKeyOfDate = (d: string) => {
+  const dt = new Date(d + 'T00:00:00');
+  return `${dt.getFullYear()}-${String(getWeekNumber(dt)).padStart(2, '0')}`;
+};
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
 import { SwapRequestPanel } from './SwapRequestPanel';
@@ -2628,12 +2634,35 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                   <th className="border border-black py-1.5 px-1 w-14 font-bold">Bu Plan</th>
                   <th className="border border-black py-1.5 px-1 w-14 font-bold">Geçmiş</th>
                   <th className="border border-black py-1.5 px-1 w-16 font-extrabold bg-slate-100">Dönem Toplamı</th>
+                  <th className="border border-black py-1.5 px-1.5 w-28 font-bold">Çift Nöbet (Haftalar)</th>
                 </tr>
               </thead>
               <tbody>
                 {(() => {
+                  const planWeeksSorted = Array.from(
+                    new Set(
+                      (plan.assignments || [])
+                        .map((a) => (a.date ? weekKeyOfDate(a.date) : ''))
+                        .filter(Boolean)
+                    )
+                  ).sort();
+                  const weekIndexByKey = new Map<string, number>();
+                  planWeeksSorted.forEach((wk, i) => weekIndexByKey.set(wk, i + 1));
+
                   return sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
                     const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+                    const wkCounts = new Map<string, number>();
+                    duties.forEach((a) => {
+                      if (!a.date) return;
+                      const wk = weekKeyOfDate(a.date);
+                      wkCounts.set(wk, (wkCounts.get(wk) || 0) + 1);
+                    });
+                    const doubleWeekNums = Array.from(wkCounts.entries())
+                      .filter(([, c]) => c >= 2)
+                      .map(([wk]) => weekIndexByKey.get(wk) || 0)
+                      .filter((n) => n > 0)
+                      .sort((a, b) => a - b);
+
                     const earlierDates = new Set<string>();
                     (savedPlans || [])
                       .filter((p) => p.id !== plan.id && p.status === 'published')
@@ -2682,12 +2711,49 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                         <td className="border border-black py-1 px-1 font-black bg-slate-100">
                           {duties.length + past}
                         </td>
+                        <td className="border border-black py-1 px-1.5 text-[7.5pt]">
+                          {doubleWeekNums.length > 0 ? (
+                            <span className="font-bold text-rose-700">
+                              {doubleWeekNums.length} kez ({doubleWeekNums.map((n) => `${n}.`).join(', ')} Hf)
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">Yok</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   });
                 })()}
               </tbody>
             </table>
+            {(() => {
+              const planWeeksSorted = Array.from(
+                new Set(
+                  (plan.assignments || [])
+                    .map((a) => (a.date ? weekKeyOfDate(a.date) : ''))
+                    .filter(Boolean)
+                )
+              ).sort();
+              if (planWeeksSorted.length === 0) return null;
+              const weekSummary = planWeeksSorted.map((wk, i) => {
+                const cntByT = new Map<string, number>();
+                (plan.assignments || []).forEach((a) => {
+                  if (!a.teacherId || !a.date || weekKeyOfDate(a.date) !== wk) return;
+                  cntByT.set(a.teacherId, (cntByT.get(a.teacherId) || 0) + 1);
+                });
+                const doubledNames = Array.from(cntByT.entries())
+                  .filter(([, c]) => c >= 2)
+                  .map(([id]) => teachers.find((t) => t.id === id)?.name.split(' ')[0] || '')
+                  .filter(Boolean);
+                return `${i + 1}. Hafta: ${doubledNames.length} kişi (${doubledNames.join(', ') || 'Yok'})`;
+              });
+              return (
+                <div className="mt-2 p-2 border border-black text-[7.5pt] text-left bg-slate-50">
+                  <span className="font-bold">Haftalık Çift Nöbet Özeti: </span>
+                  {weekSummary.join('  •  ')}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Signature Block (Sayfa 2 Altı) */}
