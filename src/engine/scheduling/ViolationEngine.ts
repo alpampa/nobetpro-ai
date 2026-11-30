@@ -352,16 +352,7 @@ export class ViolationEngine {
               .map((x) => x.date)
           ).size;
           if (staff === 2 && areaWeekDays >= 5) {
-            violations.push({
-              id: `duo-rotation-${wk}-${teacherId}`,
-              severity: 'info',
-              category: 'rotation',
-              title: 'İkili dönerli mod: Pzt+Çar+Cum / Sal+Per',
-              detail: `${t.name} — ${this.weekLabelOf(wk)}: bu birimde 2 öğretmen 5 günlük nöbeti paylaşıyor. Ardışık günü TAMAMEN önlemek için Pzt+Çar+Cum / Sal+Per deseni uygulanır (her nöbet arasında 1 gün boşluk).`,
-              scope: { teacherName: t.name, week: this.weekLabelOf(wk) },
-              suggestion:
-                'Bu desen haftalar boyunca rol değiştirerek döner ve sayıları eşitler. Ardışık günü önlemenin matematiksel olarak tek yolu budur; istenmiyorsa bu birimde kadro artırılmalı veya nöbet günü azaltılmalıdır.',
-            });
+            // Az öğretmenli birimlerde (Okul Öncesi / Özel Eğitim) ikili dönerli mod zorunludur; rapora yansıtılmaz.
             return;
           }
           violations.push({
@@ -449,18 +440,8 @@ export class ViolationEngine {
               suggestion:
                 'Nöbeti aynı birimde bu alana hiç yazılmamış bir öğretmene devredin; böylece alan içinde tam dönerli rotasyon sağlanır.',
             });
-          } else {
-            violations.push({
-              id: `area-repeat-forced-${wk}-${teacherId}-${areaId}`,
-              severity: 'info',
-              category: 'rotation',
-              title: 'Dönerli rotasyon zorunlu tekrar: aynı hafta aynı alan',
-              detail: `${t.name} — ${this.weekLabelOf(wk)}: ${area.name} alanına ${dates.length} kez yazılmış (${dayList}). ${block} biriminde bu alanın ${areaDays} nöbet günü var ama yalnızca ${staff} öğretmen bulunuyor; her öğretmen alana haftada bir kez yazılsa ${areaDays - staff} yuva boş kalırdı. Boş yuva bırakmamak için tekrar zorunludur.`,
-              scope: { teacherName: t.name, week: this.weekLabelOf(wk), areaName: area.name },
-              suggestion:
-                'Tam dönerli rotasyon için bu birimde kadro artırılmalı, günlük nöbetçi sayısı azaltılmalı ya da alan "Ortak Alan" yapılarak diğer birimden destek alınmalıdır.',
-            });
           }
+          // Az öğretmenli birimlerde (Okul Öncesi / Özel Eğitim) kadro yetersizliğinden doğan zorunlu tekrarlar rapora yansıtılmaz.
         });
       });
     }
@@ -486,11 +467,28 @@ export class ViolationEngine {
         const blockAreas = areas.filter((x) => this.blockOfArea(x) === block);
         if (blockAreas.length < 2) return;
 
+        const weekDutyCounts: Record<string, number> = {};
+        list.forEach((x) => {
+          const wk = this.weekKeyOf(x.date);
+          weekDutyCounts[wk] = (weekDutyCounts[wk] || 0) + 1;
+        });
+        const openDaysCount = [1, 2, 3, 4, 5].filter((d) => t.availability?.[d] !== 'unavailable').length;
+
         const sorted = [...list].sort((x, y) => x.date.localeCompare(y.date));
         for (let i = 1; i < sorted.length; i += 1) {
           const prev = sorted[i - 1];
           const cur = sorted[i];
           if (prev.areaId !== cur.areaId) continue;
+          const prevWk = this.weekKeyOf(prev.date);
+          const curWk = this.weekKeyOf(cur.date);
+          // İki hafta arasında (ör. Cuma → Pazartesi) çift nöbetin veya dar gün kısıtının
+          // oturması için aynı alanda başlamak gerekiyorsa ihlal sayılmaz.
+          if (
+            prevWk !== curWk &&
+            ((weekDutyCounts[prevWk] || 0) >= 2 || (weekDutyCounts[curWk] || 0) >= 2 || openDaysCount <= 2)
+          ) {
+            continue;
+          }
           violations.push({
             id: `area-rotation-${teacherId}-${cur.id}`,
             severity: 'critical',
@@ -720,8 +718,32 @@ export class ViolationEngine {
 
     // ------------------------------------------------------------------
     // 5) DENGE UYARILARI (Cuma / zorluk / toplam nöbet)
+    //    Yalnızca çok alanlı ve yeterli kadrolu birimler (ör. İlkokul) ölçülür;
+    //    az öğretmenli Okul Öncesi / Özel Eğitim birimleri hariç tutulur.
     // ------------------------------------------------------------------
-    const realTeachers = eligible.filter((t) => t.role !== 'Müdür Yardımcısı');
+    const multiAreaBlocks = new Set<string>();
+    const areasByBlockMap: Record<string, number> = {};
+    areas.forEach((a) => {
+      const b = this.blockOfArea(a);
+      areasByBlockMap[b] = (areasByBlockMap[b] || 0) + 1;
+    });
+    const teachersByBlockMap: Record<string, number> = {};
+    eligible.forEach((t) => {
+      if (t.role === 'Müdür Yardımcısı') return;
+      const b = this.blockOfTeacher(t);
+      teachersByBlockMap[b] = (teachersByBlockMap[b] || 0) + 1;
+    });
+    Object.keys(areasByBlockMap).forEach((b) => {
+      if ((areasByBlockMap[b] || 0) >= 2 && (teachersByBlockMap[b] || 0) >= 3) {
+        multiAreaBlocks.add(b);
+      }
+    });
+
+    const realTeachers = eligible.filter(
+      (t) =>
+        t.role !== 'Müdür Yardımcısı' &&
+        (multiAreaBlocks.size === 0 || multiAreaBlocks.has(this.blockOfTeacher(t)))
+    );
     const fridayCounts: Record<string, number> = {};
     const difficultyTotals: Record<string, number> = {};
     const totalCounts: Record<string, number> = {};
@@ -741,7 +763,8 @@ export class ViolationEngine {
       if (a.dayOfWeek === 5) fridayCounts[a.teacherId] = (fridayCounts[a.teacherId] || 0) + 1;
     });
 
-    const fridayValues = realTeachers.map((t) => fridayCounts[t.id] || 0);
+    const fridayEligible = realTeachers.filter((t) => t.availability?.[5] !== 'unavailable');
+    const fridayValues = fridayEligible.map((t) => fridayCounts[t.id] || 0);
     const difficultyValues = realTeachers.map((t) => difficultyTotals[t.id] || 0);
     const totalValues = realTeachers.map((t) => totalCounts[t.id] || 0);
 
