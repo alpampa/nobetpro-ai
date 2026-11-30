@@ -335,9 +335,11 @@ export const SAMPLE_TEACHERS: Teacher[] = [
     dutyAreaHistory: {},
     vpRotationOrder: 1,
   },
-].map((t) => ({
+].map((t, idx) => ({
   ...t,
   email: generateTeacherEmail(t.name),
+  // Kural 6: demo kadrosunda sabit rotasyon sırası = liste sırası.
+  rotationOrder: idx + 1,
 }));
 
 export const DEMO_SCHOOL: SchoolProfile = { ...SAMPLE_SCHOOL };

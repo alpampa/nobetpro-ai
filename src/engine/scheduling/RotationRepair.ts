@@ -3288,5 +3288,329 @@ export function repairPlanRotations(
     });
   }
 
+  // --- FINAL DÖNEM DENGE GEÇİŞİ (ADALET 1. KURAL / F21) ---
+  // Önceki onarım fazları (realignTwoAreaBlocks vb.) dönem toplamı dengesini bozabiliyor.
+  // Bu geçiş EN SON çalışır: her birimde dönem toplamı farkı ≤ 1 olana dek, yüksek
+  // olandan düşük olana TEK nöbet devreder (takas değil transfer → sayı değişir).
+  // Hiçbir sert kısıt (aynı gün, ardışık gün, Pzt+Cuma, kısıtlı gün, izin, çift ardışıklığı)
+  // ihlal edilmez. Hiçbir hamle A-B-A-B alan rotasyonunu kötüleştiremez.
+  {
+    const consecAreaViol = (id: string): number => {
+      const t = teacherMap.get(id);
+      if (!t) return 0;
+      const block = teacherBlock(t);
+      if (isSingleAreaBlock(block)) return 0;
+      if ((areasPerBlock.get(block)?.size || 0) < 2) return 0;
+      const mine = assignments
+        .filter((x) => x.teacherId === id)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (mine.length < 2) return 0;
+      return consecutiveSameAreaCount(
+        mine.map((x) => ({ areaId: x.areaId, areaType: areaTypeOf(x.areaId, x.areaName) }))
+      );
+    };
+    const spacingOk = (recId: string, slot: DutyAssignment): boolean => {
+      const dMs = dateMs(slot.date);
+      const recBlock = teacherBlockOf(recId);
+      for (const m of assignments) {
+        if (m.teacherId !== recId || m.id === slot.id) continue;
+        if (m.date === slot.date) return false;
+        const diff = Math.round(Math.abs(dMs - dateMs(m.date)) / DAY_MS);
+        if (diff <= 1) return false;
+        if (diff <= 3) {
+          const d1 = dayOfWeekOf(slot.date);
+          const d2 = dayOfWeekOf(m.date);
+          if ((d1 === 1 && d2 === 5) || (d1 === 5 && d2 === 1)) return false;
+        }
+        if (weekKeyOf(m.date) === weekKeyOf(slot.date)) {
+          const minD = Math.min(dayOfWeekOf(m.date), dayOfWeekOf(slot.date));
+          const maxD = Math.max(dayOfWeekOf(m.date), dayOfWeekOf(slot.date));
+          if (minD === 1 && maxD === 5 && !isSingleAreaBlock(recBlock)) return false;
+        }
+      }
+      return true;
+    };
+    const sameWeekSameArea = (recId: string, slot: DutyAssignment): boolean =>
+      assignments.some(
+        (x) =>
+          x.teacherId === recId &&
+          x.areaId === slot.areaId &&
+          x.id !== slot.id &&
+          weekKeyOf(x.date) === weekKeyOf(slot.date)
+      );
+    const periodCount = (id: string): number =>
+      assignments.filter((a) => a.teacherId === id).length;
+    const blocksAll = Array.from(new Set(teachers.map((t) => teacherBlockOf(t.id))));
+
+    for (let iter = 0; iter < 20; iter += 1) {
+      let didMove = false;
+      for (const block of blocksAll) {
+        const members = teachers.filter(
+          (t) => t.active && t.role !== 'Müdür Yardımcısı' && teacherBlockOf(t.id) === block
+        );
+        if (members.length < 2) continue;
+        const totals = members.map((t) => periodCount(t.id));
+        if (Math.max(...totals) - Math.min(...totals) <= 1) continue;
+        const maxTotal = Math.max(...totals);
+        const minTotal = Math.min(...totals);
+        const donors = members
+          .filter((t) => periodCount(t.id) === maxTotal)
+          .sort(
+            (a, b) =>
+              (b.totalPastDuties || 0) - (a.totalPastDuties || 0) ||
+              a.name.localeCompare(b.name, 'tr')
+          );
+        const recipients = members
+          .filter((t) => periodCount(t.id) === minTotal)
+          .sort(
+            (a, b) =>
+              (a.totalPastDuties || 0) - (b.totalPastDuties || 0) ||
+              a.name.localeCompare(b.name, 'tr')
+          );
+        let blockMoved = false;
+        for (const donor of donors) {
+          if (blockMoved) break;
+          const donorSlots = assignments.filter((a) => a.teacherId === donor.id && movable(a));
+          for (const slot of donorSlots) {
+            if (blockMoved) break;
+            const wk = weekKeyOf(slot.date);
+            const donorWeekCount = assignments.filter(
+              (a) => a.teacherId === donor.id && weekKeyOf(a.date) === wk && movable(a)
+            ).length;
+            if (donorWeekCount < 2) continue;
+            for (const rec of recipients) {
+              if (rec.id === donor.id) continue;
+              if (!canTeacherTake(rec.id, slot)) continue;
+              const recWeekCount = assignments.filter(
+                (a) => a.teacherId === rec.id && weekKeyOf(a.date) === wk
+              ).length;
+              if (recWeekCount >= 2) continue; // üçlü nöbete izin verme (en fazla çift)
+              if (!donorKeepsAvailable(donor.id, slot)) continue;
+              if (sameWeekSameArea(rec.id, slot)) continue;
+              if (!spacingOk(rec.id, slot)) continue;
+              if (createsAdjacentDouble(rec.id, slot)) continue;
+              const before = consecAreaViol(donor.id) + consecAreaViol(rec.id);
+              const snap = snapshot(slot);
+              slot.teacherId = rec.id;
+              slot.teacherName = rec.name;
+              slot.teacherRole = rec.role;
+              const after = consecAreaViol(donor.id) + consecAreaViol(rec.id);
+              if (after > before) {
+                restore(slot, snap);
+                continue;
+              }
+              slot.explanation = `Dönem adaleti dengelemesi: ${rec.name} dönem toplamı eşitlensin diye görev devredildi.`;
+              slot.conflictLevel = 'none';
+              slot.conflictReason = undefined;
+              blockMoved = true;
+              didMove = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!didMove) break;
+    }
+  }
+
+  // --- FINAL ÇİFT NÖBET DÖNGÜ KİLİDİ (KURAL 2) ---
+  // -------------------------------------------------
+  // Önceki fazlar (parity fix, final denge) çift nöbet ÜYELİĞİNİ yeniden dağıtabiliyor.
+  // Bu geçiş EN SON çalışır ve döngü kuralını garantiler:
+  //   Bir öğretmene 2. tur çift nöbet verilmeden önce, o birimdeki uygun herkesin
+  //   birer kez çift nöbet tutmuş olması gerekir. Ayrıca üst üste iki hafta çift nöbet yasak.
+  // Yöntem: yük-nötr (dönem toplamı değişmeyen) HAFTALAR ARASI takas.
+  //   Hafta W'de haksız yere çiftlenen x ile, W'de tek nöbeti olan ama döngüde daha
+  //   geride olan y yer değiştirir: x'in W'deki 2. nöbeti y'ye geçer, y'nin BAŞKA
+  //   haftadaki tek nöbeti x'e geçer. Sonuç: y çiftlenir, x tek kalır, toplamlar sabit,
+  //   hiçbir yuva boş kalmaz, hiçbir sert kısıt (gün/izin/alan/aralık) ihlal edilmez.
+  {
+    const allBlocks = Array.from(
+      new Set(
+        teachers
+          .filter((t) => t.active && t.role !== 'Müdür Yardımcısı')
+          .map((t) => teacherBlockOf(t.id))
+      )
+    );
+    const slotsOf = (tid: string, wk: string, block: string) =>
+      assignments.filter(
+        (a) =>
+          a.teacherId === tid &&
+          movable(a) &&
+          weekKeyOf(a.date) === wk &&
+          blockOfAssignment(a) === block
+      );
+    // Bir nöbeti öğretmene yazmadan önce tüm sert kısıtları denetler.
+    const placementOk = (
+      tid: string,
+      slot: DutyAssignment,
+      exclude: Set<string>,
+      block: string
+    ): boolean => {
+      const t = teacherMap.get(tid);
+      if (!t) return false;
+      if (t.availability?.[slot.dayOfWeek] === 'unavailable') return false;
+      if (t.leaves?.some((l) => slot.date >= l.startDate && slot.date <= l.endDate)) return false;
+      if (isExemptOnDay(t, slot.dayOfWeek).exempt) return false;
+      const others = assignments.filter(
+        (a) =>
+          a.teacherId === tid &&
+          a.id !== slot.id &&
+          !exclude.has(a.id) &&
+          movable(a)
+      );
+      if (others.some((a) => a.date === slot.date)) return false;
+      const dMs = dateMs(slot.date);
+      for (const m of others) {
+        const diff = Math.round(Math.abs(dMs - dateMs(m.date)) / DAY_MS);
+        if (diff <= 1) return false;
+        if (diff <= 3) {
+          const d1 = dayOfWeekOf(slot.date);
+          const d2 = dayOfWeekOf(m.date);
+          if ((d1 === 1 && d2 === 5) || (d1 === 5 && d2 === 1)) return false;
+        }
+        if (weekKeyOf(m.date) === weekKeyOf(slot.date)) {
+          const minD = Math.min(dayOfWeekOf(m.date), dayOfWeekOf(slot.date));
+          const maxD = Math.max(dayOfWeekOf(m.date), dayOfWeekOf(slot.date));
+          if (minD === 1 && maxD === 5 && !isSingleAreaBlock(block)) return false;
+          if (m.areaId === slot.areaId) return false;
+        }
+      }
+      if (dayAvailabilityOf(t, slot.dayOfWeek) === 'restricted') {
+        const sameWeek = others.filter((a) => weekKeyOf(a.date) === weekKeyOf(slot.date));
+        if (!sameWeek.some((a) => dayAvailabilityOf(t, a.dayOfWeek) === 'available')) return false;
+      }
+      const wkCount =
+        others.filter((a) => weekKeyOf(a.date) === weekKeyOf(slot.date)).length + 1;
+      const limit = Math.max(t.weeklyLimit ?? 1, 2);
+      if (wkCount > limit) return false;
+      return true;
+    };
+    // Döngü sırası için anahtar: düşük olan çift nöbeti daha erken hak eder.
+    const cycleKey = (tid: string, prevDoubled: Set<string>) => [
+      prevDoubled.has(tid) ? 1 : 0,
+      dblCount.get(tid) ?? 0,
+      lastDblMs.get(tid) ?? 0,
+      (teacherMap.get(tid)?.totalPastDuties || 0) +
+        assignments.filter((a) => a.teacherId === tid).length,
+    ];
+    const keyCompare = (a: number[], b: number[]): number => {
+      for (let i = 0; i < a.length; i += 1) {
+        if (a[i] !== b[i]) return a[i] - b[i];
+      }
+      return 0;
+    };
+
+    const dblCount = new Map<string, number>();
+    const lastDblMs = new Map<string, number>();
+    teachers.forEach((t) => {
+      dblCount.set(t.id, t.totalPastDoubleDuties || 0);
+      lastDblMs.set(t.id, t.lastDoubleDutyDate ? dateMs(t.lastDoubleDutyDate) : 0);
+    });
+
+    for (const block of allBlocks) {
+      if (isSingleAreaBlock(block)) continue; // tek alanlı birimlerde çift ardışıklığı kaçınılmaz
+      const members = teachers.filter(
+        (t) =>
+          t.active &&
+          t.role !== 'Müdür Yardımcısı' &&
+          teacherBlockOf(t.id) === block &&
+          !t.doubleDutyExempt
+      );
+      if (members.length < 3) continue;
+      const weeks = Array.from(
+        new Set(assignments.filter((a) => movable(a) && blockOfAssignment(a) === block).map((a) => weekKeyOf(a.date)))
+      ).sort();
+      if (weeks.length === 0) continue;
+
+      const doubledIn = (wk: string): Set<string> =>
+        new Set(
+          members.filter((t) => slotsOf(t.id, wk, block).length >= 2).map((t) => t.id)
+        );
+
+      for (let wi = 0; wi < weeks.length; wi += 1) {
+        const wk = weeks[wi];
+        const prevDoubled = wi > 0 ? doubledIn(weeks[wi - 1]) : prevPlanDoubleTeachers;
+        const nextDoubled = wi + 1 < weeks.length ? doubledIn(weeks[wi + 1]) : new Set<string>();
+
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const doubled = members.filter((t) => slotsOf(t.id, wk, block).length === 2);
+          if (doubled.length === 0) break;
+          const cands = members.filter(
+            (t) =>
+              slotsOf(t.id, wk, block).length === 1 &&
+              !prevDoubled.has(t.id) &&
+              !nextDoubled.has(t.id)
+          );
+          if (cands.length === 0) break;
+
+          const xKeys = doubled.map((t) => ({ id: t.id, key: cycleKey(t.id, prevDoubled) }));
+          const pairs: { x: string; y: string; gap: number }[] = [];
+          for (const y of cands) {
+            const yKey = cycleKey(y.id, prevDoubled);
+            for (const xk of xKeys) {
+              const gap = keyCompare(xk.key, yKey);
+              if (gap > 0) pairs.push({ x: xk.id, y: y.id, gap });
+            }
+          }
+          if (pairs.length === 0) break;
+          pairs.sort((a, b) => b.gap - a.gap);
+
+          let applied = false;
+          for (const pair of pairs) {
+            if (applied) break;
+            const xId = pair.x;
+            const yId = pair.y;
+            const xSlots = slotsOf(xId, wk, block);
+            const ySlots = slotsOf(yId, wk, block);
+            if (xSlots.length !== 2 || ySlots.length !== 1) continue;
+            const Y = ySlots[0];
+            for (const X2 of xSlots) {
+              if (applied) break;
+              const X1 = xSlots.find((s) => s.id !== X2.id);
+              if (!X1) continue;
+              // x'in W'de kalan tek nöbeti kısıtlı günde kalıp haftada hiç müsait gün yoksa geçersiz
+              const xRestrictedOnly =
+                dayAvailabilityOf(teacherMap.get(xId)!, X1.dayOfWeek) === 'restricted';
+              if (xRestrictedOnly) continue;
+              // y, X2'yi alabilir mi? (Y korunur)
+              if (!placementOk(yId, X2, new Set(), block)) continue;
+
+              // x'e devredilecek partner tek nöbet: y'nin BAŞKA haftadaki tek nöbeti
+              const partner = assignments.find((p) => {
+                if (p.teacherId !== yId || !movable(p)) return false;
+                if (p.id === Y.id || p.id === X2.id) return false;
+                const pWk = weekKeyOf(p.date);
+                if (pWk === wk) return false;
+                if (blockOfAssignment(p) !== block) return false;
+                if (slotsOf(yId, pWk, block).length !== 1) return false;
+                if (slotsOf(xId, pWk, block).length !== 0) return false;
+                return placementOk(xId, p, new Set([X2.id]), block);
+              });
+              if (!partner) continue;
+
+              // UYGULA — haftalar arası yük-nötr takas (sayaçlar hafta sonunda güncellenir)
+              assignTeacher(yId, X2);
+              assignTeacher(xId, partner);
+              applied = true;
+            }
+          }
+          if (!applied) break;
+        }
+
+        // Bu haftada çiftlenenlerin döngü sayacını güncelle (sonraki haftalar için)
+        const finalDoubled = doubledIn(wk);
+        for (const t of members) {
+          if (finalDoubled.has(t.id)) {
+            dblCount.set(t.id, (dblCount.get(t.id) ?? 0) + 1);
+            const mine = slotsOf(t.id, wk, block).map((s) => s.date).sort();
+            const lastDate = mine[mine.length - 1];
+            if (lastDate) lastDblMs.set(t.id, dateMs(lastDate));
+          }
+        }
+      }
+    }
+  }
+
   return { ...plan, assignments };
 }

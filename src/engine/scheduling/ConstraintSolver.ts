@@ -1060,7 +1060,6 @@ export class ConstraintSolver {
           .filter((t) => canTakeDouble(t) && !isDoubledPrevWeek(t) && (weekCount[t.id] || 0) === 0)
           .sort((a, b) => doubleDutyCompare(a, b));
 
-        const targetDoubles = candidates.slice(0, neededDoubles);
         // DÜRÜST BİLDİRİM — iki ayrı durum:
         //  a) Kadro matematiksel olarak yetmiyor (ör. 2 öğretmen / 5 günlük alan) → çift nöbet her hafta zorunlu.
         //  b) Kadro yetiyor ama üst üste çift nöbet yasağı bu haftayı bloke ediyor.
@@ -1079,8 +1078,13 @@ export class ConstraintSolver {
             `yasağı yüzünden ${candidates.length} adayla kalındı, kalanlar kuyruğun başındaki öğretmenlere verildi.`;
           if (!forcedDoubleBlocks.includes(msg)) forcedDoubleBlocks.push(msg);
         }
-        targetDoubles.forEach((t) => {
-          if ((weekCount[t.id] || 0) > 0) return;
+        // DÖNGÜ KİLİDİ (KURAL 2): kuyruk sırasıyla ilerle. Bir aday için uygun gün çifti
+        // kurulamazsa ATLAMA YAPMA, sıradaki adaya geç. Böylece çift nöbet tutabilecek
+        // herkes bir tur tamamlamadan daha önce çift nöbet almış öğretmene ikinci tur verilmez.
+        let placedDoubles = 0;
+        for (const t of candidates) {
+          if (placedDoubles >= neededDoubles) break;
+          if ((weekCount[t.id] || 0) > 0) continue;
           const openForBlock = weekSlots.filter((s) => !slotTeacher[s.key] && blockKeyOfArea(s.area) === blk);
           // Tek müsait günü olan diğer öğretmenlerin (henüz yerleşmemiş) gün talebini koru
           const scarceDemand: Record<number, number> = {};
@@ -1163,11 +1167,12 @@ export class ConstraintSolver {
           if (bestPair) {
             assign(t, bestPair[0]);
             assign(t, bestPair[1]);
+            placedDoubles++;
             if (1 >= (monFriExempt.has(t.id) ? 3 : t.weeklyLimit)) {
               forcedSlots.add(bestPair[1].key);
             }
           }
-        });
+        }
       });
 
       // FAZ 1 — KAPSAMA: bu hafta nöbeti olmayan her uygun öğretmene bir yuva ver (skorla seçilir)

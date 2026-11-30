@@ -49,10 +49,13 @@ export class DoubleDutyQueueManager {
 
     Object.keys(blockGroups).forEach((block) => {
       if (!this.states[block]) {
-        // Sort deterministically: 4 -> 3 -> 2 -> 1, then by past duties, then alphabetical
+        // Sort deterministically: rotation order (Kural 6) -> past duties -> grade -> name.
+        // rotationOrder tanımlıysa mutlak sıra odur; değilse eski davranış (totalPastDuties) korunur.
         const teacherIds = blockGroups[block]
           .sort((a, b) => {
-            const diffPast = (a.totalPastDuties || 0) - (b.totalPastDuties || 0);
+            const ordA = a.rotationOrder ?? a.totalPastDuties ?? 0;
+            const ordB = b.rotationOrder ?? b.totalPastDuties ?? 0;
+            const diffPast = ordA - ordB;
             if (diffPast !== 0) return diffPast;
             
             if (block === 'İlkokul') {

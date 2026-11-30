@@ -66,6 +66,9 @@ export interface Teacher {
   lastAssignedAreaType?: string;
   lastDutyWeekStart?: string; // e.g. "2026-09-14" for Vice Principal weekly duty rotation
   vpRotationOrder?: number; // rotation order among Vice Principals
+  /** Kural 6: Öğretmenin sabit rotasyon sırası. Tanımlıysa çift nöbet kuyruğu
+   *  bu sıraya göre kurulur; tanımsızsa eski davranış (totalPastDuties) korunur. */
+  rotationOrder?: number;
   lastEmailSentAt?: string;
 }
 

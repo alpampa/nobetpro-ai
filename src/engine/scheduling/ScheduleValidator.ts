@@ -1,5 +1,6 @@
 import { DutyPlan, Teacher, DutyArea, DutyRuleConfig } from '../../types';
 import { hasFullWeekExemption } from '../../lib/exemption';
+import { dayAvailabilityOf } from '../../lib/dayAvailability';
 
 export interface ValidationViolation {
   testId: string;
@@ -382,6 +383,133 @@ export class ScheduleValidator {
             testName: 'Haftalık Sıfır Nöbet İhlali',
             severity: 'error',
             message: `${block} kademesinde bazı öğretmenler çift nöbet almışken, ${zeroDutyInWeek.map((z) => z.name).join(', ')} öğretmen(ler)ine ilgili haftada HİÇBİR nöbet yazılmamıştır! Her aktif öğretmenin HER HAFTA en az 1 nöbeti olmak zorundadır.`,
+          });
+        }
+      });
+    });
+
+    // -------------------------------------------------------------
+    // TEST 8 (Kural 7 / Madde 2): Çift Nöbet Kuyruğu Sıra Tespiti
+    // -------------------------------------------------------------
+    if (queueStates) {
+      const allTeacherIdSet = new Set(teachers.map((t) => t.id));
+      Object.keys(queueStates).forEach((block) => {
+        const qState = queueStates[block];
+        if (!qState || !Array.isArray(qState.queue) || qState.queue.length === 0) return;
+        const seen = new Set<string>();
+        let hasDuplicate = false;
+        let hasUnknown = false;
+        qState.queue.forEach((id) => {
+          if (seen.has(id)) hasDuplicate = true;
+          seen.add(id);
+          if (!allTeacherIdSet.has(id)) hasUnknown = true;
+        });
+        if (hasDuplicate || hasUnknown) {
+          const parts: string[] = [];
+          if (hasDuplicate) parts.push('tekrarlanan öğretmen');
+          if (hasUnknown) parts.push('tanınmayan (silinmiş) öğretmen');
+          violations.push({
+            testId: 'TEST_8_ORDER',
+            testName: 'Çift Nöbet Kuyruğu Sıra Tespiti Bozuk',
+            severity: 'warning',
+            message: `${block} kademesinin çift nöbet kuyruğunda ${parts.join(' ve ')} tespit edildi. Öğretmen sırası doğru tespit edilmemiş olabilir.`,
+          });
+        }
+      });
+    }
+
+    // -------------------------------------------------------------
+    // TEST_ROTATION_ORDER_PROTECT (Kural 7 / Madde 8): Öğretmen Sırası Koruması
+    // -------------------------------------------------------------
+    if (queueStates) {
+      Object.keys(queueStates).forEach((block) => {
+        const qState = queueStates[block];
+        if (!qState || !Array.isArray(qState.queue)) return;
+        const ordTeachers = qState.queue
+          .map((id) => teachers.find((t) => t.id === id))
+          .filter((t): t is Teacher => !!t && t.rotationOrder !== undefined && t.rotationOrder !== null);
+        if (ordTeachers.length < 2) return;
+        const ordSet = new Set(ordTeachers.map((t) => t.id));
+        const subQueue = qState.queue.filter((id) => ordSet.has(id));
+        const base = [...ordTeachers]
+          .sort((a, b) => (a.rotationOrder! - b.rotationOrder!) || a.name.localeCompare(b.name, 'tr'))
+          .map((t) => t.id);
+        let ok = false;
+        for (let shift = 0; shift < base.length; shift++) {
+          let match = true;
+          for (let i = 0; i < base.length; i++) {
+            if (subQueue[i] !== base[(i + shift) % base.length]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) {
+            ok = true;
+            break;
+          }
+        }
+        if (!ok) {
+          const names = ordTeachers.map((t) => `${t.name}(#${t.rotationOrder})`).join(', ');
+          violations.push({
+            testId: 'TEST_ROTATION_ORDER_PROTECT',
+            testName: 'Öğretmen Rotasyon Sırası Korunmadı',
+            severity: 'warning',
+            message: `${block} kademesinde tanımlı rotasyon sırası (${names}) ile çift nöbet kuyruğu uyuşmuyor. Öğretmen sırası korunmamış olabilir.`,
+          });
+        }
+      });
+    }
+
+    // -------------------------------------------------------------
+    // TEST_5_RESTRICTED_DAY (Kural 7 / Madde 5): Kısıtlı Gün Önceliği
+    // -------------------------------------------------------------
+    validTeachers.forEach((t) => {
+      const list = teacherAssignmentsList[t.id] || [];
+      const weekStates: Record<number, { restricted: boolean; available: boolean }> = {};
+      list.forEach((a) => {
+        const dObj = new Date(a.date + 'T00:00:00');
+        const wk = Math.floor(dObj.getTime() / (7 * 24 * 60 * 60 * 1000));
+        const dow = dObj.getDay();
+        const state = dayAvailabilityOf(t, dow);
+        if (!weekStates[wk]) weekStates[wk] = { restricted: false, available: false };
+        if (state === 'restricted') weekStates[wk].restricted = true;
+        if (state === 'available') weekStates[wk].available = true;
+      });
+      Object.keys(weekStates).forEach((wk) => {
+        const w = weekStates[Number(wk)];
+        if (w.restricted && !w.available) {
+          violations.push({
+            testId: 'TEST_5_RESTRICTED_DAY',
+            testName: 'Kısıtlı Gün Önceliği İhlali',
+            severity: 'warning',
+            message: `${t.name} öğretmeninin bir haftadaki tüm nöbeti kısıtlı günlere yazılmış; müsait gününe nöbet konulmamış. Kısıtlı gün yalnızca ikinci nöbet ayağı olarak kullanılmalıdır.`,
+          });
+        }
+      });
+    });
+
+    // -------------------------------------------------------------
+    // TEST_PENDING_TEACHER (Kural 7 / Madde 9): Bekleyen Öğretmen Kaydı
+    // -------------------------------------------------------------
+    Object.keys(blockGroups).forEach((block) => {
+      const blockTeachers = blockGroups[block];
+      if (blockTeachers.length <= 1) return;
+      allWeekIndices.forEach((wIdx) => {
+        const blockHasDuty = blockTeachers.some(
+          (t) => (weeklyTeacherAssignments[t.id]?.[wIdx] || 0) > 0
+        );
+        if (!blockHasDuty) return;
+        const pending = blockTeachers.filter((t) => {
+          if (!t.active || hasFullWeekExemption(t).exempt) return false;
+          if (t.role !== 'Öğretmen') return false;
+          return (weeklyTeacherAssignments[t.id]?.[wIdx] || 0) === 0;
+        });
+        if (pending.length > 0) {
+          violations.push({
+            testId: 'TEST_PENDING_TEACHER',
+            testName: 'Bekleyen Öğretmen (Haftalık Nöbet Alamadı)',
+            severity: 'warning',
+            message: `${block} kademesinde bu hafta nöbet alamayan öğretmen(ler): ${pending.map((p) => p.name).join(', ')}. Uygun gün bulunamadığı için sırası sonraki haftaya aktarılmış olabilir; kayıt altına alındı.`,
           });
         }
       });

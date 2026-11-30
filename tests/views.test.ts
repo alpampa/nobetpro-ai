@@ -282,7 +282,12 @@ console.log('================================================================');
   // nöbeti olmayan günde SESSİZ kalır (boş liste).
   const dutyDate = dutyDates[0];
   const ownerId = plan.assignments.find((a) => a.date === dutyDate)?.teacherId || '';
-  const otherId = DEMO_TEACHERS.find((t) => t.id !== ownerId)?.id || '';
+  // Birden fazla alan nedeniyle aynı gün birden çok öğretmen nöbetçi olabilir.
+  // "Nöbeti olmayan" öğretmeni seçerken o gün hiç ataması olmayanı bul.
+  const onDutyIds = new Set(
+    plan.assignments.filter((a) => a.date === dutyDate).map((a) => a.teacherId)
+  );
+  const otherId = DEMO_TEACHERS.find((t) => !onDutyIds.has(t.id))?.id || '';
 
   const onDuty = dutiesOnDateFor(plan.assignments, ownerId, dutyDate);
   const offDuty = dutiesOnDateFor(plan.assignments, otherId, dutyDate);

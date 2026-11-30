@@ -310,6 +310,23 @@ const TeacherDetailModalInner: React.FC<TeacherDetailModalInnerProps> = ({
               />
             </div>
             <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Rotasyon Sırası</label>
+              <input
+                type="number"
+                min="0"
+                value={formData.rotationOrder ?? ''}
+                placeholder="Otomatik"
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    rotationOrder: e.target.value === '' ? undefined : parseInt(e.target.value) || 0,
+                  })
+                }
+                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-bold"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">Küçük sıra önce gelir. Boş = geçmiş nöbetlere göre otomatik.</p>
+            </div>
+            <div>
               <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Durum</label>
               <div className="flex items-center gap-3 pt-2">
                 <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold">
