@@ -64,6 +64,25 @@ const weekKeyOfDate = (d: string) => {
   const dt = new Date(d + 'T00:00:00');
   return `${dt.getFullYear()}-${String(getWeekNumber(dt)).padStart(2, '0')}`;
 };
+
+const pastDutiesCountOf = (t: Teacher, plan: DutyPlan, savedPlans: DutyPlan[]): number => {
+  const earlierDates = new Set<string>();
+  (savedPlans || [])
+    .filter((p) => p.id !== plan.id && p.status === 'published')
+    .forEach((p) => {
+      p.assignments?.forEach((a) => {
+        if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
+          earlierDates.add(a.date);
+        }
+      });
+    });
+  (plan.assignments || []).forEach((a) => {
+    if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
+      earlierDates.add(a.date);
+    }
+  });
+  return earlierDates.size > 0 ? earlierDates.size : (t.totalPastDuties || 0);
+};
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { DirectiveModal } from './DirectiveModal';
 import { SwapRequestPanel } from './SwapRequestPanel';
@@ -645,22 +664,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     const statHeaders = ['No', 'Ad Soyad', 'Sınıf / Şube', 'Branş', 'Rol', 'Bu Plandaki Nöbet', 'Geçmiş Nöbetler', 'Dönem Toplam Nöbet'];
     const statRows = sortTeachersForReport(teachers.filter((t) => t.active)).map((t, idx) => {
       const duties = plan.assignments.filter((a) => a.teacherId === t.id);
-      const earlierDates = new Set<string>();
-      (savedPlans || [])
-        .filter((p) => p.id !== plan.id && p.status === 'published')
-        .forEach((p) => {
-          p.assignments?.forEach((a) => {
-            if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
-              earlierDates.add(a.date);
-            }
-          });
-        });
-      (plan.assignments || []).forEach((a) => {
-        if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
-          earlierDates.add(a.date);
-        }
-      });
-      const past = earlierDates.size;
+      const past = pastDutiesCountOf(t, plan, savedPlans);
       return [idx + 1, t.name, t.sinifSube || '-', t.branch, t.role, duties.length, past, duties.length + past];
     });
 
@@ -1370,6 +1374,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
               <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                 {sortTeachersForReport(activeTeachers).map((t, idx) => {
                   const duties = plan.assignments.filter((a) => a.teacherId === t.id);
+                  const past = pastDutiesCountOf(t, plan, savedPlans);
                   const isVp = t.role === 'Müdür Yardımcısı';
                   return (
                     <tr key={t.id} className={`hover:bg-slate-50/70 ${isVp ? 'bg-indigo-50/30' : ''}`}>
@@ -1383,11 +1388,11 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                       <td className="py-2.5 px-3 text-center font-bold text-indigo-700">
                         {duties.length}
                       </td>
-                      <td className="py-2.5 px-3 text-center font-medium text-slate-400">
-                        -
+                      <td className="py-2.5 px-3 text-center font-medium text-slate-500">
+                        {past > 0 ? past : '-'}
                       </td>
                       <td className="py-2.5 px-3 text-center font-black text-slate-900">
-                        {duties.length}
+                        {duties.length + past}
                       </td>
                       <td className="py-2.5 px-3 text-right whitespace-nowrap">
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
@@ -2663,22 +2668,7 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
                       .filter((n) => n > 0)
                       .sort((a, b) => a - b);
 
-                    const earlierDates = new Set<string>();
-                    (savedPlans || [])
-                      .filter((p) => p.id !== plan.id && p.status === 'published')
-                      .forEach((p) => {
-                        p.assignments?.forEach((a) => {
-                          if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
-                            earlierDates.add(a.date);
-                          }
-                        });
-                      });
-                    (plan.assignments || []).forEach((a) => {
-                      if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < plan.startDate) {
-                        earlierDates.add(a.date);
-                      }
-                    });
-                    const past = earlierDates.size;
+                    const past = pastDutiesCountOf(t, plan, savedPlans);
                     return (
                       <tr key={t.id}>
                         <td className="border border-black py-1 px-1">{idx + 1}</td>

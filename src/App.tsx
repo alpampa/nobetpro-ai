@@ -1108,6 +1108,7 @@ export const App: React.FC = () => {
             teachers={view.teachers}
             areas={view.areas}
             calendar={view.calendar}
+            savedPlans={state.savedPlans}
             timetable={state.timetable}
             teacherView
             focusTeacherId={focusTeacher?.id}
