@@ -60,9 +60,19 @@ function peekDeletedPlanIds(): string[] {
   }
 }
 
-function clearDeletedPlanIds(): void {
+function clearDeletedPlanIds(sentIds?: string[]): void {
   try {
-    localStorage.removeItem(DELETED_PLANS_KEY);
+    if (!sentIds) {
+      localStorage.removeItem(DELETED_PLANS_KEY);
+      return;
+    }
+    const sentSet = new Set(sentIds.map(String));
+    const remaining = peekDeletedPlanIds().filter((id) => !sentSet.has(id));
+    if (remaining.length === 0) {
+      localStorage.removeItem(DELETED_PLANS_KEY);
+    } else {
+      localStorage.setItem(DELETED_PLANS_KEY, JSON.stringify(remaining));
+    }
   } catch {
     /* yoksay */
   }
@@ -224,16 +234,21 @@ function compactStateForCloud(state: AppState): AppState {
 
   const currentId = state.currentPlan?.id;
   const saved = [...(state.savedPlans || [])];
-  // Taslakları (published olmayan ve currentPlan olmayanları) sondan (en eskiden) buda;
-  // en güncel 3 taslağı yine de koru.
+  // Taslakları (published olmayan ve currentPlan olmayanları) createdAt'e göre sıralayıp
+  // en eski olanları buda; en güncel 3 taslağı yine de koru.
   const draftIndices: number[] = [];
   saved.forEach((p, idx) => {
     if (p.status !== 'published' && p.id !== currentId) {
       draftIndices.push(idx);
     }
   });
-  // İlk 3 taslak en yenilerdir (savedPlans başına eklenir); 3'ten sonrasını sondan sil.
-  const toDrop = draftIndices.slice(3).reverse();
+  draftIndices.sort((ia, ib) => {
+    const ta = String(saved[ia]?.createdAt || saved[ia]?.startDate || '');
+    const tb = String(saved[ib]?.createdAt || saved[ib]?.startDate || '');
+    return tb.localeCompare(ta);
+  });
+  // İlk 3 taslak en yenilerdir; 3'ten sonrasını sondan (index büyükten küçüğe) sil.
+  const toDrop = draftIndices.slice(3).sort((a, b) => b - a);
   for (const idx of toDrop) {
     saved.splice(idx, 1);
     next = { ...next, savedPlans: saved };
@@ -272,7 +287,6 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
   // Kullanıcının bu cihazda AÇIKÇA sildiği çizelge kimlikleri (G18 bekçisine kanıt).
   const deletedPlanIds = peekDeletedPlanIds();
   const acknowledgeDataLoss = oneShotAcknowledgeDataLoss;
-  oneShotAcknowledgeDataLoss = false;
 
   try {
     const payloadState = compactStateForCloud(state);
@@ -328,9 +342,10 @@ export async function pushCloudState(state: AppState, force = false): Promise<Cl
     lastSyncTime = new Date().toISOString();
     lastSyncError = null;
     notifyListeners();
-    // Yazma başarılı: silme kanıtları tüketildi; damga SUNUCUNUN yazdığı değerle
-    // kurulur (epoch gönderildiyse sunucu kayıt zamanını kullanmış olabilir).
-    clearDeletedPlanIds();
+    // Yazma başarılı: silme kanıtları ve tek seferlik onay tüketildi; damga SUNUCUNUN
+    // yazdığı değerle kurulur (epoch gönderildiyse sunucu kayıt zamanını kullanmış olabilir).
+    if (acknowledgeDataLoss) oneShotAcknowledgeDataLoss = false;
+    clearDeletedPlanIds(deletedPlanIds);
     setLocalSyncStamp(data.updatedAt || clientUpdatedAt);
 
     return {

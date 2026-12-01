@@ -1005,16 +1005,25 @@ export const App: React.FC = () => {
     const handleTeacherPdf = async () => {
       if (isPdfBusy) return;
       setIsPdfBusy(true);
-      const result = await downloadPrintablePagesAsPdf(
-        safePdfFileName(`${view.school.okulAdi}_Nobet_Cizelgesi_${view.plan.startDate}`)
-      );
-      setIsPdfBusy(false);
-      if (!result.ok) {
+      try {
+        const result = await downloadPrintablePagesAsPdf(
+          safePdfFileName(`${view.school.okulAdi}_Nobet_Cizelgesi_${view.plan.startDate}`)
+        );
+        if (!result.ok) {
+          alert(
+            `PDF dosyası oluşturulamadı: ${result.error || 'bilinmeyen hata'}\n\n` +
+              'Yazdırma penceresinden "PDF olarak kaydet" seçeneğini kullanabilirsiniz.'
+          );
+          window.print();
+        }
+      } catch (err) {
         alert(
-          `PDF dosyası oluşturulamadı: ${result.error || 'bilinmeyen hata'}\n\n` +
+          `PDF dosyası oluşturulamadı: ${err instanceof Error ? err.message : 'bilinmeyen hata'}\n\n` +
             'Yazdırma penceresinden "PDF olarak kaydet" seçeneğini kullanabilirsiniz.'
         );
         window.print();
+      } finally {
+        setIsPdfBusy(false);
       }
     };
 

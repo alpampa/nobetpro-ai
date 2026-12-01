@@ -1,6 +1,6 @@
 import { DutyPlan, DutyAssignment, Teacher, DutyArea, DutyRuleConfig } from '../../types';
 import { isExemptOnDay } from '../../lib/exemption';
-import { getWeekNumber, teacherBlock, toLocalDateISO } from '../../lib/utils';
+import { getIsoWeekKey, getWeekNumber, teacherBlock, toLocalDateISO } from '../../lib/utils';
 import { canTakeDoubleByAvailability, dayAvailabilityOf } from '../../lib/dayAvailability';
 import { getGradeLevel } from './DoubleDutyQueueManager';
 
@@ -40,9 +40,14 @@ function mulberry32(seed: number): () => number {
 
 const dateMs = (d: string) => new Date(d + 'T00:00:00').getTime();
 const dayOfWeekOf = (d: string) => new Date(d + 'T00:00:00').getDay();
+const weekKeyCache = new Map<string, string>();
 const weekKeyOf = (d: string) => {
-  const dt = new Date(d + 'T00:00:00');
-  return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+  let k = weekKeyCache.get(d);
+  if (!k) {
+    k = getIsoWeekKey(d);
+    weekKeyCache.set(d, k);
+  }
+  return k;
 };
 
 const areaBlockOf = (area?: DutyArea): string => {
@@ -904,7 +909,8 @@ export function repairPlanRotations(
       .filter(Boolean)
       .sort()[0];
     const countByWeek = new Map<string, Map<string, { n: number; last: string }>>();
-    savedPlans.forEach((sp) =>
+    savedPlans.forEach((sp) => {
+      if (sp.status && sp.status !== 'published') return;
       (sp.assignments || []).forEach((a) => {
         if (!a.teacherId || a.teacherId === 'unassigned' || !a.date) return;
         if (firstDate && a.date >= firstDate) return;
@@ -918,8 +924,8 @@ export function repairPlanRotations(
         } else {
           m.set(wk, { n: 1, last: a.date });
         }
-      })
-    );
+      });
+    });
     countByWeek.forEach((weeks, tid) => {
       const doubleWeeks = Array.from(weeks.entries())
         .filter(([, v]) => v.n >= 2)
@@ -1036,7 +1042,12 @@ export function repairPlanRotations(
   const teacherScore = (id: string): number => baseScore(id) + areaRotationScore(id);
 
   /** `id` öğretmeni `target` nöbetini devralabilir mi? (kural kontrolü) */
-  const canTeacherTake = (id: string, target: DutyAssignment, excludeId?: string): boolean => {
+  const canTeacherTake = (
+    id: string,
+    target: DutyAssignment,
+    excludeId?: string,
+    allowRestrictedAsPair = false
+  ): boolean => {
     const t = teacherMap.get(id);
     if (!t) return false;
     const area = areaMap.get(target.areaId);
@@ -1050,7 +1061,7 @@ export function repairPlanRotations(
     if (t.availability?.[target.dayOfWeek] === 'unavailable') return false;
     // KESİN KURAL: kısıtlı gün, öğretmenin haftadaki İLK nöbeti olamaz (sadece çift
     // nöbetin ikinci ayağı olarak tam müsait günün yanında taşınabilir).
-    if (dayAvailabilityOf(t, target.dayOfWeek) === 'restricted') {
+    if (!allowRestrictedAsPair && dayAvailabilityOf(t, target.dayOfWeek) === 'restricted') {
       const wk = weekKeyOf(target.date);
       const otherWeek = assignments.filter(
         (x) =>
@@ -1208,11 +1219,11 @@ export function repairPlanRotations(
       // Geçmiş planlardan plan başlangıcından önceki atamaları haftaya göre topla
       const pastWeekCount: Record<string, Record<string, number>> = {};
       for (const sp of savedPlans) {
+        if (sp.status && sp.status !== 'published') continue;
         for (const a of sp.assignments || []) {
           if (!a.teacherId || a.teacherId === 'unassigned') continue;
           if (!a.date || a.date > dayBeforeStr) continue;
-          const dt = new Date(a.date + 'T00:00:00');
-          const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+          const wk = weekKeyOf(a.date);
           if (!pastWeekCount[a.teacherId]) pastWeekCount[a.teacherId] = {};
           pastWeekCount[a.teacherId][wk] = (pastWeekCount[a.teacherId][wk] || 0) + 1;
         }
@@ -2688,6 +2699,7 @@ export function repairPlanRotations(
     if (savedPlans && savedPlans.length > 0) {
       const firstDate = dates[0];
       const past = savedPlans
+        .filter((p) => !p.status || p.status === 'published')
         .flatMap((p) => p.assignments || [])
         .filter(
           (a) =>
@@ -3152,12 +3164,12 @@ export function repairPlanRotations(
             Array.from(wkCounts.entries())
               .filter(([id, c]) => id !== badId && c === 1 && !prevSet.has(id) && !nextSet.has(id))
               .map(([id]) => teacherMap.get(id)!)
-              .filter((t) => !!t && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, !!t.doubleDutyExempt))
+              .filter((t) => !!t && !t.doubleDutyExempt && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, false))
               .sort(sortRecips),
             Array.from(wkCounts.entries())
               .filter(([id, c]) => id !== badId && c === 1 && !prevSet.has(id) && nextSet.has(id))
               .map(([id]) => teacherMap.get(id)!)
-              .filter((t) => !!t && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, !!t.doubleDutyExempt))
+              .filter((t) => !!t && !t.doubleDutyExempt && teacherBlock(t) === blk && canTakeDoubleByAvailability(t, false))
               .sort(sortRecips),
           ];
 
@@ -3200,7 +3212,10 @@ export function repairPlanRotations(
                   if (bestMove && bestMove.viol === 0) break;
                   for (const transferD of badList) {
                     if (swapD.id === transferD.id || swapD.date === transferD.date) continue;
-                    if (!canTeacherTake(rec.id, swapD, recDuty.id)) continue;
+                    const swapRestrictedWithTransfer =
+                      dayAvailabilityOf(rec, swapD.dayOfWeek) === 'restricted' &&
+                      dayAvailabilityOf(rec, transferD.dayOfWeek) === 'available';
+                    if (!canTeacherTake(rec.id, swapD, recDuty.id, swapRestrictedWithTransfer)) continue;
                     if (!canTeacherTake(badId, recDuty, swapD.id)) continue;
                     if (!canTeacherTake(rec.id, transferD)) continue;
                     const baseList = assignments.filter(

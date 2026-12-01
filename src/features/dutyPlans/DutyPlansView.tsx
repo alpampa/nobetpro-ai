@@ -278,7 +278,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
 
   // Benzersiz tarihler ve Hafta Grupları
   const uniqueDates = Array.from(new Set(plan.assignments.map((a) => a.date))).sort();
-  const currentDate = selectedDate || uniqueDates[0] || '';
+  const currentDate = uniqueDates.includes(selectedDate) ? selectedDate : uniqueDates[0] || '';
 
   const weekGroups = groupDatesByWeek(uniqueDates);
 
@@ -353,8 +353,14 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     }
     const fullTitle = shareTitleForPlan(school.okulAdi, target.startDate);
     setIsSharePublishing(true);
-    const result = await publishSharedPlan({ school, teachers, areas, calendar }, target);
-    setIsSharePublishing(false);
+    let result: Awaited<ReturnType<typeof publishSharedPlan>>;
+    try {
+      result = await publishSharedPlan({ school, teachers, areas, calendar }, target);
+    } catch (err) {
+      result = { ok: false, error: err instanceof Error ? err.message : 'bilinmeyen hata' };
+    } finally {
+      setIsSharePublishing(false);
+    }
     const shareId = (result.ok && result.id) || generatePermanentShareId(school.okulAdi);
     const url = getShareUrl(shareId);
     const message = buildShareMessage(fullTitle, url);
@@ -391,8 +397,14 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
     }
     const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
     setIsSharePublishing(true);
-    const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
-    setIsSharePublishing(false);
+    let result: Awaited<ReturnType<typeof publishSharedPlan>>;
+    try {
+      result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
+    } catch (err) {
+      result = { ok: false, error: err instanceof Error ? err.message : 'bilinmeyen hata' };
+    } finally {
+      setIsSharePublishing(false);
+    }
 
     const shareId = (result.ok && result.id) || generatePermanentShareId(school.okulAdi);
     const shareUrl = getShareUrl(shareId);
@@ -2354,7 +2366,7 @@ export const DutyPlansView: React.FC<DutyPlansViewProps> = ({
           </label>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button onClick={() => setIsApprovalModalOpen(false)} variant="outline" size="sm">
+            <Button onClick={() => { setIsApprovalModalOpen(false); setIsApprovedCheck(false); }} variant="outline" size="sm">
               Vazgeç
             </Button>
             <Button

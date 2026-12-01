@@ -95,9 +95,8 @@ export function evaluateSyncWrite(existingRecord, body, clockSkewMs = 5000) {
   // onu "dolu veri" sayıp geçiriyordu ve gerçek okul verisi demo veriyle eziliyordu.
   // Örnek veri yalnızca depo BOŞKEN tohum olarak yazılabilir.
   const isSampleState = (st) =>
-    st?.school?.okulAdi === 'Örnek İlkokulu' ||
-    st?.school?.id === 'school-sample-1' ||
-    st?.school?.mudurAdi === 'Ahmet YILMAZ';
+    st?.school?.okulAdi === 'Örnek İlkokulu' &&
+    (st?.school?.id === 'school-sample-1' || st?.school?.mudurAdi === 'Ahmet YILMAZ');
 
   if (isSampleState(incomingState) && serverState && !isSampleState(serverState)) {
     return {

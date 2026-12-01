@@ -944,6 +944,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       return (
                         <tr key={r.teacher.id} className={`hover:bg-slate-50 transition-colors ${isVp ? 'bg-indigo-50/40 font-semibold' : ''}`}>
                           <td className="p-3 text-slate-400 font-bold">{idx + 1}</td>
+                          <td className="p-3 font-mono text-slate-600">{r.teacher.nationalId || '-'}</td>
                           <td className="p-3 font-bold text-slate-900 flex items-center gap-1.5">
                             {isVp && <span>👔</span>}
                             <span>{r.teacher.name}</span>
@@ -953,7 +954,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                               {r.teacher.role}
                             </Badge>
                           </td>
-                          <td className="p-3 font-mono text-slate-600">{r.teacher.nationalId || '-'}</td>
                           <td className="p-3 text-slate-500">{r.teacher.branch}</td>
                           <td className="p-3 font-medium text-slate-700">{r.teacher.sinifSube || '-'}</td>
                           <td className="p-3 text-center font-bold text-slate-800">{r.totalDuties}</td>

@@ -1,5 +1,5 @@
 import { DutyPlan, Teacher, DutyArea, HardConstraints, CalendarEvent, DutyAssignment } from '../../types';
-import { getWeekNumber, getDayNameTR, toLocalDateISO } from '../../lib/utils';
+import { getIsoWeekKey, getDayNameTR, toLocalDateISO } from '../../lib/utils';
 import { hasFullWeekExemption, isExemptOnDay } from '../../lib/exemption';
 
 export type ViolationSeverity = 'critical' | 'warning' | 'info';
@@ -87,8 +87,7 @@ export class ViolationEngine {
   }
 
   private static weekKeyOf(date: string): string {
-    const dt = new Date(date + 'T00:00:00');
-    return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+    return getIsoWeekKey(date);
   }
 
   private static weekLabelOf(key: string): string {

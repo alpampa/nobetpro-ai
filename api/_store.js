@@ -49,6 +49,34 @@ function contentsUrl(path) {
   return `${API_ROOT}/repos/${OWNER}/${REPO}/contents/${path}`;
 }
 
+/**
+ * Depodan JSON okur; 404 dışında (5xx/ağ/JSON bozukluğu) hata fırlatır.
+ * Sync bekçilerinin (G18/G19) geçici GitHub hatalarında "depo boş" sanmasını önler.
+ */
+export async function readRepoJsonStrict(path) {
+  if (!TOKEN) throw new Error('Sunucu deposu yapılandırılmamış (GH_TOKEN tanımlı değil).');
+  const res = await fetch(`${contentsUrl(path)}?ref=${encodeURIComponent(BRANCH)}`, {
+    headers: headers(),
+  });
+  if (res.status === 404) {
+    return { data: null, sha: null, notFound: true };
+  }
+  if (!res.ok) {
+    throw new Error(`GitHub okuma hatası (${res.status})`);
+  }
+  const body = await res.json();
+  const sha = body?.sha || null;
+  if (!body?.content) {
+    const blobText = await readBlobText(sha);
+    if (blobText === null) {
+      throw new Error('GitHub blob içeriği okunamadı.');
+    }
+    return { data: JSON.parse(blobText), sha, notFound: false };
+  }
+  const text = Buffer.from(String(body.content).replace(/\s/g, ''), 'base64').toString('utf8');
+  return { data: JSON.parse(text), sha, notFound: false };
+}
+
 /** Depodan herhangi bir JSON dosyasını okur (alt klasör serbest). */
 export async function readRepoJson(path) {
   if (!TOKEN) return null;
@@ -90,21 +118,23 @@ async function readBlobText(sha) {
   }
 }
 
-/** Depoya herhangi bir JSON dosyası yazar (varsa günceller). */
-export async function writeRepoJson(path, record, message) {
+/** Depoya herhangi bir JSON dosyası yazar (varsa günceller; expectedSha TOCTOU yarışını önler). */
+export async function writeRepoJson(path, record, message, expectedSha) {
   if (!TOKEN) return { ok: false, error: 'Sunucu deposu yapılandırılmamış (GH_TOKEN tanımlı değil).' };
 
-  let sha;
-  try {
-    const head = await fetch(`${contentsUrl(path)}?ref=${encodeURIComponent(BRANCH)}`, {
-      headers: headers(),
-    });
-    if (head.ok) {
-      const existing = await head.json();
-      if (existing?.sha) sha = existing.sha;
+  let sha = expectedSha || undefined;
+  if (!sha) {
+    try {
+      const head = await fetch(`${contentsUrl(path)}?ref=${encodeURIComponent(BRANCH)}`, {
+        headers: headers(),
+      });
+      if (head.ok) {
+        const existing = await head.json();
+        if (existing?.sha) sha = existing.sha;
+      }
+    } catch {
+      /* yoksay */
     }
-  } catch {
-    /* yoksay */
   }
 
   try {
@@ -126,7 +156,7 @@ export async function writeRepoJson(path, record, message) {
       } catch {
         /* yoksay */
       }
-      return { ok: false, error: msg };
+      return { ok: false, status: put.status, error: msg };
     }
     return { ok: true };
   } catch (e) {

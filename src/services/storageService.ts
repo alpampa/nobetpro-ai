@@ -715,12 +715,18 @@ export function getLastSaveError(): string | null {
  * Okul bilgisi, öğretmen kadrosu, nöbet alanları, takvim ve kurallar ASLA budanmaz.
  */
 function pruneForStorage(state: AppState): AppState {
+  const allPlans = state.savedPlans || [];
+  const currentId = state.currentPlan?.id;
+  const protectedPlans = allPlans.filter((p) => p.status === 'published' || p.id === currentId);
+  const draftPlans = allPlans
+    .filter((p) => p.status !== 'published' && p.id !== currentId)
+    .slice(0, 5);
   return {
     ...state,
     notifications: (state.notifications || []).slice(0, 10),
     acknowledgments: (state.acknowledgments || []).slice(-20),
     auditLogs: (state.auditLogs || []).slice(0, 20),
-    savedPlans: (state.savedPlans || []).slice(0, 5),
+    savedPlans: [...protectedPlans, ...draftPlans],
     academicYearArchives: (state.academicYearArchives || []).slice(0, 2),
   };
 }

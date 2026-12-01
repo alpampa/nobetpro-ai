@@ -6,7 +6,7 @@ import {
   DutyRuleConfig,
   DutyPlan,
 } from '../../types';
-import { generateId, getDayNameTR, getWeekNumber, toLocalDateISO } from '../../lib/utils';
+import { generateId, getDayNameTR, getIsoWeekKey, getWeekNumber, toLocalDateISO } from '../../lib/utils';
 import { hasFullWeekExemption, isExemptOnDay } from '../../lib/exemption';
 import { canTakeDoubleByAvailability, dayAvailabilityOf } from '../../lib/dayAvailability';
 import { DoubleDutyQueueManager, getGradeLevel } from './DoubleDutyQueueManager';
@@ -234,7 +234,7 @@ export class ConstraintSolver {
         days.push({
           dateStr,
           dayOfWeek,
-          weekKey: `${curr.getFullYear()}-${getWeekNumber(curr)}`,
+          weekKey: getIsoWeekKey(dateStr),
         });
       }
       curr.setDate(curr.getDate() + 1);
@@ -305,8 +305,7 @@ export class ConstraintSolver {
           lastDutyDate[a.teacherId] = a.date;
 
           pastDutiesCount[a.teacherId] = (pastDutiesCount[a.teacherId] || 0) + 1;
-          const dt = new Date(a.date + 'T00:00:00');
-          const wkKey = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+          const wkKey = getIsoWeekKey(a.date);
           if (!pastWeekDutyCount[a.teacherId]) pastWeekDutyCount[a.teacherId] = {};
           pastWeekDutyCount[a.teacherId][wkKey] = (pastWeekDutyCount[a.teacherId][wkKey] || 0) + 1;
           if (!pastWeekLastDate[a.teacherId]) pastWeekLastDate[a.teacherId] = {};
@@ -688,8 +687,7 @@ export class ConstraintSolver {
         for (const a of relevantAssignments) {
           // Hafta anahtarı hesapla (YYYY-Wnn)
           const tid = a.teacherId as string;
-          const d = new Date(a.date + 'T00:00:00');
-          const wkKey = `${d.getFullYear()}-${getWeekNumber(d)}`;
+          const wkKey = getIsoWeekKey(a.date);
           if (!pastWeekDutyCount[tid]) pastWeekDutyCount[tid] = {};
           pastWeekDutyCount[tid][wkKey] =
             (pastWeekDutyCount[tid][wkKey] || 0) + 1;
@@ -1118,8 +1116,8 @@ export class ConstraintSolver {
               if (Math.abs(s1.dayOfWeek - s2.dayOfWeek) < 2) continue;
               // Pzt + Cuma yasak
               if (Math.min(s1.dayOfWeek, s2.dayOfWeek) === 1 && Math.max(s1.dayOfWeek, s2.dayOfWeek) === 5 && !monFriExempt.has(t.id)) continue;
-              // Aynı alana iki nöbet olamaz (çok alanlı birimlerde)
-              if (s1.area.id === s2.area.id) continue;
+              // Aynı alana iki nöbet olamaz (çok alanlı birimlerde; tek alanlı Okul Öncesi / Özel Eğitim hariç)
+              if (s1.area.id === s2.area.id && !isPreTeacher(t) && !isSpcTeacher(t)) continue;
               // KISITLI GÜN KURALI: çift nöbetin EN AZ BİR nöbeti tam müsaid günde olmalı
               if (
                 dayAvailabilityOf(t, s1.dayOfWeek) === 'restricted' &&
@@ -1473,10 +1471,7 @@ export class ConstraintSolver {
       list: DutyAssignment[],
       excludeId?: string
     ): boolean => {
-      const key = (d: string) => {
-        const dt = new Date(d + 'T00:00:00');
-        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
-      };
+      const key = (d: string) => getIsoWeekKey(d);
       const wk = key(dateStr);
       return list.some((x) => x.teacherId === teacherId && x.id !== excludeId && key(x.date) === wk);
     };
@@ -1496,7 +1491,7 @@ export class ConstraintSolver {
       // KISITLI GÜN: tek nöbet kısıtlı güne devredilemez
       if (dayAvailabilityOf(t, a.dayOfWeek) === 'restricted' && (counts[t.id] || 0) === 0) return false;
       // JOKER: o hafta dinlenen öğretmene dengeleme sırasında da görev devredilmez
-      if (jokerByWeek[`${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`] === t.id) {
+      if (jokerByWeek[getIsoWeekKey(a.date)] === t.id) {
         return false;
       }
       // ÇİFT NÖBETTEN MUAF: dengeleme sırasında da ikinci nöbet verilmez
@@ -1535,10 +1530,7 @@ export class ConstraintSolver {
       return true;
     };
 
-    const weekKeyOnly = (d: string) => {
-      const dt = new Date(d + 'T00:00:00');
-      return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
-    };
+    const weekKeyOnly = (d: string) => getIsoWeekKey(d);
     Array.from(new Set(assignments.map((a) => weekKeyOnly(a.date)))).forEach((wk) => {
       const list = assignments.filter((a) => weekKeyOnly(a.date) === wk && a.teacherId);
       for (let iter = 0; iter < 80; iter++) {
@@ -1670,8 +1662,7 @@ export class ConstraintSolver {
         // Pazartesi + Cuma birlikte verilemez (kesin yasak)
         const hasMonFriConflict = !monFriExempt.has(t.id) && assignments.some((x) => {
           if (x.teacherId !== t.id || x.date === a.date) return false;
-          const dt = new Date(x.date + 'T00:00:00');
-          const sameWeek = `${dt.getFullYear()}-${getWeekNumber(dt)}` === `${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`;
+          const sameWeek = getIsoWeekKey(x.date) === getIsoWeekKey(a.date);
           if (!sameWeek) return false;
           return Math.min(x.dayOfWeek, a.dayOfWeek) === 1 && Math.max(x.dayOfWeek, a.dayOfWeek) === 5;
         });
@@ -1706,10 +1697,7 @@ export class ConstraintSolver {
           if (assignments.some((x) => x.teacherId === t.id && x.date === a.date)) return false;
           const monFri = assignments.some((x) => {
             if (x.teacherId !== t.id || x.date === a.date) return false;
-            const dt = new Date(x.date + 'T00:00:00');
-            const sameWeek =
-              `${dt.getFullYear()}-${getWeekNumber(dt)}` ===
-              `${new Date(a.date + 'T00:00:00').getFullYear()}-${getWeekNumber(new Date(a.date + 'T00:00:00'))}`;
+            const sameWeek = getIsoWeekKey(x.date) === getIsoWeekKey(a.date);
             if (!sameWeek) return false;
             return Math.min(x.dayOfWeek, a.dayOfWeek) === 1 && Math.max(x.dayOfWeek, a.dayOfWeek) === 5;
           });
@@ -1741,10 +1729,7 @@ export class ConstraintSolver {
     // öğretmeni boşta bırakırsa, o hafta 2+ nöbeti olan bir öğretmenden tek nöbet devralınır.
     // Böylece "her öğretmen her hafta en az 1 nöbet" kuralı ihlal edilmeden uygulanır.
     {
-      const weekKeyOf = (d: string) => {
-        const dt = new Date(d + 'T00:00:00');
-        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
-      };
+      const weekKeyOf = (d: string) => getIsoWeekKey(d);
       const matchingBlock = (t: Teacher, b: string): boolean => {
         if (b === 'İdare') return t.role === 'Müdür Yardımcısı';
         if (t.role === 'Müdür Yardımcısı') return false;
@@ -1873,10 +1858,7 @@ export class ConstraintSolver {
     // zorluk yükü dengelenir. Haftalık kapsama korunur (takas sayıyı değiştirmez); yalnızca tüm
     // sert kısıtları sağlayan ve hedef fonksiyonu KESİN iyileştiren takaslar uygulanır. Deterministik.
     {
-      const weekKeyOf = (d: string) => {
-        const dt = new Date(d + 'T00:00:00');
-        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
-      };
+      const weekKeyOf = (d: string) => getIsoWeekKey(d);
       const dayDiff = (a: string, b: string) =>
         Math.abs(
           Math.round(
@@ -2745,10 +2727,7 @@ export class ConstraintSolver {
       // Yöntem: o hafta nöbeti olmayan öğretmene, aynı hafta 2+ nöbeti olan (dönem yükü en yüksek)
       // bir öğretmenin görevini devretmek. Kurallar (muafiyet, izin, müsaitlik, Pzt+Cuma, ardışık gün,
       // blok izolasyonu, haftalık limit) devir sırasında yeniden kontrol edilir.
-      const weekKeyOf = (d: string) => {
-        const dt = new Date(d + 'T00:00:00');
-        return `${dt.getFullYear()}-${getWeekNumber(dt)}`;
-      };
+      const weekKeyOf = (d: string) => getIsoWeekKey(d);
       const repairGap = Math.max(2, (rules.hard.minDaysBetweenDuties || 1) + 1);
       const areaByIdLocal = new Map(areas.map((a) => [a.id, a]));
       const allWeekKeys = Array.from(new Set(assignments.map((a) => weekKeyOf(a.date)))).sort();

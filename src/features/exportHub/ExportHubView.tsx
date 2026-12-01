@@ -691,16 +691,25 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
   /** Tek dokunuşla PDF indirme (resmî A4 çizelge + özet rapor). */
   const handleDownloadPdf = async () => {
     setExportingPdf(true);
-    const result = await downloadPrintablePagesAsPdf(
-      safePdfFileName(`${school.okulAdi}_Nobet_Cizelgesi_${plan.startDate}`)
-    );
-    setExportingPdf(false);
-    if (!result.ok) {
+    try {
+      const result = await downloadPrintablePagesAsPdf(
+        safePdfFileName(`${school.okulAdi}_Nobet_Cizelgesi_${plan.startDate}`)
+      );
+      if (!result.ok) {
+        alert(
+          `PDF dosyası oluşturulamadı: ${result.error || 'bilinmeyen hata'}\n\n` +
+            'Yazdırma penceresinden "PDF olarak kaydet" seçeneğini kullanabilirsiniz.'
+        );
+        window.print();
+      }
+    } catch (err) {
       alert(
-        `PDF dosyası oluşturulamadı: ${result.error || 'bilinmeyen hata'}\n\n` +
+        `PDF dosyası oluşturulamadı: ${err instanceof Error ? err.message : 'bilinmeyen hata'}\n\n` +
           'Yazdırma penceresinden "PDF olarak kaydet" seçeneğini kullanabilirsiniz.'
       );
       window.print();
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -1837,8 +1846,14 @@ export const ExportHubView: React.FC<ExportHubViewProps> = (props) => {
     }
     const fullTitle = shareTitleForPlan(school.okulAdi, plan.startDate);
     setSharePublishing(true);
-    const result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
-    setSharePublishing(false);
+    let result: Awaited<ReturnType<typeof publishSharedPlan>>;
+    try {
+      result = await publishSharedPlan({ school, teachers, areas, calendar }, plan);
+    } catch (err) {
+      result = { ok: false, error: err instanceof Error ? err.message : 'bilinmeyen hata' };
+    } finally {
+      setSharePublishing(false);
+    }
 
     const shareId = (result.ok && result.id) || generatePermanentShareId(school.okulAdi);
     const url = getShareUrl(shareId, linkTeacherId || undefined);

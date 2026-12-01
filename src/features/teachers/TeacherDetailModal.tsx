@@ -660,7 +660,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
   areas,
   onSaveTeacher,
 }) => {
-  if (!teacher) return null;
+  if (!isOpen || !teacher) return null;
   return (
     <TeacherDetailModalInner
       key={teacher.id}

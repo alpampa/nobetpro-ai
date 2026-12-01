@@ -14,7 +14,7 @@
  * - GH_TOKEN yalnızca sunucu ortamında bulunur; tarayıcıya asla sızdırılmaz.
  */
 
-import { readRepoJson, writeRepoJson, storeReady } from './_store.js';
+import { readRepoJsonStrict, writeRepoJson, storeReady } from './_store.js';
 import { evaluateSyncWrite } from './_guards.js';
 import { authorizeWrite } from './_writeAuth.js';
 
@@ -68,8 +68,8 @@ export default async function handler(req, res) {
     }
 
     try {
-      const record = await readRepoJson(STATE_PATH);
-      if (!record || !record.state) {
+      const { data: record, notFound } = await readRepoJsonStrict(STATE_PATH);
+      if (notFound || !record || !record.state) {
         sendJson(res, 200, {
           ok: true,
           exists: false,
@@ -126,11 +126,19 @@ export default async function handler(req, res) {
     }
 
     // Sunucudaki mevcut kaydı oku (Kural 0 + G18/G19 bekçileri bunu temel alır).
+    // Geçici okuma hatasında (5xx/ağ) yazmayı durdur; aksi hâlde existingRecord=null sanılıp bekçiler atlanırdı.
     let existingRecord = null;
+    let existingSha = null;
     try {
-      existingRecord = await readRepoJson(STATE_PATH);
-    } catch {
-      /* yoksay */
+      const existingMeta = await readRepoJsonStrict(STATE_PATH);
+      existingRecord = existingMeta.data;
+      existingSha = existingMeta.sha;
+    } catch (e) {
+      sendJson(res, 503, {
+        ok: false,
+        error: `Sunucu deposu şu anda okunamıyor; veri güvenliği için yazma durduruldu (${e?.message || e}).`,
+      });
+      return;
     }
 
     // Yazma bekçileri: boş kadro, bayat zaman damgası, yayınlanmış çizelge kaybı (G18),
@@ -170,10 +178,19 @@ export default async function handler(req, res) {
     const writeRes = await writeRepoJson(
       STATE_PATH,
       payload,
-      `sync: update state for ${schoolName} (${now})`
+      `sync: update state for ${schoolName} (${now})`,
+      existingSha
     );
 
     if (!writeRes.ok) {
+      if (writeRes.status === 409) {
+        sendJson(res, 409, {
+          ok: false,
+          conflict: true,
+          error: 'Eşzamanlı bir güncelleme algılandı; lütfen "Buluttan Getir" ile en güncel veriyi alın.',
+        });
+        return;
+      }
       sendJson(res, 500, {
         ok: false,
         error: writeRes.error || 'Veri sunucu deposuna kaydedilemedi.',
