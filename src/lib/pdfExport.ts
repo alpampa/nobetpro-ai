@@ -80,8 +80,12 @@ export async function downloadPrintablePagesAsPdf(fileName: string): Promise<Pdf
     for (let i = 0; i < pages.length; i += 1) {
       const pageEl = pages[i];
 
+      const captureScale =
+        typeof window !== 'undefined' && window.devicePixelRatio
+          ? Math.min(3, Math.max(2.25, window.devicePixelRatio))
+          : 2.5;
       const canvas = await html2canvas(pageEl, {
-        scale: 2, // 192 DPI retina keskinliği (hafıza ve taşma dostu)
+        scale: captureScale, // Yüksek DPI retina keskinliği (metin ve imza netliği)
         backgroundColor: '#ffffff',
         useCORS: true,
         allowTaint: true,

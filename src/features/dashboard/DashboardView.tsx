@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Users,
   MapPin,
@@ -33,6 +33,7 @@ import { BarChart } from '../../components/ui/BarChart';
 import { DonutChart } from '../../components/ui/DonutChart';
 import { formatDateTR, getDayNameTR, toLocalDateISO } from '../../lib/utils';
 import { ViolationEngine, ViolationSeverity } from '../../engine/scheduling/ViolationEngine';
+import { findSubstituteCandidates } from '../../engine/scheduling/SubstituteFinder';
 
 interface DashboardViewProps {
   school: SchoolProfile;
@@ -90,6 +91,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Bugünün tarihi (Yerel saat dilimine göre - UTC kayması önlendi)
   const todayStr = toLocalDateISO(new Date());
   const todayAssignments = plan?.assignments.filter((a) => a.date === todayStr) || [];
+  const [subTargetId, setSubTargetId] = useState<string | null>(null);
+
+  const subTarget = useMemo(
+    () => todayAssignments.find((a) => a.id === subTargetId) || null,
+    [todayAssignments, subTargetId]
+  );
+
+  const substituteCandidates = useMemo(() => {
+    if (!subTarget || !plan) return [];
+    return findSubstituteCandidates(subTarget, plan, teachers, areas).slice(0, 3);
+  }, [subTarget, plan, teachers, areas]);
 
   const totalDuties = plan?.assignments.length || 0;
   const emptyDuties = plan?.assignments.filter((a) => !a.teacherId).length || 0;
@@ -189,78 +201,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [violationReport]);
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-indigo-700 via-indigo-800 to-slate-900 rounded-3xl p-8 text-white shadow-xl shadow-indigo-900/10 relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="relative z-10 max-w-xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-indigo-100 mb-3 border border-white/10">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-300" />
-            <span>NÖBETPRO AI Akıllı Planlama v1.0</span>
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Üst Komut Şeridi (Sadeleştirilmiş Yönetici Özeti) */}
+      <div className="surface-panel px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-l-4 border-l-indigo-600">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg md:text-xl font-extrabold text-slate-900 tracking-tight truncate">
+              {school.okulAdi}
+            </h1>
+            <Badge variant="brand" size="sm">
+              {welcomeName || school.mudurAdi}
+            </Badge>
           </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-            Hoş Geldiniz, {welcomeName || school.mudurAdi}
-          </h1>
-          <p className="text-sm text-indigo-100/80 mt-1 leading-relaxed">
-            {school.okulAdi} için nöbet planlama, adalet puanlaması ve öğretmen uygunluk süreçleri tek
-            merkezden yönetiliyor.
+          <p className="text-xs text-slate-500 mt-0.5">
+            {formatDateTR(todayStr)} • {getDayNameTR(todayStr)} — Nöbet durumu, canlı kural denetimi ve hızlı ikame merkezi
           </p>
         </div>
 
-        <div className="relative z-10 flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button onClick={onNavigateToPlan} variant="outline" size="sm" icon={<CalendarCheck className="w-4 h-4" />}>
+            Çizelge
+          </Button>
+          <Button onClick={onNavigateToTeachers} variant="outline" size="sm" icon={<Mail className="w-4 h-4" />}>
+            Kadro
+          </Button>
+          <Button onClick={onNavigateToSubstitutions} variant="outline" size="sm" icon={<Repeat className="w-4 h-4" />}>
+            İkame
+          </Button>
           <Button
             onClick={onOpenScheduler}
             variant="primary"
-            size="lg"
-            className="bg-white text-indigo-900 hover:bg-slate-100 shadow-md font-bold"
-            icon={<Sparkles className="w-5 h-5 text-indigo-600" />}
+            size="sm"
+            icon={<Sparkles className="w-4 h-4" />}
           >
-            {plan ? 'Yeni Dönem Planla' : 'İlk Nöbet Planını Oluştur'}
+            {plan ? 'Yeni Dönem Planla' : 'İlk Planı Oluştur'}
           </Button>
         </div>
-
-        {/* Decorative Background Circles */}
-        <div className="absolute -right-10 -top-20 w-80 h-80 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute right-40 -bottom-20 w-60 h-60 rounded-full bg-indigo-400/10 blur-2xl pointer-events-none" />
-      </div>
-
-      {/* Hızlı İşlemler */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <button
-          onClick={onOpenScheduler}
-          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-indigo-300 hover:shadow-subtle transition-all text-left"
-        >
-          <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <Plus className="w-4 h-4" />
-          </span>
-          <span className="text-xs font-bold text-slate-800">Yeni Dönem Planı</span>
-        </button>
-        <button
-          onClick={onNavigateToPlan}
-          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-sky-300 hover:shadow-subtle transition-all text-left"
-        >
-          <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-            <CalendarCheck className="w-4 h-4" />
-          </span>
-          <span className="text-xs font-bold text-slate-800">Nöbet Çizelgesi</span>
-        </button>
-        <button
-          onClick={onNavigateToTeachers}
-          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-emerald-300 hover:shadow-subtle transition-all text-left"
-        >
-          <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <Mail className="w-4 h-4" />
-          </span>
-          <span className="text-xs font-bold text-slate-800">Kadro & E-posta</span>
-        </button>
-        <button
-          onClick={onNavigateToSubstitutions}
-          className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-amber-300 hover:shadow-subtle transition-all text-left"
-        >
-          <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <Repeat className="w-4 h-4" />
-          </span>
-          <span className="text-xs font-bold text-slate-800">Değişiklik / İkame</span>
-        </button>
       </div>
 
       {/* KPI Cards Grid */}
@@ -379,24 +355,93 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {todayAssignments.map((a) => (
-                    <div
-                      key={a.id}
-                      className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:shadow-subtle transition-all flex items-center justify-between"
-                    >
-                      <div className="overflow-hidden">
-                        <p className="text-xs font-bold text-slate-900 truncate">{a.teacherName}</p>
-                        <p className="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
-                          <MapPin className="w-3 h-3 text-slate-400" />
-                          <span>{a.areaName}</span>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {todayAssignments.map((a) => {
+                      const isSelected = subTargetId === a.id;
+                      return (
+                        <div
+                          key={a.id}
+                          className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? 'border-indigo-400 bg-indigo-50/40 shadow-subtle'
+                              : 'border-slate-200/80 bg-slate-50/50 hover:bg-white hover:shadow-subtle'
+                          }`}
+                        >
+                          <div className="overflow-hidden min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">{a.teacherName}</p>
+                            <p className="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                              <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">{a.areaName}</span>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Badge variant="neutral" size="sm">
+                              {a.areaBlock}
+                            </Badge>
+                            {a.teacherId && (
+                              <button
+                                type="button"
+                                onClick={() => setSubTargetId(isSelected ? null : a.id)}
+                                title="Bu öğretmen gelmediyse uygun yedek öner"
+                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                                  isSelected
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700'
+                                }`}
+                              >
+                                Yedek Öner
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {subTarget && (
+                    <div className="p-4 rounded-2xl border border-indigo-200 bg-indigo-50/50 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-indigo-950">
+                          {subTarget.teacherName} ({subTarget.areaName}) yerine önerilen yedekler:
                         </p>
+                        <Button
+                          onClick={onNavigateToSubstitutions}
+                          variant="outline"
+                          size="sm"
+                          icon={<ArrowUpRight className="w-3.5 h-3.5" />}
+                        >
+                          İkame Ekranında Uygula
+                        </Button>
                       </div>
-                      <Badge variant="neutral" size="sm">
-                        {a.areaBlock}
-                      </Badge>
+                      {substituteCandidates.length === 0 ? (
+                        <p className="text-xs text-slate-600">
+                          Aynı birimde bugün için uygun ek yedek öğretmen bulunamadı.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {substituteCandidates.map((cand, idx) => (
+                            <div
+                              key={cand.teacher.id}
+                              className="p-2.5 rounded-xl bg-white border border-indigo-100 flex flex-col justify-between gap-1"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-bold text-slate-900 truncate">
+                                  {idx + 1}. {cand.teacher.name}
+                                </span>
+                                <Badge variant={cand.isIdeal ? 'success' : 'warning'} size="sm">
+                                  {cand.isIdeal ? 'İdeal' : 'Uygun'}
+                                </Badge>
+                              </div>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {cand.reasons.slice(0, 2).join(' • ')}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
             </CardContent>

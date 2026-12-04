@@ -4,16 +4,16 @@ import { Teacher, DutyArea, CalendarEvent, DutyRuleConfig, DutyPlan, DutyAssignm
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { AssignmentOptimizer } from '../../engine/scheduling/AssignmentOptimizer';
+import { generatePlanAsync } from '../../engine/scheduling/schedulerAsync';
 import { DoubleDutyAuditModal } from './DoubleDutyAuditModal';
 
 import {
   getCurrentAcademicYear,
   getCurrentSemester,
   getAcademicYearsList,
+  getIsoWeekKey,
   planTitleForMonth,
   teacherBlock,
-  getWeekNumber,
 } from '../../lib/utils';
 import { FAIRNESS_PRESETS, matchFairnessPresetId } from '../../lib/constants';
 
@@ -213,7 +213,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
     }
 
     setIsGenerating(true);
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         let lockedToPreserve: DutyAssignment[] | undefined;
         let effectiveStart = startDate;
@@ -277,8 +277,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
             p.assignments?.forEach((a) => {
               if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
                 earlierDates.add(a.date);
-                const dt = new Date(a.date + 'T00:00:00');
-                const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+                const wk = getIsoWeekKey(a.date);
                 if (!weekDuties.has(wk)) weekDuties.set(wk, new Set());
                 weekDuties.get(wk)!.add(a.date);
               }
@@ -288,8 +287,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           (existingAssignments || []).forEach((a) => {
             if ((a.teacherId === t.id || (a.teacherName && a.teacherName.trim() === t.name.trim())) && a.date && a.date < effectiveStart) {
               earlierDates.add(a.date);
-              const dt = new Date(a.date + 'T00:00:00');
-              const wk = `${dt.getFullYear()}-${getWeekNumber(dt)}`;
+              const wk = getIsoWeekKey(a.date);
               if (!weekDuties.has(wk)) weekDuties.set(wk, new Set());
               weekDuties.get(wk)!.add(a.date);
             }
@@ -323,7 +321,7 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
           ? title.trim()
           : `${title.trim()} (${timeTag})`;
 
-        const newPlan = AssignmentOptimizer.generatePlan(
+        const newPlan = await generatePlanAsync(
           {
             title: stampedTitle,
             startDate: effectiveStart,
@@ -345,13 +343,15 @@ export const SchedulingWizardModal: React.FC<SchedulingWizardModalProps> = ({
         newPlan.semester = semester;
 
         onPlanGenerated(newPlan);
-        setIsGenerating(false);
         onClose();
       } catch (err) {
+        alert(
+          `Planlama sırasında bir sorun oluştu: ${err instanceof Error ? err.message : 'bilinmeyen hata'}`
+        );
+      } finally {
         setIsGenerating(false);
-        alert('Planlama sırasında bir sorun oluştu.');
       }
-    }, 600);
+    }, 50);
   };
 
   return (
